@@ -1,4 +1,4 @@
-"""Step 1 Patient Clinical Intake view (router for Guided conversation, Paste notes, and Manual entry)."""
+"""Step 1 Patient Clinical Intake router (lightweight mode switcher above focal intake panel)."""
 
 from __future__ import annotations
 
@@ -20,26 +20,20 @@ def render_bedside_dialogue_panel(dm: DialogueManager, current_case: ClinicalCas
 
 
 def render_step1_intake(dm: DialogueManager, current_case: ClinicalCase, pipeline: Any) -> None:
-    """Render Step 1: Patient Clinical Intake with 7:3 two-column layout and sticky Case snapshot."""
+    """Render Step 1: Patient Clinical Intake with 7:3 layout and compact Case Snapshot rail."""
     col_main, col_rail = st.columns([7, 3], gap="large")
 
     with col_rail:
         render_case_snapshot(current_case, dm)
 
     with col_main:
-        st.markdown("#### Step 1: Patient Clinical Intake")
+        st.html('<h2 class="kent-page-title">Clinical Intake</h2>')
 
-        # Intake modality switcher
         mode_options = ["Guided conversation", "Paste notes", "Voice dictation", "Enter manually"]
-        mode_captions = {
-            "Guided conversation": "patient present, about 5-8 min",
-            "Paste notes": "from existing notes, about 30 s",
-            "Voice dictation": "local microphone or audio upload via faster-whisper",
-            "Enter manually": "jumps to Step 2 to enter rubrics directly",
-        }
-
-        # Normalize existing session state if transitioning from legacy radio values
-        if "intake_mode_select" not in st.session_state or st.session_state.intake_mode_select not in mode_options:
+        if (
+            "intake_mode_select" not in st.session_state
+            or st.session_state.intake_mode_select not in mode_options
+        ):
             curr_val = st.session_state.get("intake_mode_select")
             if curr_val == "Paste Clinical Narrative (Text)":
                 st.session_state.intake_mode_select = "Paste notes"
@@ -47,18 +41,13 @@ def render_step1_intake(dm: DialogueManager, current_case: ClinicalCase, pipelin
                 st.session_state.intake_mode_select = "Guided conversation"
 
         selected_mode = st.segmented_control(
-            "Select clinical intake workflow:",
+            "Intake method:",
             mode_options,
             key="intake_mode_select",
             label_visibility="collapsed",
-        )
+        ) or "Guided conversation"
 
-        if not selected_mode:
-            selected_mode = "Guided conversation"
-
-        caption_text = mode_captions.get(selected_mode, "")
-        st.caption(f"Workflow: {selected_mode} — {caption_text}")
-        st.markdown("<div style='margin-bottom: 8px;'></div>", unsafe_allow_html=True)
+        st.html('<div class="kent-spacer-sm"></div>')
 
         if selected_mode == "Enter manually":
             st.session_state.workspace_step = 2

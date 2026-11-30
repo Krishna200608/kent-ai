@@ -1,7 +1,7 @@
 # Kent-AI — Code Conventions
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul; 234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
+> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
 
 ---
 
@@ -143,7 +143,7 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 
 - Test framework: **pytest** (configured in `pyproject.toml`).
 - Test files live in `tests/` and are named `test_<module>.py`.
-- Test suite status: **234 passing tests across 26 test files** (100% pass rate, 0 errors, 0 warnings).
+- Test suite status: **238 passing tests across 27 test files** (100% pass rate, 0 errors, 0 warnings).
 - Use **class-based grouping** (`class TestKentDBReader:`) for related tests.
 - ChromaDB test fixtures must use unique ephemeral collection names (`f"test_rubrics_{uuid.uuid4().hex[:8]}"`) to prevent inter-test state contamination.
 - Tests run against the **real database** (no mocks for the SQLite layer) — this is intentional for correctness verification.
@@ -262,8 +262,8 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 
 ## 22. UI/UX Design System, Design Tokens & Ground-Truth Single Source
 
-- **Single Source of Truth (`constants.py`)**: All canonical dimension definitions (`get_canonical_dimensions`), grade weights (`GRADE_WEIGHTS`), model display names (`MODEL_DISPLAY_NAME`), and evaluation benchmarks (`EVALUATION_METRICS`) MUST be imported from `src/dashboard/constants.py`. Never hardcode duplicate dictionaries or weights in views.
-- **Design Tokens in CSS**: All visual styling must use CSS variables defined in `:root` inside `src/dashboard/styles.css` (`--bg: #0B1117`, `--surface: #121A23`, `--surface-2: #182330`, `--line: #243243`, `--text: #E8EDF3`, `--text-muted: #A3B0C2`, `--accent: #10B981`). Target stable hooks (`.st-key-*`, `data-testid`), never dynamic Streamlit hash classes.
+- **Single Source of Truth (`constants.py` & `tokens.py`)**: All canonical dimension definitions (`get_canonical_dimensions`), grade weights (`GRADE_WEIGHTS`), model display names (`MODEL_DISPLAY_NAME`), and evaluation benchmarks (`EVALUATION_METRICS`) MUST be imported from `src/dashboard/constants.py`, and theme color/type/spacing/shape tokens from `src/dashboard/tokens.py`. Never hardcode duplicate dictionaries, colors, or weights in views.
+- **Design Tokens in CSS (`theme.css`)**: All visual styling must use CSS variables defined in `:root` (Light "warm paper" default: `--bg: #FAF8F4`, `--surface: #FFFFFF`, `--surface-muted: #F3F0EA`, `--border: #E4DFD5`, `--text: #1F2328`, `--text-muted: #5F6670`, `--accent: #1F6F6B`) and `body:has(#kent-theme-dark)` (Dark: `--bg: #14181C`, `--surface: #1B2026`, `--accent: #4BB3A7`) inside `src/dashboard/theme.css`. Zero inline `style=` attributes or hardcoded hex colors inside components. Target stable hooks (`.st-key-*`, `data-testid`), never dynamic Streamlit hash classes.
 - **Signature Totality Ring**: Use the reusable 7-segment SVG glyph component from `src/dashboard/totality_ring.py` for all totality completeness indicators.
 - **Microcopy Discipline**: Microcopy must be sentence case, verb-first ("Continue to review", "Start over", "Open", "Export"), without conversational filler. Never leak unformatted `?` or bare `—` placeholders in clinical metadata.
 - **ASCII-Only Notification Constraint**: Strings passed to `st.toast()` MUST be strictly ASCII (`ord(c) < 128`). Use standard hyphens `-` instead of Unicode interpuncts `·` or arrows `→`.
@@ -277,7 +277,7 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 - **`busy_slot` Context Manager**: Wrap long-running operations (>500ms) with `busy_slot(slot, label, key=..., type=...)`. The twin button reserves the key suffix `__busy` (`f"{key}__busy"`) which receives the `.st-key-*__busy` CSS spinner while disabled.
 - **Never Key Global Indicator on Script-State Alone**: Header telemetry polls every 2 seconds via `@st.fragment(run_every="2s")`. This flips `data-test-script-state` to `running`. The JS runtime must track `lastInput` gesture timestamps within a 1500ms window before activating global progress bars.
 - **Download Buttons (`on_click="ignore"`)**: All `st.download_button` calls MUST include `on_click="ignore"` to prevent clicking a download button from triggering a full app rerun or stuck spinner.
-- **Lazy Tabs and the `main_tabs` Callback Rule**: All top-level tabs use `tabs = dict(zip(TAB_LABELS, st.tabs(TAB_LABELS, key="main_tabs", on_change="rerun")))` with `with tabs[name]: if tabs[name].open:`. Inter-tab navigation (e.g. from Resume or New Case) MUST occur inside widget `on_click` callbacks setting `st.session_state.main_tabs = "Case Workspace"`, because widget keys cannot be mutated during the same run after instantiation.
+- **Lazy Tabs and the `main_tabs` Callback Rule**: All top-level tabs use `tabs = dict(zip(TAB_LABELS, st.tabs(TAB_LABELS, key="main_tabs", on_change="rerun")))` with `with tabs[name]: if tabs[name].open:` (except `Settings`, which calls `render_settings_view(is_tab_open=bool(tabs["Settings"].open))` so intake preferences stay mounted for `AppTest` while gating SQLite/Ollama checks inside `is_tab_open`). Inter-tab navigation (e.g. from Resume or New Case) MUST occur inside widget `on_click` callbacks setting `st.session_state.main_tabs = "Case Workspace"`, because widget keys cannot be mutated during the same run after instantiation.
 - **Search-on-Submit & On-Demand Exports**: Never run unbounded vector searches or N+1 SQLite queries on initial page render. Rubric search only executes on form submission (Enter or button); exports are prepared on demand with cached byte buffers.
 
 ---

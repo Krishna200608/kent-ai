@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import datetime
 import os
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 import streamlit as st
 
 from src.dashboard.components.extraction_preview import render_extraction_preview
-from src.dashboard.components.icons import get_icon
 from src.dashboard.session import ENGINE_OPTIONS
 from src.dashboard.utils import esc, safe_rerun_fragment
 from src.dashboard.views.step1_paste import build_text_extracted_items
@@ -32,14 +30,7 @@ def get_cached_speech_transcriber(mock_mode: bool = False) -> SpeechTranscriber:
 def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pipeline: Any) -> None:
     """Render local microphone dictation and clinical audio transcription → 7-dim extraction."""
     with st.container(border=True):
-        st.html(
-            f"""
-            <div style="font-size: 13px; font-weight: 700; color: var(--text, #E8EDF3); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                {get_icon('mic', size=16, color='var(--accent, #10B981)')}
-                <span>Local Voice Dictation &amp; Clinical Audio Intake</span>
-            </div>
-            """
-        )
+        st.html("<div class='kent-card-title'>Local Voice Dictation &amp; Clinical Audio</div>")
         st.caption(
             "Processed 100% locally via faster-whisper + clinical normalizer before 7-dimension NER."
         )

@@ -11,11 +11,9 @@ from datetime import datetime, timezone
 import io
 import json
 import logging
-from typing import Any, Dict, List
+from typing import List
 import streamlit as st
 
-from src.dashboard.components.icons import get_icon
-from src.dashboard.utils import esc
 from src.data.case_store import (
     delete_cases,
     generate_case_id,
@@ -149,17 +147,12 @@ def render_bulk_action_bar(
 
     st.html(
         f"""
-        <div class="stGlassCard" style="padding: 12px 18px; margin-bottom: 16px; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.06);">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    {get_icon('checklist', size=20, color='#10B981')}
-                    <span style="font-weight: 700; font-size: 14.5px; color: #F3F4F6;">
-                        Bulk Actions: <span style="color: #10B981;">{count}</span> Case{'s' if count > 1 else ''} Selected
-                    </span>
-                </div>
-                <div style="font-size: 12px; color: #9CA3AF;">
-                    Select operations below to apply to all {count} consultations
-                </div>
+        <div class="bulk-actions-bar">
+            <div class="bulk-actions-title">
+                <strong>Bulk Actions:</strong> {count} Case{'s' if count > 1 else ''} Selected
+            </div>
+            <div class="kent-muted">
+                Apply an operation below to all {count} selected consultations
             </div>
         </div>
         """
@@ -174,11 +167,10 @@ def render_bulk_action_bar(
     with col_del:
         with st.popover(f"Delete ({count})", width="stretch", help="Permanently delete selected cases"):
             st.markdown(f"##### Delete {count} Consultation{'s' if count > 1 else ''}?")
-            st.markdown(
-                f"<div style='font-size: 12px; color: #EF4444; margin-bottom: 10px;'>"
-                f"Permanently remove <b>{count}</b> selected case(s) from SQLite storage. This cannot be undone."
-                f"</div>",
-                unsafe_allow_html=True,
+            st.html(
+                f"<div class='bulk-danger-note'>"
+                f"Permanently remove <strong>{count}</strong> selected case(s) from SQLite storage. This cannot be undone."
+                f"</div>"
             )
             confirm_box = st.checkbox("Yes, I understand and want to delete", key="bulk_delete_confirm_check")
             if st.button(
@@ -284,7 +276,7 @@ def render_bulk_action_bar(
                 st.session_state[f"case_select_{cid}"] = False
             st.rerun()
 
-    st.markdown("<div style='margin-bottom: 12px;'></div>", unsafe_allow_html=True)
+    st.html("<div class='kent-spacer-md'></div>")
 
 
 __all__ = [

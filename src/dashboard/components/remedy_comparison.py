@@ -6,28 +6,22 @@ shared totality symptoms, differential keynotes, and chapter representations.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 import streamlit as st
 
-from src.dashboard.components.icons import get_icon
+from src.dashboard.constants import format_rubric_path, get_rubric_page_label
+from src.dashboard.utils import esc
 from src.data.kent_db import KentDB
 
 
 def render_remedy_comparison(db: KentDB) -> None:
     """Render side-by-side differential comparison of 2 or 3 homeopathic remedies."""
     st.html(
-        f"""
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
-            {get_icon('compare_arrows', size=22, color='#10B981')}
-            <h4 style="margin: 0;">Differential Materia Medica: Remedy Comparison</h4>
-        </div>
         """
-    )
-    st.markdown(
-        "<div style='font-size: 13px; color: #9CA3AF; margin-bottom: 12px;'>"
-        "Compare characteristic symptoms, mental generals, and differentiating keynotes across 2 or 3 candidate remedies."
-        "</div>",
-        unsafe_allow_html=True,
+        <div class="kent-section-title">Differential Materia Medica: Remedy Comparison</div>
+        <div class="kent-subtitle">Compare characteristic symptoms, mental generals, and differentiating keynotes across 2 or 3 candidate remedies.</div>
+        <div class="kent-spacer-sm"></div>
+        """
     )
 
     # Preload remedy catalogue for autocomplete selector
@@ -105,33 +99,33 @@ def render_remedy_comparison(db: KentDB) -> None:
             with st.container(border=True):
                 st.html(
                     f"""
-                    <div style="border-bottom: 2px solid #10B981; padding-bottom: 8px; margin-bottom: 10px;">
-                        <div style="font-size: 20px; font-weight: 800; color: #FFFFFF;">
-                            {rem['abbreviation']}
-                        </div>
-                        <div style="font-size: 13px; color: #34D399; font-weight: 600;">
-                            {rem['full_name']}
-                        </div>
-                        <div style="font-size: 11.5px; color: #9CA3AF; margin-top: 4px;">
-                            <span><b>{rem['mind_rubrics']}</b> in MIND</span> &middot;
-                            <span><b>{rem['total_rubrics']:,}</b> total rubrics</span>
+                    <div class="diff-card-head">
+                        <div class="remedy-name-lg">{esc(rem['abbreviation'])}</div>
+                        <div class="diff-full-name">{esc(rem['full_name'])}</div>
+                        <div class="rubric-meta-line">
+                            <span><strong>{rem['mind_rubrics']}</strong> in MIND</span> &middot;
+                            <span><strong>{rem['total_rubrics']:,}</strong> total rubrics</span>
                         </div>
                     </div>
                     """
                 )
 
-                st.markdown("<div style='font-size: 12px; font-weight: 700; color: #E5E7EB; margin-bottom: 6px;'>Top Characteristic Keynotes:</div>", unsafe_allow_html=True)
+                st.markdown("**Top Characteristic Keynotes (Grade 3 Bold):**")
                 for kn in rem["keynotes"][:8]:
                     p = kn.get("path", "")
-                    clean_leaf = p.split(">")[-1].strip() if ">" in p else p
+                    kn_id = kn.get("rubric_id")
+                    clean_leaf = format_rubric_path(p)
                     is_mind = kn.get("section_name") == "MIND" or str(p).startswith("MIND")
-                    sec_badge = "<span class='badge badge-mind' style='font-size:9px;'>MIND</span>" if is_mind else f"<span style='font-size:9.5px; color:#06B6D4;'>{kn.get('section_name')}</span>"
+                    sec_badge = "<span class='badge'>MIND</span>" if is_mind else f"<span class='kent-muted'>{esc(kn.get('section_name') or '')}</span>"
+                    page_label = get_rubric_page_label(db, kn_id, kn)
+                    page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
                     st.html(
                         f"""
-                        <div style="font-size: 11.5px; margin-bottom: 5px; line-height: 1.3;" tabindex="0" aria-label="{p}" data-tip="{p}" title="{p}">
-                            <span class="grade-3" style="font-size: 10px;">3</span>
-                            <span style="color: #F9FAFB;">{clean_leaf}</span>
-                            {sec_badge}
+                        <div class="breakdown-row" tabindex="0" aria-label="{esc(p)}" title="{esc(p)}">
+                            <div class="breakdown-left">
+                                <div><span class="grade-3">{esc(rem['abbreviation'])}</span> &mdash; <span class="rubric-path-leaf">{esc(clean_leaf)}</span></div>
+                                <div class="rubric-meta-line">{sec_badge} {page_html}</div>
+                            </div>
                         </div>
                         """
                     )

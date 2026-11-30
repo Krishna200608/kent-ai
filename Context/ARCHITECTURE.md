@@ -1,7 +1,7 @@
 # Kent-AI — Architecture Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul, Sliding-Window/Soft-Voting Ensemble, Clause Negation & Local ASR; 234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
+> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
 
 ---
 
@@ -97,8 +97,9 @@ kent-ai/
 │       ├── dimensions.py          # ★ CORE: Canonical DIMENSION_MAP & pluralization helpers — implemented
 │       ├── examples.py            # ★ CORE: Clinical vignettes typed catalog for intake demonstrations (Phase 13) — implemented
 │       ├── pdf_exporter.py        # ★ CORE: Multi-page clinical consultation PDF export via ReportLab 5.1 & PyMuPDF — implemented (Phase 11 & 14)
-│       ├── styles.py              # ★ CORE: CSS injection & font definitions (Phase 7 & 15) — implemented
-│       ├── styles.css             # ★ CORE: Ground-truth design tokens palette (:root), 2px focus-visible rings, printable report layout (Phase 15) — implemented
+│       ├── styles.py              # ★ CORE: Central theme stylesheet injector & font definitions (Phase 7, 15, 24) — implemented
+│       ├── tokens.py              # ★ CORE: WCAG AA Light (warm paper) & Dark design tokens, typography/spacing/shape scales (Phase 24) — implemented
+│       ├── theme.css              # ★ CORE: Central CSS design tokens (:root + body:has(#kent-theme-dark)), 2px focus rings, printable report layout (Phase 24) — implemented
 │       ├── assets/
 │       │   └── busy.js            # ★ CORE: Client loading indicator runtime & aria-busy screen reader feedback — implemented
 │       ├── utils.py               # ★ CORE: Mandatory HTML escaping esc() & safe fragment helpers — implemented
@@ -134,7 +135,7 @@ kent-ai/
 │           ├── chat_messages.py   # ★ CORE: Accessible message stream, 28px avatars & collapsing welcome card (Phase 14 & 15) — implemented
 │           ├── chat_actions.py    # ★ CORE: Docked review action bar with dynamic totality summary (Phase 14) — implemented
 │           ├── chat_chips.py      # ★ CORE: Dynamic suggestion pills with neutral step-aware prompts (Phase 14 & 15) — implemented
-│           └── icons.py           # ★ CORE: Material Design SVG icon helpers — implemented
+│           └── icons.py           # ★ CORE: Lucide Base64 inline-SVG <img> icon helpers — implemented
 │
 ├── scripts/
 │   ├── generate_cases.py          # CLI: full production case generator with --split and --resume
@@ -156,7 +157,7 @@ kent-ai/
 │   ├── 01_eda_repertory.ipynb     # EDA: sections, MIND depths, grades, search demo
 │   └── 02_case_generation_demo.ipynb # Interactive case generation & BIO inspection
 │
-├── tests/                         # ★ 234 passing unit & integration tests across 26 test modules (0 errors, 0 warnings)
+├── tests/                         # ★ 238 passing unit & integration tests across 27 test modules (0 errors, 0 warnings)
 │   ├── test_master_workflows.py   # Master end-to-end integration workflows A to E (5 tests)
 │   ├── test_speech.py             # Speech normalizer, faster-whisper confidence & audio->7-dim extraction (10 tests)
 │   ├── test_slot_extractor_and_hybrid.py # Clause negation, mixed modality split, resolver cooldown & hybrid arbitration (10 tests)
@@ -186,6 +187,8 @@ kent-ai/
 │
 ├── docs/
 │   ├── README.md                  # Documentation catalog and directory map
+│   ├── UI_DESIGN.md               # Phase 24 design tokens, type/spacing rules, "one status/progress/primary CTA" spec
+│   ├── screenshots/               # Before/after 1280px & 768px UI verification PNGs (Light, Dark, Results, Report, Settings)
 │   ├── PROJECT_STATUS_REPORT.md   # Comprehensive full project status report for faculty review
 │   ├── screenshots/               # High-resolution clinical dashboard screenshots & catalog
 │   ├── ui/                        # Google Stitch design tokens (DESIGN.md), UI briefs & audit maps

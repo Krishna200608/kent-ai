@@ -1,9 +1,4 @@
-"""Sticky Case Snapshot rail component (Phase 4 & UI Overhaul).
-
-Replaces the redundant Totality Strip, Active Case Summary, and What to Include lists.
-Renders the 7 canonical dimensions in prioritized order, row states (empty, captured,
-low-confidence, edited), readiness indicators, and step continuation.
-"""
+"""Compact Case Snapshot 7-dimension checklist rail (single progress indicator & primary action)."""
 
 from __future__ import annotations
 
@@ -13,7 +8,6 @@ import streamlit as st
 from src.dashboard.components.busy import busy_slot
 from src.dashboard.components.icons import get_icon
 from src.dashboard.constants import (
-    CANONICAL_DIMENSIONS_ORDERED,
     SCOPE_MIND,
     get_canonical_dimensions,
 )
@@ -30,7 +24,7 @@ def render_case_snapshot(
     dm: Optional[DialogueManager] = None,
     scope: str = SCOPE_MIND,
 ) -> None:
-    """Render the sticky Case Snapshot rail in the right 30% column."""
+    """Render the Case Snapshot 7-dimension checklist in the right column."""
     active_scope = st.session_state.get("scope", scope)
     canonical_dims = get_canonical_dimensions(active_scope)
 
@@ -39,7 +33,6 @@ def render_case_snapshot(
     confidence_map: Dict[str, float] = extraction_meta.get("confidence", {})
     provenance_map: Dict[str, List[str]] = extraction_meta.get("provenance", {})
 
-    # Compute filled count
     filled_count = 0
     mental_captured = False
 
@@ -52,19 +45,20 @@ def render_case_snapshot(
             if dim.internal_key == "mental":
                 mental_captured = True
 
+    # Header: the single place showing n of 7 captured progress
     st.html(
         f"""
         <div class="case-snapshot-header">
-            <div style="display: flex; align-items: center; gap: 8px;">
-                {get_icon('track_changes', size=16, color='var(--accent, #10B981)')}
-                <span style="font-size: 14px; font-weight: 700; color: var(--text, #E8EDF3);">Case Snapshot</span>
-            </div>
-            <span class="step-counter-badge" style="font-size: 11px;">{filled_count}/7 Captured</span>
+            <span class="case-snapshot-title">Case Snapshot</span>
+            <span class="case-snapshot-count">{filled_count} of 7 captured</span>
         </div>
         """
     )
 
-    # 7 Canonical rows
+    active_highlight = st.session_state.get("highlight_span") or {}
+    highlighted_dim = active_highlight.get("dim") if isinstance(active_highlight, dict) else None
+
+    # Compact 7-row canonical checklist
     for dim in canonical_dims:
         items = case.dimensions.get(dim.internal_key, [])
         if not items and dm:
@@ -73,10 +67,11 @@ def render_case_snapshot(
         if items:
             val_text = ", ".join(items)
             is_edited = dim.internal_key in edited_dims
+            raw_dim_items = extraction_meta.get("items", {}).get(dim.internal_key, [])
+
             if dim.internal_key in confidence_map:
                 conf = float(confidence_map[dim.internal_key])
             else:
-                raw_dim_items = extraction_meta.get("items", {}).get(dim.internal_key, [])
                 item_confs = [
                     float(it["confidence"])
                     for it in raw_dim_items
@@ -85,37 +80,73 @@ def render_case_snapshot(
                 conf = min(item_confs) if item_confs else 1.0
             is_low_conf = conf < 0.65
 
+            # Span offsets exposed by paste extractor when present; chat turns fall back to item text match.
+            # TODO: expose direct character offsets on chat extraction items if span-level chat links are needed.
+            span_offsets = [
+                (it.get("start"), it.get("end"))
+                for it in raw_dim_items
+                if isinstance(it, dict) and it.get("start") is not None and it.get("end") is not None
+            ]
+
             if is_edited:
-                state_badge = "<span class='snap-state-tag edited'>Edited</span>"
+                flag_html = "<span class='snapshot-row-flag'>Edited</span>"
                 row_cls = "state-edited"
             elif is_low_conf:
-                state_badge = "<span class='snap-state-tag low-conf'>Review</span>"
+                flag_html = "<span class='snapshot-row-flag'>Review</span>"
                 row_cls = "state-low-confidence"
             else:
-                state_badge = "<span class='snap-state-tag captured'>Captured</span>"
+                flag_html = ""
                 row_cls = "state-captured"
 
-            col_row, col_act = st.columns([5, 1], vertical_alignment="center")
+            prov_list = provenance_map.get(dim.internal_key, [])
+            prov_title = f"Source: {prov_list[0]}" if prov_list else f"Captured {dim.label}"
+
+            col_row, col_act = st.columns([4.2, 1.8], vertical_alignment="center")
             with col_row:
                 st.html(
                     f"""
-                    <div class="snapshot-row {row_cls}">
-                        <div class="snapshot-row-header">
-                            <span class="snapshot-dim-label">{esc(dim.label)}</span>
-                            {state_badge}
+                    <div class="snapshot-row-captured {row_cls}" title="{esc(prov_title)}">
+                        <div class="snapshot-row-top">
+                            <span class="snapshot-row-label">
+                                {get_icon('check_circle', color='accent', size=14)}
+                                <span>{esc(dim.label)}</span>
+                            </span>
+                            {flag_html}
                         </div>
-                        <div class="snapshot-dim-val" title="{esc(val_text)}">{esc(val_text)}</div>
+                        <div class="snapshot-row-val">{esc(val_text)}</div>
                     </div>
                     """
                 )
             with col_act:
-                with st.popover("✎"):
+                with st.popover("Edit", help=f"Edit {dim.label} or highlight source in transcript"):
                     st.markdown(f"##### {dim.label}")
-                    prov_list = provenance_map.get(dim.internal_key, [])
                     if prov_list:
-                        st.caption(f"**Source Text:** \"{esc(prov_list[0])}\"")
+                        st.caption(f"Source: \"{esc(prov_list[0])}\"")
                     if dim.internal_key in confidence_map:
-                        st.caption(f"**Extraction Confidence:** {int(conf * 100)}%")
+                        st.caption(f"Extraction confidence: {int(conf * 100)}%")
+
+                    if highlighted_dim == dim.internal_key:
+                        if st.button(
+                            "Clear highlight",
+                            key=f"snap_clear_hl_{dim.key}",
+                            type="secondary",
+                            width="stretch",
+                        ):
+                            st.session_state.pop("highlight_span", None)
+                            st.rerun()
+                    else:
+                        if st.button(
+                            "Highlight in chat",
+                            key=f"snap_hl_{dim.key}",
+                            type="secondary",
+                            width="stretch",
+                        ):
+                            st.session_state["highlight_span"] = {
+                                "dim": dim.internal_key,
+                                "text": items[0],
+                                "spans": span_offsets,
+                            }
+                            st.rerun()
 
                     edit_val = st.text_input(
                         "Edit captured symptoms (comma separated):",
@@ -123,7 +154,12 @@ def render_case_snapshot(
                         key=f"snap_edit_input_{dim.key}",
                     )
                     slot_edit = st.empty()
-                    if slot_edit.button("Save Edit", key=f"snap_save_btn_{dim.key}", type="primary", width="stretch"):
+                    if slot_edit.button(
+                        "Save Edit",
+                        key=f"snap_save_btn_{dim.key}",
+                        type="primary",
+                        width="stretch",
+                    ):
                         with busy_slot(slot_edit, "Saving...", key=f"snap_save_btn_{dim.key}", type="primary"):
                             new_items = [s.strip() for s in edit_val.split(",") if s.strip()]
                             case.dimensions[dim.internal_key] = new_items
@@ -139,44 +175,23 @@ def render_case_snapshot(
                             st.toast(f"Updated {dim.label}.")
                             st.rerun()
                     if st.session_state.pop(f"snap_saved_flash_{dim.key}", False):
-                        st.caption("✓ Saved")
-
+                        st.caption("Saved")
         else:
             st.html(
                 f"""
-                <div class="snapshot-row state-empty">
-                    <div class="snapshot-row-header">
-                        <span class="snapshot-dim-label" style="color: var(--text-muted, #A3B0C2);">{esc(dim.label)}</span>
-                        <span class="snapshot-dim-hint">{esc(dim.hint)}</span>
-                    </div>
-                    <div class="snapshot-dim-empty">Not yet recorded</div>
+                <div class="snapshot-row-empty" title="{esc(dim.hint)}">
+                    {get_icon('circle', color='muted', size=14)}
+                    <span>{esc(dim.label)}</span>
                 </div>
                 """
             )
 
-    # Readiness & Continuation Area
-    missing_rec = [
-        d.label for d in canonical_dims
-        if d.is_recommended and not (
-            case.dimensions.get(d.internal_key) or (dm and dm.extracted_slots.get(d.internal_key))
-        )
-    ]
-    missing_str = f"Missing: {', '.join(missing_rec)}" if missing_rec else "All recommended captured"
-
-    st.html(
-        f"""
-        <div class="snapshot-readiness-line">
-            <b>Ready:</b> {filled_count}/7 &bull; {esc(missing_str)}
-        </div>
-        """
-    )
-
-    # Soft warnings
-    if filled_count >= 1 and filled_count < 3:
+    # Soft clinical guidance once intake starts
+    if 1 <= filled_count < 3:
         st.html(
             """
             <div class="snapshot-soft-warning">
-                Tip: Capturing at least 3 dimensions improves repertory ranking precision.
+                Capturing at least 3 dimensions improves repertory ranking precision.
             </div>
             """
         )
@@ -185,30 +200,55 @@ def render_case_snapshot(
         st.html(
             """
             <div class="snapshot-soft-warning">
-                MIND Chapter Focus is active, but Mental/Emotional symptoms are not yet captured.
+                MIND Chapter Focus is active; Mental/Emotional symptoms have not yet been captured.
             </div>
             """
         )
 
-    # Primary Continue Button
+    st.html("<div class='kent-spacer-sm'></div>")
+
+    # Single primary action + consolidated missing-dimensions helper text
     is_ready = filled_count >= 1
     if st.button(
-        "Continue to Review →",
+        "Continue to Review",
         type="primary",
         disabled=not is_ready,
         key="snapshot_continue_step2_btn",
         width="stretch",
-        help="Proceed to Step 2 to review and confirm symptom totality" if is_ready else "Capture at least 1 symptom dimension to proceed",
+        help="Proceed to Step 2 to review and confirm symptom totality"
+        if is_ready
+        else "Capture at least 1 symptom dimension to proceed",
     ):
         st.session_state.workspace_step = 2
         st.rerun()
 
-    # Overflow Actions Popover at bottom of rail
-    st.markdown("<div style='margin-top: 6px;'></div>", unsafe_allow_html=True)
-    with st.popover("••• Case Actions", width="stretch", help="Export or reset case"):
+    missing_rec = [
+        d.label
+        for d in canonical_dims
+        if d.is_recommended
+        and not (
+            case.dimensions.get(d.internal_key)
+            or (dm and dm.extracted_slots.get(d.internal_key))
+        )
+    ]
+    if not is_ready:
+        helper_msg = "Capture at least 1 symptom dimension to continue."
+        if missing_rec:
+            helper_msg += f" Missing: {', '.join(missing_rec)}."
+    elif missing_rec:
+        helper_msg = f"Still missing: {', '.join(missing_rec)}."
+    else:
+        helper_msg = "All recommended dimensions captured."
+
+    st.html(f"<div class='snapshot-helper-line'>{esc(helper_msg)}</div>")
+
+    # Secondary case actions overflow
+    st.html("<div class='kent-spacer-sm'></div>")
+    with st.popover("Case Actions", width="stretch", help="Export transcript or reset case"):
         st.markdown("##### Consultation Actions")
         if dm:
             from src.dashboard.components.chat_header import format_chat_transcript_md
+
             transcript_text = format_chat_transcript_md(dm)
             st.download_button(
                 "Export Transcript (.md)",
@@ -219,14 +259,20 @@ def render_case_snapshot(
                 key="snapshot_export_md_btn",
             )
         st.markdown("---")
-        st.markdown(
-            f"<div style='font-size: 11px; color: var(--text-faint, #8A98AE); margin-bottom: 6px;'>"
-            f"Active: <b>{esc(case.case_id)}</b> &bull; {filled_count} dimensions"
-            f"</div>",
-            unsafe_allow_html=True,
+        st.html(
+            f"<div class='snapshot-meta-note'>"
+            f"Active: <strong>{esc(case.case_id)}</strong> &middot; {filled_count} dimensions"
+            f"</div>"
         )
-        if st.button("Load Demo Case", type="secondary", width="stretch", key="snapshot_load_demo_btn", help="Load demonstration clinical case"):
+        if st.button(
+            "Load Demo Case",
+            type="secondary",
+            width="stretch",
+            key="snapshot_load_demo_btn",
+            help="Load demonstration clinical case",
+        ):
             from src.dashboard.components.demo_case import create_demo_case
+
             demo_case = create_demo_case()
             st.session_state.current_case = demo_case
             save_case(demo_case)
@@ -236,7 +282,12 @@ def render_case_snapshot(
             st.toast("Loaded demonstration clinical case.")
             st.rerun()
 
-        if st.button("Start Over (Reset Case)", type="secondary", width="stretch", key="snapshot_reset_case_btn"):
+        if st.button(
+            "Reset Case",
+            type="secondary",
+            width="stretch",
+            key="snapshot_reset_case_btn",
+        ):
             if dm:
                 dm.reset()
                 dm.get_greeting()

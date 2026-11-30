@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Dict, List, Optional
 import streamlit as st
 
-from src.dashboard.components.icons import get_icon
-
 if TYPE_CHECKING:
     from src.chatbot.dialogue_manager import DialogueManager
 
@@ -102,14 +100,12 @@ def render_quick_reply_chips(dm: DialogueManager, in_container: bool = False) ->
 
     display_chips = list(suggestions[:5])
 
-    title_margin = "6px 0 4px 2px" if in_container else "8px 0 4px 2px"
+    header_cls = "chat-chips-header"
     st.html(
         f"""
-        <div style="display: flex; justify-content: space-between; align-items: center; margin: {title_margin};">
-            <span style="font-size: 12px; font-weight: 600; color: var(--accent, #10B981); display: flex; align-items: center; gap: 5px;">
-                {get_icon('sparkles', size=14, color='var(--accent, #10B981)')} Suggested Responses
-            </span>
-            <span style="font-size: 11px; color: var(--text-faint, #8A98AE);">Click to reply instantly</span>
+        <div class="{header_cls}">
+            <span>Suggested responses</span>
+            <span>Click to reply</span>
         </div>
         """
     )

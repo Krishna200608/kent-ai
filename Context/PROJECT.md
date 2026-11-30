@@ -1,7 +1,7 @@
 # Kent-AI — Project Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul, Sliding-Window/Soft-Voting Ensemble, Clause Negation & ASR Pipeline; 234 Tests Passing across 26 Modules, 0 Errors)
+> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Tests Passing across 27 Modules, 0 Errors)
 
 ---
 
@@ -88,6 +88,7 @@ It takes a patient's natural-language symptom description, extracts structured c
 | 21 | Fresh Case Startup FSM Greeting Fix & Context Sync | ✅ Complete (Dialogue manager startup fix ensuring fresh cases start at IntakeState.GREETING 1/10; 195/195 tests passing) | 41 |
 | 22 | Master Repository Audit, Stabilization & End-to-End Master Workflows | ✅ Complete (Eliminated SyntaxWarnings, fixed operator precedence, implemented master integration test suite for Workflows A–E; 200/200 tests passing) | 42 |
 | 23 | 7-Dimension Text & Speech Extraction Overhaul (P0 + P1 + P2) & Metrics Sync | ✅ Complete (Sliding-window chunking, word snapping, NaN guard & DeBERTa exclusion, word softmax Ensemble voting, clause negation/modality split, cooldown Ollama retry, intake metadata sync, `faster-whisper` Voice Dictation pipeline, eval retrieval path fix, verified N=1,973 metrics sync; 234 tests passing across 26 modules) | 43 |
+| 24 | Clinical Paper UI Redesign & Accessibility System | ✅ Complete (Centralized `tokens.py` + `theme.css` Light `#FAF8F4` default & Dark toggle, Lucide Base64 `<img>` icons, reduced header/stepper/case-bar chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py`; 238 tests passing across 27 modules) | — |
 
 Full roadmap & phase tracking details: [`Context/PROGRESS.md`](PROGRESS.md)
 

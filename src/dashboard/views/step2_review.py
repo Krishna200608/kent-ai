@@ -14,10 +14,7 @@ from typing import Any, Dict, List
 import streamlit as st
 
 from src.dashboard.components.busy import busy_slot
-from src.dashboard.components.icons import get_icon
 from src.dashboard.constants import (
-    CANONICAL_TO_INTERNAL,
-    INTERNAL_TO_CANONICAL,
     get_canonical_dimensions,
 )
 from src.dashboard.utils import esc
@@ -32,21 +29,16 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
     active_scope = st.session_state.get("scope", "MIND focus")
 
     st.html(
-        f"""
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-            {get_icon('checklist', size=22, color='var(--accent, #10B981)')}
-            <span style="font-size: 20px; font-weight: 800; color: var(--text, #E8EDF3);">
-                Step 2: Clinical Review & 7-Dimension Validation
-            </span>
-        </div>
-        <div style="font-size: 13px; color: var(--text-muted, #A3B0C2); margin-bottom: 14px;">
+        """
+        <h2 class="kent-section-title">Clinical Review &amp; 7-Dimension Validation</h2>
+        <div class="kent-subtitle">
             Verify and curate extracted symptoms before repertorization. Adjust details, remove misclassifications, or add observed modalities.
         </div>
+        <div class="kent-spacer-md"></div>
         """
     )
 
     # 1. Kentian Totality Guidance & Completeness
-    filled_count = current_case.filled_dimensions_count
     missing_dims: List[str] = []
     if not current_case.dimensions.get("mental"):
         missing_dims.append("Mental & Emotional Generals")
@@ -74,19 +66,10 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
         with st.container(border=True):
             col_sum_title, col_sum_acts = st.columns([4, 2], vertical_alignment="center")
             with col_sum_title:
-                st.html(
-                    f"""
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        {get_icon('clinical_notes', size=18, color='var(--accent, #10B981)')}
-                        <span style="font-weight: 700; font-size: 14px; color: var(--text, #E8EDF3);">
-                            Patient Clinical Case Summary (Physician Brief)
-                        </span>
-                    </div>
-                    """
-                )
+                st.html("<div class='kent-card-title'>Patient Clinical Case Summary</div>")
             with col_sum_acts:
                 slot_regen = st.empty()
-                if slot_regen.button("↻ Regenerate with AI", key="btn_regen_summary_step2", help="Regenerate clinical brief using local LLM", width="stretch"):
+                if slot_regen.button("Regenerate Summary", key="btn_regen_summary_step2", help="Regenerate clinical brief using local LLM", width="stretch"):
                     with busy_slot(slot_regen, "Synthesizing brief...", key="btn_regen_summary_step2", type="secondary"):
                         with st.spinner("Synthesizing patient summary...", show_time=True):
                             from src.pipeline.case_summarizer import CaseSummarizer
@@ -97,8 +80,8 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
 
             st.html(
                 f"""
-                <div style="background: var(--surface-2, #182330); border: 1px solid var(--line, #243243); border-left: 4px solid var(--accent, #10B981); border-radius: 6px; padding: 12px 14px; font-size: 13.5px; line-height: 1.6; color: var(--text, #E8EDF3); margin: 6px 0 10px 0;">
-                    {esc(getattr(current_case, "clinical_summary", ""))}
+                <div class="report-summary-box">
+                    <div class="narrative-box">{esc(getattr(current_case, "clinical_summary", ""))}</div>
                 </div>
                 """
             )
@@ -121,7 +104,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                             st.rerun()
                 with col_save_cap:
                     if st.session_state.pop("saved_sum_flash", False):
-                        st.caption("✓ Saved")
+                        st.caption("Saved")
 
     # 3. Canonical 7-Dimension Grid
     canonical_dims = get_canonical_dimensions(scope=active_scope)
@@ -156,15 +139,15 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
             with st.container(border=True):
                 star_text = ""
                 if dim.is_paramount:
-                    star_text = " &middot; <span style='color: var(--accent, #10B981); font-weight: 700; font-size: 11px;'>Paramount</span>"
+                    star_text = " &middot; <span class='dim-flag-paramount'>Paramount</span>"
                 elif dim.is_recommended:
-                    star_text = " &middot; <span style='color: #F59E0B; font-weight: 600; font-size: 11px;'>Recommended</span>"
+                    star_text = " &middot; <span class='dim-flag-rec'>Recommended</span>"
 
                 st.html(
                     f"""
-                    <div style="margin-bottom: 6px;">
-                        <span style="font-weight: 700; color: var(--text, #E8EDF3); font-size: 13.5px;">{esc(dim.label)}</span>
-                        <code style="font-size: 11px; margin-left: 4px;">({esc(dim.code)})</code>
+                    <div class="dim-card-header">
+                        <span class="kent-card-title">{esc(dim.label)}</span>
+                        <code class="mono-code">({esc(dim.code)})</code>
                         {star_text}
                     </div>
                     """
@@ -178,11 +161,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                         c_txt, c_del = st.columns([3.8, 1.2], vertical_alignment="center")
                         with c_txt:
                             st.html(
-                                f"""
-                                <span class="badge {badge_cls}" style="font-size: 12px; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{esc(s_val)}">
-                                    {esc(s_val)}
-                                </span>
-                                """
+                                f'<span class="badge badge-trunc {badge_cls}" title="{esc(s_val)}">{esc(s_val)}</span>'
                             )
                         with c_del:
                             if st.button("Remove", key=f"del_{internal_k}_{s_idx}_{abs(hash(s_val)) % 10000}", help=f"Remove '{s_val}'"):
@@ -206,18 +185,18 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                         st.rerun()
 
     st.markdown("---")
-    # 4. Step Navigation Action Bar (Sticky Bottom Nav)
+    # 4. Step Navigation Action Bar
     with st.container(key="sticky_bottom_nav"):
         col_back, col_fwd = st.columns([1, 2], vertical_alignment="center")
         with col_back:
-            if st.button("← Back to Intake", width="stretch"):
+            if st.button("Back to Intake", width="stretch"):
                 st.session_state.workspace_step = 1
                 st.rerun()
         with col_fwd:
             can_repertorize = current_case.is_ready_for_repertorization
             slot_rep = st.empty()
             if slot_rep.button(
-                "Run Repertorization Analysis →",
+                "Run Repertorization Analysis",
                 key="btn_run_rep",
                 type="primary",
                 disabled=not can_repertorize,

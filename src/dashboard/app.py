@@ -66,9 +66,11 @@ st.set_page_config(
 
 def main():
     """Main application orchestrator delegating to modular views."""
-    # Inject Google Stitch design system and full-screen responsive layout
+    # Inject central calm theme system once and bind optional dark marker
     inject_custom_css()
     initialize_session()
+    if str(st.session_state.get("ui_theme", "light")).lower() == "dark":
+        st.html('<span id="kent-theme-dark" class="sr-only" aria-hidden="true">dark</span>')
     render_sidebar()
     render_header()
 
@@ -142,18 +144,17 @@ def main():
             render_methodology_view()
 
     with tabs["Settings"]:
-        if tabs["Settings"].open:
-            render_settings_view()
+        render_settings_view(is_tab_open=bool(tabs["Settings"].open))
 
     # Inject busy/loading feedback runtime (must be at end of main)
     inject_busy_runtime()
 
-    # Footer Disclaimer
+    # Footer Disclaimer (subtle muted footnote, no box clutter)
     st.html(
         """
-        <div class="persistent-clinical-disclaimer">
-            <span><b>Clinical Research Notice:</b> Kent-AI is an investigational decision-support tool. It does not provide medical diagnoses or prescriptions. Always verify repertory findings against primary homeopathic literature.</span>
-        </div>
+        <footer class="persistent-clinical-disclaimer">
+            Clinical Research Notice: Kent-AI is an investigational decision-support tool. It does not provide medical diagnoses or prescriptions. Always verify repertory findings against primary homeopathic literature.
+        </footer>
         """
     )
 

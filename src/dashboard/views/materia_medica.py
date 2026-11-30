@@ -12,9 +12,8 @@ from __future__ import annotations
 import streamlit as st
 
 from src.dashboard.components.case_dialogs import show_remedy_dialog
-from src.dashboard.components.icons import get_icon
 from src.dashboard.components.remedy_comparison import render_remedy_comparison
-from src.dashboard.constants import format_rubric_path
+from src.dashboard.constants import format_rubric_path, get_rubric_page_label
 from src.dashboard.dimensions import pluralize
 from src.dashboard.utils import esc
 from src.data.kent_db import KentDB
@@ -22,19 +21,18 @@ from src.data.kent_db import KentDB
 
 def render_materia_medica_view(db: KentDB) -> None:
     """Render Tab 4: Materia Medica Index & Differential Remedy Comparison."""
+    st.html(
+        """
+        <h2 class="kent-page-title">Materia Medica</h2>
+        <div class="kent-subtitle">Browse cataloged remedies, Latin nomenclature, characteristic Grade 3 keynotes, and side-by-side differentials.</div>
+        <div class="kent-spacer-md"></div>
+        """
+    )
     tab_mm_browse, tab_mm_diff = st.tabs(["Materia Medica Index", "Differential Remedy Comparison"])
 
     with tab_mm_browse:
         with st.container(border=True):
-            st.html(
-                f"""
-                <div style='display: flex; align-items: center; gap: 8px; margin-bottom: 8px;'>
-                    {get_icon('medication', size=22, color='var(--accent, #10B981)')}
-                    <h3 style='margin: 0; color: var(--text, #E8EDF3);'>Homeopathic Remedy Dictionary & MIND Keynotes</h3>
-                </div>
-                """
-            )
-            st.markdown("Browse cataloged remedies with Latin names, abbreviations, and characteristic Grade 3 keynotes.")
+            st.html("<div class='kent-card-title'>Homeopathic Remedy Index &amp; MIND Keynotes</div><div class='kent-spacer-sm'></div>")
 
             def _clear_rem_filter() -> None:
                 st.session_state.rem_filter_text = ""
@@ -94,13 +92,12 @@ def render_materia_medica_view(db: KentDB) -> None:
                         with col_reminfo:
                             st.html(
                                 f"""
-                                <div style="margin-bottom: 8px;">
-                                    <div style="font-size: 18px; font-weight: 800; color: var(--text, #E8EDF3);">
-                                        {esc(disp_name)} <span style="color: var(--accent, #10B981); font-weight: 700;">({esc(abbr)})</span>
-                                    </div>
-                                    <div style="font-size: 12.5px; color: var(--text-muted, #A3B0C2); margin-top: 4px;">
-                                        <span class="status-pill" style="color: var(--accent, #10B981); font-weight: 600;"><b>{mind_count}</b> in MIND</span>
-                                        <span class="status-pill" style="margin-left: 6px;"><b>{total_count:,}</b> across all chapters</span>
+                                <div class="remedy-header-row">
+                                    <span class="remedy-name-lg">{esc(disp_name)}</span>
+                                    <span class="remedy-abbr-chip">{esc(abbr)}</span>
+                                    <div class="rubric-meta-line">
+                                        <span class="status-pill"><strong>{mind_count}</strong> in MIND</span>
+                                        <span class="status-pill"><strong>{total_count:,}</strong> across chapters</span>
                                     </div>
                                 </div>
                                 """
@@ -115,7 +112,7 @@ def render_materia_medica_view(db: KentDB) -> None:
                                 is_in_tray = any(item.get("id") == r_id for item in tray.get("remedies", []))
                                 rem_btn_key = f"tray_add_rem_{r_id}"
                                 if is_in_tray:
-                                    st.button("✓ Added", key=rem_btn_key, disabled=True, width="stretch")
+                                    st.button("Added", key=rem_btn_key, disabled=True, width="stretch")
                                 else:
                                     if st.button("+ Add to tray", key=rem_btn_key, width="stretch", type="primary"):
                                         tray["remedies"].append({
@@ -134,20 +131,27 @@ def render_materia_medica_view(db: KentDB) -> None:
                         else:
                             st.markdown(f"**Characteristic Grade 3 Keynotes ({pluralize(len(keynotes), 'keynote', 'keynotes')}):**")
                             for kn in keynotes:
+                                kn_id = kn.get("rubric_id")
                                 is_mind_kn = kn.get("section_name") == "MIND" or str(kn["path"]).startswith("MIND")
-                                mind_badge = f"<span class='badge badge-mind' style='margin-left: 6px;'>{get_icon('psychology', size=11, color='var(--accent, #10B981)')} MIND</span>" if is_mind_kn else ""
+                                mind_badge = "<span class='badge'>MIND</span>" if is_mind_kn else ""
                                 disp_kn_path = format_rubric_path(kn["path"])
                                 r_count = kn.get("remedy_count", 0)
+                                page_label = get_rubric_page_label(db, kn_id, kn)
+                                page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
+                                code_html = f"<code class='rubric-code'>#{kn_id}</code>" if kn_id is not None else ""
                                 st.html(
-                                    f"<div style='margin-bottom: 5px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-family: var(--font-rubric, Georgia, serif);'>"
-                                    f"<span class='badge-g3' style='font-family: var(--font-ui, sans-serif); font-size: 11px;'>③ Bold</span> "
-                                    f"<span style='font-size:13.5px; color:var(--text, #E8EDF3);'>{esc(disp_kn_path)}</span> "
-                                    f"<span style='font-size:11px; color:var(--text-muted, #A3B0C2); font-family: var(--font-ui, sans-serif);'>({r_count} remedies)</span>"
-                                    f"{mind_badge}"
+                                    f"<div class='breakdown-row'>"
+                                    f"<div class='breakdown-left'>"
+                                    f"<div><span class='grade-3'>{esc(abbr)}</span> &mdash; <span class='rubric-path-leaf'>{esc(disp_kn_path)}</span></div>"
+                                    f"<div class='rubric-meta-line'>{code_html} {page_html} <span>({r_count} remedies)</span> {mind_badge}</div>"
+                                    f"</div>"
+                                    f"<span class='grade-3'>Grade 3</span>"
                                     f"</div>"
                                 )
             else:
-                st.info(f"No remedies found matching '{rem_search}'.")
+                st.html("<div class='kent-empty-state'>No remedies matched your filter. Try a Latin name or abbreviation such as Ars, Puls, or Lach.</div>")
+        else:
+            st.html("<div class='kent-empty-state'>Enter a remedy abbreviation or botanical name above to browse its MIND keynotes.</div>")
 
     with tab_mm_diff:
         render_remedy_comparison(db)

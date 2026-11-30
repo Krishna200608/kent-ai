@@ -6,7 +6,6 @@ and Repertorization without waiting for local LLM inference.
 
 from __future__ import annotations
 
-from typing import Any, Dict
 from src.models.case import ClinicalCase
 
 

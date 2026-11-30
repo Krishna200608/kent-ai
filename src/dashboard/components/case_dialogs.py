@@ -12,7 +12,6 @@ from typing import Any
 import streamlit as st
 
 from src.dashboard.components.busy import busy_slot
-from src.dashboard.components.icons import get_icon
 from src.dashboard.utils import esc
 from src.data.case_store import save_case, set_app_setting
 from src.models.case import ClinicalCase
@@ -21,13 +20,8 @@ from src.models.case import ClinicalCase
 @st.dialog("Patient Information")
 def show_patient_info_dialog(case: ClinicalCase) -> None:
     """Modal dialog for editing patient demographics and chief complaint."""
-    st.markdown(
-        f"""
-        <div style="font-size: 13px; color: var(--text-muted, #A3B0C2); margin-bottom: 12px;">
-            Update consultation demographics for <b>{esc(case.case_id)}</b>. Data is stored locally on this machine.
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        f"<div class='kent-subtitle'>Update consultation demographics for <code class='case-id'>{esc(case.case_id)}</code>. Stored locally on this machine.</div><div class='kent-spacer-sm'></div>"
     )
 
     new_name = st.text_input(
@@ -85,25 +79,20 @@ def show_patient_info_dialog(case: ClinicalCase) -> None:
 @st.dialog("Clinical Decision Support Notice")
 def show_first_run_disclaimer_dialog() -> None:
     """Non-blocking first-run acknowledgement dialog for clinical research tool."""
-    st.markdown(
-        f"""
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
-            {get_icon('verified', size=24, color='#10B981')}
-            <span style="font-size: 16px; font-weight: 700; color: var(--text, #E8EDF3);">
-                Investigational Clinical Decision Support
-            </span>
-        </div>
-        <div style="font-size: 13.5px; color: var(--text, #E8EDF3); line-height: 1.6; margin-bottom: 16px;">
+    st.html(
+        """
+        <div class="kent-card-title">Investigational Clinical Decision Support</div>
+        <div class="kent-spacer-sm"></div>
+        <div class="dialog-body-text">
             Kent-AI is an investigational software platform for classical homeopathic repertorization
             synthesizing Dr. J. T. Kent's 74,513 rubrics with biomedical language models.
-            <ul style="margin: 8px 0 12px 18px; padding: 0; color: var(--text-muted, #A3B0C2);">
-                <li>It does <b>not</b> provide autonomous diagnoses or prescriptions.</li>
+            <ul class="dialog-notice-list">
+                <li>It does <strong>not</strong> provide autonomous diagnoses or prescriptions.</li>
                 <li>All repertory indications must be validated by a certified practitioner.</li>
-                <li>All case data remains encrypted/stored locally on this machine.</li>
+                <li>All case data remains stored locally on this machine.</li>
             </ul>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     dont_show = st.checkbox(
@@ -185,20 +174,20 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
         )
         mind_count = cur.fetchone()[0]
 
-    st.html(f"""
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; border-bottom: 1px solid var(--line, #243243); padding-bottom: 10px;">
+    st.html(
+        f"""
+        <div class="dialog-remedy-head">
             <div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    {get_icon('medication', size=22, color='var(--accent, #10B981)')}
-                    <span style="font-size: 18px; font-weight: 800; color: var(--text, #E8EDF3);">{esc(name)}</span>
-                    <span style="font-family: var(--font-mono, monospace); font-size: 13px; font-weight: 700; background: var(--surface-2, #182330); border: 1px solid var(--line, #243243); border-radius: 4px; padding: 2px 6px; color: var(--accent, #10B981);">{esc(abbr)}</span>
-                </div>
+                <span class="remedy-name-lg">{esc(name)}</span>
+                <span class="remedy-abbr-chip">{esc(abbr)}</span>
             </div>
-            <div style="text-align: right; font-size: 12.5px; color: var(--text-muted, #A3B0C2);">
-                <b>{total_count:,}</b> rubrics cataloged &middot; <span style="color: var(--accent, #10B981); font-weight: 700;">{mind_count:,} in MIND</span>
+            <div class="kent-muted">
+                <strong>{total_count:,}</strong> rubrics cataloged &middot;
+                <strong>{mind_count:,} in MIND</strong>
             </div>
         </div>
-        """)
+        """
+    )
 
     st.markdown("##### Characteristic Keynotes (Grade 3 Confirmed Symptoms)")
     try:
@@ -224,12 +213,10 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
 
             c_text, c_btn = st.columns([5, 1.2], vertical_alignment="center")
             with c_text:
-                st.html(f"""
-                    <div style="font-family: var(--font-rubric, Georgia, serif); font-size: 13.5px; color: var(--text, #E8EDF3); margin-bottom: 2px;">
-                        {esc(disp_path)}
-                        <span style="font-family: var(--font-ui, sans-serif); font-size: 11px; color: var(--text-muted, #A3B0C2); margin-left: 6px;">({r_count} remedies)</span>
-                    </div>
-                    """)
+                st.html(
+                    f"<div class='rubric-path-leaf'>{esc(disp_path)} "
+                    f"<span class='kent-muted'>({r_count} remedies)</span></div>"
+                )
             with c_btn:
                 tray = st.session_state.get(
                     "case_tray", {"rubrics": [], "remedies": []}

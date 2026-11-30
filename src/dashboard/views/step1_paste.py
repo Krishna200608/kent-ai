@@ -104,14 +104,7 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
     """Render the Paste Clinical Narrative view with word count, local privacy badge, and extraction stages."""
     # Example pills above the form
     example_titles = [v.title for v in CLINICAL_VIGNETTES]
-    st.html(
-        f"""
-        <div style="font-size: 12px; font-weight: 600; color: var(--accent, #10B981); margin-bottom: 4px; display: flex; align-items: center; gap: 5px;">
-            {get_icon('sparkles', size=14, color='var(--accent, #10B981)')}
-            <span>Try an example vignette:</span>
-        </div>
-        """
-    )
+    st.html("<div class='kent-subtitle'>Try an example vignette:</div>")
     st.pills(
         "Try an example",
         example_titles,
@@ -121,14 +114,7 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
     )
 
     with st.form("paste_intake", border=True):
-        st.html(
-            f"""
-            <div style="font-size: 13px; font-weight: 700; color: var(--text, #E8EDF3); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                {get_icon('clinical_notes', size=16, color='var(--accent, #10B981)')}
-                <span>Clinical Narrative Notes</span>
-            </div>
-            """
-        )
+        st.html("<div class='kent-card-title'>Clinical Narrative Notes</div><div class='kent-spacer-sm'></div>")
         narrative_text = st.text_area(
             "Clinical Narrative Notes",
             key="paste_text",
@@ -142,10 +128,10 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
 
         st.html(
             f"""
-            <div style="display: flex; justify-content: space-between; align-items: center; margin: 4px 0 10px 0; font-size: 11.5px;">
-                <span class="paste-word-count">Word count: <b>{word_count}</b> words</span>
+            <div class="paste-meta-row">
+                <span class="paste-word-count">Word count: <strong>{word_count}</strong> words</span>
                 <span class="paste-privacy-line">
-                    {get_icon('lock', size=13, color='var(--accent, #10B981)')} Stored on this device; nothing leaves this machine.
+                    {get_icon('lock', size=13)} Stored on this device; nothing leaves this machine.
                 </span>
             </div>
             """
@@ -238,7 +224,7 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
 
                     save_case(current_case)
                     saved_time = datetime.datetime.now().strftime("%H:%M")
-                    st.caption(f"✓ Saved {saved_time}")
+                    st.caption(f"Saved {saved_time}")
                     st.session_state.paste_preview = True
                     safe_rerun_fragment()
 

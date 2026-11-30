@@ -8,6 +8,11 @@ from __future__ import annotations
 
 import base64
 
+import streamlit as st
+
+from src.dashboard.tokens import get_theme_tokens
+
+
 LUCIDE_PATHS: dict[str, str] = {
     "local_florist": (
         '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>'
@@ -132,33 +137,74 @@ LUCIDE_PATHS: dict[str, str] = {
     "mic": (
         '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>'
     ),
+    "circle": (
+        '<circle cx="12" cy="12" r="9"/>'
+    ),
+    "check_circle": (
+        '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>'
+    ),
+    "send": (
+        '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>'
+    ),
+    "sun": (
+        '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+    ),
+    "moon": (
+        '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
+    ),
+    "code": (
+        '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'
+    ),
+    "chevron_right": (
+        '<path d="m9 18 6-6-6-6"/>'
+    ),
 }
 
 SVG_PATHS = LUCIDE_PATHS  # Maintain backward compatibility alias
 
 
-def get_icon(name: str, color: str = "#10B981", size: int = 18, extra_style: str = "") -> str:
-    """Render a standardized Lucide SVG icon with consistent 2px stroke.
-    
-    Args:
-        name: Name of the Lucide icon key.
-        color: Hex color string.
-        size: Icon width and height in pixels.
-        extra_style: Additional inline CSS rules.
-        
-    Returns:
-        Self-contained inline base64 img tag.
-    """
-    path_data = LUCIDE_PATHS.get(name, LUCIDE_PATHS["local_florist"])
-    svg_str = (
+def _resolve_icon_color(color: str) -> str:
+    """Resolve semantic icon color token names without hardcoding hex in UI views."""
+    theme = st.session_state.get("ui_theme", "light") if hasattr(st, "session_state") else "light"
+    tokens = get_theme_tokens(str(theme))
+    mapping = {
+        "": tokens["text"],
+        "currentColor": tokens["text"],
+        "text": tokens["text"],
+        "muted": tokens["text_muted"],
+        "text_muted": tokens["text_muted"],
+        "accent": tokens["accent"],
+        "warning": tokens["warning_text"],
+        "danger": tokens["danger"],
+    }
+    if color in mapping:
+        return mapping[color]
+    if color.startswith("var("):
+        for key, tok_key in (
+            ("--accent", "accent"),
+            ("--warning", "warning_text"),
+            ("--danger", "danger"),
+            ("--text-muted", "text_muted"),
+            ("--text-faint", "text_muted"),
+        ):
+            if key in color:
+                return tokens[tok_key]
+        return tokens["text"]
+    return color
+
+
+def get_icon(name: str, color: str = "currentColor", size: int = 16, extra_style: str = "") -> str:
+    """Render a standardized Lucide icon safely across Streamlit st.html() and Markdown."""
+    _ = extra_style
+    resolved = "clinical_notes" if name == "sparkles" else name
+    path_data = LUCIDE_PATHS.get(resolved, LUCIDE_PATHS["local_florist"])
+    resolved_color = _resolve_icon_color(color)
+    svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
-        f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" '
+        f'viewBox="0 0 24 24" fill="none" stroke="{resolved_color}" stroke-width="2" '
         f'stroke-linecap="round" stroke-linejoin="round">'
-        f'{path_data}'
-        f'</svg>'
+        f"{path_data}"
+        f"</svg>"
     )
-    b64 = base64.b64encode(svg_str.encode("utf-8")).decode("utf-8")
-    return (
-        f'<img src="data:image/svg+xml;base64,{b64}" '
-        f'style="width: {size}px; height: {size}px; vertical-align: middle; display: inline-block; flex-shrink: 0; {extra_style}" />'
-    )
+    b64 = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return f'<img src="data:image/svg+xml;base64,{b64}" width="{size}" height="{size}" alt="" class="kent-icon" />'

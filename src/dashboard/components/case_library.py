@@ -10,12 +10,10 @@ from datetime import datetime
 import logging
 import math
 import time
-from typing import Any, Dict, List, Optional
 import streamlit as st
 
 from src.dashboard.components.case_bulk_actions import render_bulk_action_bar
 from src.dashboard.components.busy import busy_slot
-from src.dashboard.components.icons import get_icon
 from src.dashboard.components.totality_ring import totality_ring
 from src.dashboard.pdf_exporter import generate_case_pdf
 from src.dashboard.utils import esc
@@ -169,17 +167,12 @@ def render_case_library(current_case: ClinicalCase) -> None:
     all_cases = list_cases(limit=300)
     total_db_cases = len(all_cases)
 
-    # 1. Header (clean, without legacy subtitle)
+    # 1. Header (consistent serif title + muted stats)
     st.html(
         f"""
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-                {get_icon('clinical_notes', size=22, color='var(--accent, #10B981)')}
-                <span style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text, #E8EDF3);">Case library</span>
-            </div>
-            <div style="font-size: 12.5px; color: var(--text-faint, #8A98AE);">
-                {total_db_cases} cases &bull; stored on this device
-            </div>
+        <div class="lib-header-row">
+            <h2 class="kent-page-title">Case Library</h2>
+            <div class="kent-muted">{total_db_cases} cases &middot; stored on this device</div>
         </div>
         """
     )
@@ -332,7 +325,7 @@ def render_case_library(current_case: ClinicalCase) -> None:
         cases.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
 
     if not cases:
-        st.info("No cases match your filters. Click '+ New Case' to start a consultation.")
+        st.html("<div class='kent-empty-state'>No consultations match your current filters. Select + New Case above to start an intake.</div>")
         return
 
     # 4. Multi-select Controls Toolbar
@@ -348,13 +341,12 @@ def render_case_library(current_case: ClinicalCase) -> None:
     with col_sel_sum:
         if selected_count > 0:
             st.html(
-                f"<div style='font-size: 13px; color: var(--text-muted, #A3B0C2);'>"
-                f"Showing <b>{len(cases)}</b> saved consultation(s) &bull; "
-                f"<span style='color: var(--accent, #10B981); font-weight: 700; background: rgba(16, 185, 129, 0.12); padding: 2px 8px; border-radius: 4px;'>"
-                f"{selected_count} selected</span></div>"
+                f"<div class='kent-subtitle'>"
+                f"Showing <strong>{len(cases)}</strong> saved consultation(s) &middot; "
+                f"<span class='lib-sel-badge'>{selected_count} selected</span></div>"
             )
         else:
-            st.html(f"<div style='font-size: 13px; color: var(--text-muted, #A3B0C2);'>Showing <b>{len(cases)}</b> saved consultation(s):</div>")
+            st.html(f"<div class='kent-subtitle'>Showing <strong>{len(cases)}</strong> saved consultation(s):</div>")
 
     with col_sel_all:
         if st.button(
@@ -432,7 +424,7 @@ def render_case_library(current_case: ClinicalCase) -> None:
         # Compact Table Header
         st.html(
             """
-            <div style="display: grid; grid-template-columns: 36px 140px 1.5fr 110px 100px 1.2fr 110px 110px; gap: 8px; padding: 8px 12px; background: var(--surface-2, #182330); border: 1px solid var(--line, #243243); border-radius: 6px 6px 0 0; font-size: 11.5px; font-weight: 700; color: var(--text-muted, #A3B0C2);">
+            <div class="lib-table-head">
                 <span></span>
                 <span>Case ID</span>
                 <span>Patient / Complaint</span>
@@ -464,19 +456,23 @@ def render_case_library(current_case: ClinicalCase) -> None:
             with col_row[0]:
                 st.checkbox("Select", key=f"case_select_{cid}", label_visibility="collapsed")
             with col_row[1]:
-                st.html(f"<code style='font-size: 11px;'>{esc(cid)}</code>")
+                st.html(f"<code class='case-id'>{esc(cid)}</code>")
             with col_row[2]:
-                st.html(f"<div style='font-size: 12px; font-weight: 600; color: var(--text, #E8EDF3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' title='{esc(p_title)}'>{esc(p_title)}</div>")
+                st.html(f"<div class='lib-row-title' title='{esc(p_title)}'>{esc(p_title)}</div>")
             with col_row[3]:
-                st.html(f"<span style='display: inline-flex; align-items: center; gap: 4px; font-size: 11px;'>{totality_ring(dims_count, size=16)} <b>{dims_count}/7</b></span>")
+                st.html(f"<span class='lib-card-ring-wrap'>{totality_ring(dims_count, size=16)} <strong>{dims_count}/7</strong></span>")
             with col_row[4]:
                 st.html(f"<span class='sidebar-status-chip {status_cls}'>{status_label}</span>")
             with col_row[5]:
                 rem_txt = c_info.get("top_remedy")
-                lead_rem_html = f"<span style='font-size: 11.5px; color: var(--accent, #10B981); font-weight: 600;'>{esc(rem_txt)}</span>" if (rem_txt and rem_txt != "—") else "<span style='font-size: 11px; color: var(--text-faint, #8A98AE);'>Not analysed</span>"
+                lead_rem_html = (
+                    f"<span class='metric-row-val'>{esc(rem_txt)}</span>"
+                    if (rem_txt and rem_txt != "—")
+                    else "<span class='kent-muted'>Not analysed</span>"
+                )
                 st.html(lead_rem_html)
             with col_row[6]:
-                st.html(f"<span style='font-size: 11px; color: var(--text-faint, #8A98AE);' title='{esc(c_info['updated_at'])}'>{esc(rel_time)}</span>")
+                st.html(f"<span class='kent-muted' title='{esc(c_info['updated_at'])}'>{esc(rel_time)}</span>")
             with col_row[7]:
                 if st.button("Open", key=f"tbl_open_{cid}", type="primary" if not is_active else "secondary", width="stretch"):
                     _load_and_resume_case(cid)
@@ -486,28 +482,24 @@ def render_case_library(current_case: ClinicalCase) -> None:
         for c_info in page_cases:
             cid = c_info["case_id"]
             is_active = (cid == current_case.case_id)
-            active_badge = (
-                "<span class='status-pill' style='color:#10B981; border-color:#10B981; margin-left:8px; font-size:11px;'>ACTIVE</span>"
-                if is_active
-                else ""
-            )
+            active_badge = "<span class='status-pill status-pill-analysed'>ACTIVE</span>" if is_active else ""
 
             has_report = bool(c_info.get("top_remedy") and c_info["top_remedy"] != "—")
             dims_count = c_info.get("dimensions_captured", 0)
 
             if has_report:
-                status_chip = "<span class='status-pill' style='color:#10B981; border-color:rgba(16,185,129,0.4); font-size:11px;'>ANALYZED</span>"
+                status_chip = "<span class='status-pill status-pill-analysed'>ANALYZED</span>"
             elif dims_count >= 2:
-                status_chip = "<span class='status-pill' style='color:#38BDF8; border-color:rgba(56,189,248,0.4); font-size:11px;'>IN REVIEW</span>"
+                status_chip = "<span class='status-pill status-pill-review'>IN REVIEW</span>"
             else:
-                status_chip = "<span class='status-pill' style='color:#9CA3AF; border-color:rgba(156,163,175,0.4); font-size:11px;'>DRAFT</span>"
+                status_chip = "<span class='status-pill status-pill-draft'>DRAFT</span>"
 
             # Title fallback chain
             complaint_title = c_info.get("chief_complaint") or c_info.get("patient_name") or "Untitled case"
             rel_time = format_relative_time(c_info["updated_at"])
 
             with st.container(border=True):
-                col_chk, col_info, col_actions = st.columns([0.35, 5, 2], vertical_alignment="center")
+                col_chk, col_info, col_actions = st.columns([0.35, 4.8, 2.2], vertical_alignment="center")
 
                 with col_chk:
                     st.checkbox(
@@ -521,24 +513,24 @@ def render_case_library(current_case: ClinicalCase) -> None:
                     demo_chip = f" &middot; {esc(c_info['demographics'])}" if c_info.get("demographics") else ""
                     top_rem = c_info.get("top_remedy")
                     lead_rem_html = (
-                        f"Leading Remedy: <b>{esc(top_rem)}</b>"
+                        f"Leading Remedy: <strong>{esc(top_rem)}</strong>"
                         if (top_rem and top_rem != "—")
-                        else "<span style='color: var(--text-faint, #8A98AE);'>Not analysed yet</span>"
+                        else "<span class='kent-muted'>Not analysed yet</span>"
                     )
 
                     st.html(
                         f"""
-                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-                            <span style="font-weight: 800; font-size: 15.5px; color: var(--text, #E8EDF3);">{esc(complaint_title)}</span>
+                        <div class="lib-card-head">
+                            <span class="lib-card-title">{esc(complaint_title)}</span>
                             {status_chip}
                             {active_badge}
                         </div>
-                        <div style="font-size: 12px; color: var(--text-muted, #A3B0C2); margin-bottom: 6px;">
-                            <b>{esc(c_info['patient_name'])}</b>{demo_chip} &middot; <code>{esc(cid)}</code> &middot; Updated <span title="{esc(c_info['updated_at'])}">{esc(rel_time)}</span>
+                        <div class="kent-subtitle">
+                            <strong>{esc(c_info['patient_name'])}</strong>{demo_chip} &middot; <code class="case-id">{esc(cid)}</code> &middot; Updated <span title="{esc(c_info['updated_at'])}">{esc(rel_time)}</span>
                         </div>
-                        <div style="font-size: 11.5px; color: var(--text, #E8EDF3); display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-                            <span style="display: inline-flex; align-items: center; gap: 6px;">
-                                {totality_ring(dims_count, size=18)} Totality: <b>{dims_count}/7</b> dimensions ({c_info.get('total_symptoms', 0)} symptoms)
+                        <div class="lib-card-meta">
+                            <span class="lib-card-ring-wrap">
+                                {totality_ring(dims_count, size=18)} Totality: <strong>{dims_count}/7</strong> dimensions ({c_info.get('total_symptoms', 0)} symptoms)
                             </span>
                             <span>{lead_rem_html}</span>
                         </div>
@@ -546,7 +538,7 @@ def render_case_library(current_case: ClinicalCase) -> None:
                     )
 
                 with col_actions:
-                    c_resume, c_more = st.columns([3, 1], vertical_alignment="center")
+                    c_resume, c_more = st.columns([2.2, 1.4], vertical_alignment="center")
 
                     with c_resume:
                         st.button(
@@ -560,7 +552,7 @@ def render_case_library(current_case: ClinicalCase) -> None:
                         )
 
                     with c_more:
-                        pop = st.popover("•••", key=f"pop_{cid}", on_change="rerun")
+                        pop = st.popover("More", key=f"pop_{cid}", on_change="rerun", help="Duplicate, export, archive, or delete case")
                         with pop:
                             if pop.open:
                                 st.markdown(f"##### Case `{esc(cid)}`")

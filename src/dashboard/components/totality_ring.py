@@ -7,7 +7,7 @@ homeopathic symptom dimensions, lit up when captured.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Sequence, Set, Union
+from typing import Any, List
 from src.dashboard.constants import CANONICAL_DIMENSIONS_ORDERED, INTERNAL_TO_CANONICAL
 
 

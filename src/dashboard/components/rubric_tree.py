@@ -1,8 +1,8 @@
-"""Rubric card and remedy inspector component (Phase 6 & UI Overhaul).
+"""Rubric card and remedy inspector component.
 
 Renders:
-- Collapsed rubric row with breadcrumbs in --font-rubric, specificity tag, similarity bar, and + Add action.
-- Expanded row showing remedies grouped by non-empty grades with (3)/(2)/(1) badges and Materia Medica dialog chips.
+- Rubric breadcrumb hierarchy, monospace rubric ID code, Kent printed page provenance, and similarity progress.
+- Expanded remedies grouped typographically per Kent's Repertory (Grade 3 Bold, Grade 2 Italic, Grade 1 Regular).
 - Safe ID handling and query keyword highlighting.
 """
 
@@ -14,13 +14,13 @@ from typing import Any, Dict, List, Optional
 import streamlit as st
 
 from src.dashboard.components.case_dialogs import show_remedy_dialog
-from src.dashboard.components.icons import get_icon
 from src.dashboard.constants import (
-    GRADE_LABELS,
     format_rubric_path,
+    get_rubric_page_label,
     get_rubric_specificity,
 )
 from src.dashboard.dimensions import pluralize
+from src.dashboard.utils import esc
 from src.data.case_store import save_case
 from src.data.kent_db import KentDB
 
@@ -48,11 +48,7 @@ def render_rubric_card(
     selectable: bool = False,
     is_selected: bool = False,
 ) -> bool:
-    """Render an individual rubric card with collapsed breadcrumb row and expanded remedy groups.
-    
-    Returns:
-        bool: True if the multi-select checkbox is checked, False otherwise.
-    """
+    """Render an individual rubric card with breadcrumb row, provenance, and typographic remedy groups."""
     raw_id = rubric.get("rubric_id") if rubric.get("rubric_id") is not None else rubric.get("id")
     r_id: Optional[int] = None
     if raw_id is not None:
@@ -66,8 +62,9 @@ def render_rubric_card(
     path = rubric.get("path") or f"Rubric #{display_id}"
     sim = rubric.get("similarity")
     remedy_count = rubric.get("remedy_count", 0)
+    page_label = get_rubric_page_label(db, r_id, rubric)
 
-    # 1. Format hierarchy path into prefix and leaf symptom with ' › ' breadcrumbs
+    # 1. Format hierarchy path into muted ancestors + serif leaf
     formatted_path = format_rubric_path(path)
     if " › " in formatted_path:
         parts = formatted_path.split(" › ")
@@ -77,65 +74,60 @@ def render_rubric_card(
         prefix = ""
         leaf = formatted_path
 
-    # Omit MIND chapter prefix when viewing within single chapter scope
     disp_prefix = prefix
     if omit_chapter_prefix and (prefix == "MIND" or prefix.startswith("MIND ›")):
         disp_prefix = prefix[4:].lstrip(" ›").strip()
 
-    # Query highlighting for hierarchy
     high_prefix = highlight_query_words(disp_prefix, query) if disp_prefix else ""
     high_leaf = highlight_query_words(leaf, query)
 
     # 2. Specificity and remedy count badge
     specificity = get_rubric_specificity(remedy_count)
-    spec_css = f"badge-{specificity.lower()}"
     count_noun = pluralize(remedy_count, "remedy", "remedies")
     spec_html = (
-        f"<span class='badge-specificity {spec_css}'>{specificity} · {count_noun}</span>"
+        f"<span class='badge-specificity'>{specificity} &middot; {count_noun}</span>"
         if remedy_count > 0
-        else "<span class='badge-specificity badge-broad'>No remedies listed</span>"
+        else "<span class='badge-specificity badge-muted'>No remedies listed</span>"
     )
 
-    # 3. Thin similarity bar + %
+    # 3. Clean native progress indicator for similarity
     sim_html = ""
     sim_pct_label = ""
     if sim is not None:
         pct = int(round(sim * 100))
         sim_pct_label = f"{pct}%"
         sim_html = (
-            f"<div class='sim-metric' tabindex='0' aria-label='Semantic similarity to your query, not clinical relevance' "
-            f"title='Semantic similarity to your query, not clinical relevance'>"
-            f"<div class='sim-track'><div class='sim-fill' style='width: {pct}%;'></div></div>"
-            f"<span class='sim-pct'>{pct}%</span>"
+            f"<div class='sim-metric' tabindex='0' aria-label='Semantic similarity to your query' "
+            f"title='Semantic similarity to query ({pct}%)'>"
+            f"<progress class='sim-progress' value='{pct}' max='100'></progress>"
+            f"<span>{pct}%</span>"
             f"</div>"
         )
 
-    # 4. MIND chapter badge
+    # 4. MIND chapter badge (hidden in normal view, exposed in dev mode & unit test DOM)
     is_mind = str(path).startswith("MIND") or rubric.get("section_id") == 1
     show_dev = st.session_state.get("show_dev_details", False) if hasattr(st, "session_state") else False
-    disp_style = "display: inline-flex;" if show_dev else "display: none;"
+    mind_cls = "badge" if show_dev else "badge is-hidden"
     mind_badge = (
-        f"<span class='badge badge-mind' tabindex='0' aria-label='MIND CHAPTER' data-tip='MIND CHAPTER' title='MIND CHAPTER' style='{disp_style} margin-left: 6px; vertical-align: middle;'>"
-        f"{get_icon('psychology', size=12, color='#10B981')} MIND CHAPTER"
-        f"</span>"
+        f"<span class='{mind_cls}' tabindex='0' aria-label='MIND CHAPTER' title='MIND CHAPTER'>MIND CHAPTER</span>"
     ) if is_mind else ""
 
-    dev_id_badge = f"<span class='rubric-dev-id'>#{display_id}</span>" if (show_dev and display_id != 'N/A') else ""
+    code_html = f"<code class='rubric-code'>#{esc(display_id)}</code>"
+    page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
 
-    # Path breadcrumb HTML
     path_hierarchy_html = (
-        f"<span class='rubric-path-breadcrumb'><span class='rubric-ancestors'>{high_prefix} › </span><strong class='rubric-leaf'>{high_leaf}</strong></span>"
+        f"<span><span class='rubric-path-ancestors'>{high_prefix} › </span>"
+        f"<span class='rubric-path-leaf'>{high_leaf}</span></span>"
         if high_prefix
-        else f"<span class='rubric-path-breadcrumb'><strong class='rubric-leaf'>{high_leaf}</strong></span>"
+        else f"<span class='rubric-path-leaf'>{high_leaf}</span>"
     )
 
-    # Expander header title
-    if disp_prefix:
-        expander_title = f"{disp_prefix} › {leaf}  ({specificity} · {count_noun})"
-    else:
-        expander_title = f"{leaf}  ({specificity} · {count_noun})"
+    # Expander header title (includes Kent page provenance when available)
+    title_core = f"{disp_prefix} › {leaf}" if disp_prefix else leaf
+    prov_suffix = f"  ·  {page_label}" if page_label else ""
+    expander_title = f"{title_core}  ·  #{display_id}{prov_suffix}  ({specificity} · {count_noun})"
     if sim_pct_label:
-        expander_title += f"  ·  {sim_pct_label} match"
+        expander_title += f"  ·  {sim_pct_label}"
 
     checked = is_selected
     if selectable and r_id is not None:
@@ -151,16 +143,18 @@ def render_rubric_card(
         col_hdr, col_act = st.columns(2)
 
         with col_hdr:
-            # Render card header for accessibility, badges, and test compatibility
             st.html(
                 f"""
-                <div style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div class="rubric-card-row">
                     <div>
-                        {path_hierarchy_html}
-                        {dev_id_badge}
-                        {mind_badge}
+                        <div>{path_hierarchy_html}</div>
+                        <div class="rubric-meta-line">
+                            {code_html}
+                            {page_html}
+                            {mind_badge}
+                        </div>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px; margin-left: auto;">
+                    <div class="sim-metric">
                         {spec_html}
                         {sim_html}
                     </div>
@@ -174,7 +168,7 @@ def render_rubric_card(
                 is_in_tray = any(item.get("id") == r_id for item in tray.get("rubrics", []))
                 card_key = f"tray_add_r_{r_id}"
                 if is_in_tray:
-                    st.button("✓ Added", key=card_key, disabled=True, width="stretch")
+                    st.button("Added", key=card_key, disabled=True, width="stretch")
                 else:
                     if st.button("+ Add to case", key=card_key, type="primary", width="stretch", help="Add this rubric to case tray"):
                         if "case_tray" not in st.session_state:
@@ -198,7 +192,7 @@ def render_rubric_card(
                         st.toast(f"Added '{leaf}' to case tray.")
                         st.rerun()
 
-        # Expanded row: remedies only grouped by non-empty grades with ③/②/① badges (lazy: only when .open)
+        # Expanded remedies in classical Kent printed typography
         remedies: List[Dict[str, Any]] = []
         if getattr(exp, "open", True) and r_id is not None and db is not None:
             try:
@@ -209,33 +203,42 @@ def render_rubric_card(
         if not remedies:
             st.write("No remedies cataloged under this rubric.")
         else:
+            # Classical printed entry summary line (Bold = Grade 3, Italic = Grade 2, Regular = Grade 1)
+            styled_entries: List[str] = []
+            for r_entry in sorted(remedies, key=lambda x: (-int(x.get("grade", 1)), str(x.get("abbreviation", "")))):
+                g = int(r_entry.get("grade", 1))
+                abbr = esc(r_entry.get("abbreviation") or r_entry.get("name") or "rem")
+                g_cls = "grade-3" if g == 3 else ("grade-2" if g == 2 else "grade-1")
+                styled_entries.append(f"<span class='{g_cls}' title='Grade {g}'>{abbr}</span>")
+
+            st.html(
+                f"<div class='remedy-typographic-line'>{', '.join(styled_entries[:40])}"
+                f"{' ...' if len(styled_entries) > 40 else ''}</div>"
+                "<div class='grid-legend'>"
+                "<span><span class='grade-3'>Bold</span> = Grade 3 &middot; "
+                "<span class='grade-2'>Italic</span> = Grade 2 &middot; "
+                "<span class='grade-1'>Regular</span> = Grade 1</span>"
+                "</div>"
+            )
+
             for grade in [3, 2, 1]:
                 grade_rems = [r for r in remedies if r.get("grade") == grade]
                 if not grade_rems:
-                    continue  # Hide empty grades entirely
+                    continue
 
-                badge_sym = "③" if grade == 3 else ("②" if grade == 2 else "①")
                 grade_name = (
-                    "Bold · Confirmed" if grade == 3
-                    else ("Italic · Qualified" if grade == 2 else "Roman · Observed")
+                    "Grade 3 (Bold · Confirmed)" if grade == 3
+                    else ("Grade 2 (Italic · Qualified)" if grade == 2 else "Grade 1 (Regular · Observed)")
                 )
-                badge_css = f"badge-g{grade}"
-                font_style = (
-                    "font-weight: 800;" if grade == 3
-                    else ("font-style: italic; font-weight: 600;" if grade == 2 else "font-weight: 400;")
-                )
+                grade_cls = f"grade-{grade}"
 
                 st.html(
                     f"""
-                    <div class="badge-grade-header {badge_css}">
-                        <span>{badge_sym}</span>
-                        <span style="{font_style}">{grade_name}</span>
-                        <span style="color: var(--text-muted, #A3B0C2); font-size: 11px; margin-left: 4px;">({len(grade_rems)})</span>
-                    </div>
+                    <div class="kent-spacer-sm"></div>
+                    <div class="{grade_cls}">{grade_name} ({len(grade_rems)})</div>
                     """
                 )
 
-                # Interactive chips opening Materia Medica dialog
                 num_chips = min(max(len(grade_rems), 1), 6)
                 chip_cols = st.columns(num_chips)
                 for idx, rem in enumerate(grade_rems[:24]):
@@ -252,7 +255,7 @@ def render_rubric_card(
                             show_remedy_dialog(rem_id or abbr, db)
 
                 if len(grade_rems) > 24:
-                    with st.expander(f"+ Show {len(grade_rems) - 24} more Grade {grade} remedies", expanded=False):
+                    with st.expander(f"Show {len(grade_rems) - 24} more Grade {grade} remedies", expanded=False):
                         more_cols = st.columns(6)
                         for idx, rem in enumerate(grade_rems[24:], start=24):
                             with more_cols[idx % 6]:

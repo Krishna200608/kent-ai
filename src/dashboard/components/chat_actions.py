@@ -28,7 +28,7 @@ def render_chat_action_bar(
     # 1. Terminal DONE state: render typed buttons from dm.get_action_options()
     if current_state == IntakeState.DONE:
         actions = dm.get_action_options()
-        st.markdown("<div style='margin-top: 10px;'></div>", unsafe_allow_html=True)
+        st.html("<div class='kent-spacer-sm'></div>")
         cols = st.columns(len(actions))
         for idx, act in enumerate(actions):
             act_id = act.get("id")
@@ -79,29 +79,26 @@ def render_chat_action_bar(
             missing_str = ", ".join(missing[:3])
             if len(missing) > 3:
                 missing_str += f" (+{len(missing) - 3} more)"
-            st.markdown(
-                f"<div style='font-size: 13px; color: #9CA3AF;'>"
-                f"<b style='color: #10B981;'>{filled_count} of 7</b> captured. "
-                f"Not yet: <span style='color: #D1D5DB;'>{esc(missing_str)}</span>."
-                f"</div>",
-                unsafe_allow_html=True,
+            st.html(
+                f"<div class='chat-actions-status'>"
+                f"Still missing: <span>{esc(missing_str)}</span>."
+                f"</div>"
             )
         else:
-            st.markdown(
-                "<div style='font-size: 13px; color: #10B981; font-weight: 600;'>"
+            st.html(
+                "<div class='chat-actions-status-done'>"
                 "All 7 symptom totality dimensions captured."
-                "</div>",
-                unsafe_allow_html=True,
+                "</div>"
             )
 
     with col_btn:
         can_proceed = filled_count >= 1
         if can_proceed:
-            if st.button("Continue to Review →", type="primary", width="stretch", key="btn_chat_continue_to_review"):
+            if st.button("Continue to Review", type="primary", width="stretch", key="btn_chat_continue_to_review"):
                 _proceed_to_review(dm, active_case)
         else:
             st.button(
-                "Continue to Review →",
+                "Continue to Review",
                 type="primary",
                 disabled=True,
                 width="stretch",

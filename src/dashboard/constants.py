@@ -11,7 +11,6 @@ Holds:
 from __future__ import annotations
 
 from dataclasses import dataclass
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -309,3 +308,77 @@ def format_rubric_path(path: str) -> str:
     p = _TIME_ABBR_RE.sub(r"\1.", p)
 
     return p
+
+
+# -----------------------------------------------------------------------------
+# Kent Printed Page Provenance Helper (Read-only UI lookup cache)
+# -----------------------------------------------------------------------------
+_SECTION_PAGE_CACHE: Dict[str, Dict[int, tuple[int, int]]] = {}
+_RUBRIC_PAGE_CACHE: Dict[tuple[str, int], str] = {}
+
+
+def get_rubric_page_label(
+    db: Any,
+    rubric_id: Any,
+    rubric: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Resolve printed Kent Repertory page citation (e.g. 'Kent p. 42') without mutating DAL."""
+    if isinstance(rubric, dict):
+        if rubric.get("printed_page"):
+            return f"Kent p. {rubric['printed_page']}"
+        if rubric.get("page_label"):
+            return str(rubric["page_label"])
+
+    if db is None or rubric_id is None:
+        return ""
+
+    try:
+        r_id = int(str(rubric_id).replace("rubric_", "").strip())
+    except (ValueError, TypeError):
+        return ""
+
+    db_key = str(getattr(db, "db_path", id(db)))
+    cache_key = (db_key, r_id)
+    if cache_key in _RUBRIC_PAGE_CACHE:
+        return _RUBRIC_PAGE_CACHE[cache_key]
+
+    try:
+        if db_key not in _SECTION_PAGE_CACHE and hasattr(db, "get_sections"):
+            sec_map: Dict[int, tuple[int, int]] = {}
+            for sec in db.get_sections() or []:
+                s_id = sec.get("id")
+                p_start = sec.get("printed_start")
+                pdf_start = sec.get("pdf_start")
+                if s_id is not None and p_start is not None and pdf_start is not None:
+                    sec_map[int(s_id)] = (int(p_start), int(pdf_start))
+            _SECTION_PAGE_CACHE[db_key] = sec_map
+
+        row = rubric if (isinstance(rubric, dict) and rubric.get("start_pdf_page") is not None) else None
+        if row is None and hasattr(db, "get_rubric_by_id"):
+            row = db.get_rubric_by_id(r_id)
+
+        if not isinstance(row, dict):
+            _RUBRIC_PAGE_CACHE[cache_key] = ""
+            return ""
+
+        start_pdf = row.get("start_pdf_page")
+        if start_pdf is None:
+            _RUBRIC_PAGE_CACHE[cache_key] = ""
+            return ""
+
+        end_pdf = row.get("end_pdf_page") or start_pdf
+        sec_id = row.get("section_id")
+        sec_offsets = _SECTION_PAGE_CACHE.get(db_key, {})
+
+        if sec_id is not None and int(sec_id) in sec_offsets:
+            printed_start, pdf_start = sec_offsets[int(sec_id)]
+            p1 = printed_start + (int(start_pdf) - pdf_start)
+            p2 = printed_start + (int(end_pdf) - pdf_start)
+            label = f"Kent pp. {p1}-{p2}" if p2 > p1 else f"Kent p. {p1}"
+        else:
+            label = f"PDF p. {int(start_pdf)}"
+
+        _RUBRIC_PAGE_CACHE[cache_key] = label
+        return label
+    except Exception:
+        return ""

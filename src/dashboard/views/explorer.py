@@ -15,10 +15,8 @@ import re
 from typing import Any, Dict, List, Optional
 import streamlit as st
 
-from src.dashboard.components.icons import get_icon
 from src.dashboard.components.rubric_tree import render_rubric_card
 from src.dashboard.constants import (
-    SCOPE_ALL,
     SCOPE_ALL_COUNT,
     SCOPE_MIND,
     SCOPE_MIND_COUNT,
@@ -125,16 +123,13 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
     """Render Rubric Explorer view with compact single-row search and advanced filtering."""
     # Locked strictly to Chapter 1: MIND (4,933 rubrics)
     st.session_state.scope = SCOPE_MIND
-    active_scope = SCOPE_MIND
-    is_mind_scope = True
 
     # 1. Search Card Header
     st.html(
-        f"""
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-            {get_icon('psychology', size=22, color='var(--accent, #10B981)')}
-            <span style="font-size: 20px; font-weight: 800; color: var(--text, #E8EDF3);">Rubric Explorer</span>
-        </div>
+        """
+        <h2 class="kent-page-title">Rubric Explorer</h2>
+        <div class="kent-subtitle">Search Dr. Kent's Repertory using dense semantic vectors or exact lexical matching.</div>
+        <div class="kent-spacer-sm"></div>
         """
     )
 
@@ -180,15 +175,14 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
     chosen_sec_id: Optional[int] = 1
     st.html(
         f"""
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12.5px; color: var(--text-muted, #A3B0C2); margin-top: -6px; margin-bottom: 10px;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-                {get_icon('check_circle', size=14, color='var(--accent, #10B981)')}
-                <span>Searching <b style="color: var(--accent, #10B981);">MIND &middot; {SCOPE_MIND_COUNT:,} rubrics</b> (Validated Chapter 1)</span>
-            </div>
-            <div class="scope-tag-coming-soon" tabindex="0" aria-label="All 37 Chapters: Coming soon in v2.0" data-tip="All 37 chapters vector indexing is in progress for the v2.0 release." title="All 37 chapters vector indexing is in progress for the v2.0 release.">
-                {get_icon('lock', size=11, color='var(--text-faint, #8A98AE)')}
-                <span>All 37 Chapters ({SCOPE_ALL_COUNT:,} rubrics) &middot; Coming Soon in v2.0</span>
-            </div>
+        <div class="explorer-scope-row">
+            <span class="sidebar-scope-active">
+                <span class="status-dot"></span>
+                <span>Searching <strong>MIND &middot; {SCOPE_MIND_COUNT:,} rubrics</strong></span>
+            </span>
+            <span class="sidebar-scope-locked" title="All 37 chapters vector indexing planned for v2.0">
+                All 37 chapters ({SCOPE_ALL_COUNT:,}), coming soon
+            </span>
         </div>
         """
     )
@@ -311,10 +305,8 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
     if display_results:
         st.html(
             f"""
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; margin-bottom: 8px;">
-                <div style="font-size: 13.5px; color: var(--text-muted, #A3B0C2);">
-                    Found <b style="color: var(--text, #E8EDF3);">{len(display_results)}</b> matching {pluralize(len(display_results), 'rubric', 'rubrics', include_count=False)}
-                </div>
+            <div class="explorer-results-meta">
+                Found <strong>{len(display_results)}</strong> matching {pluralize(len(display_results), 'rubric', 'rubrics', include_count=False)}
             </div>
             """
         )
@@ -332,16 +324,14 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
             if is_chk:
                 selected_rubrics_in_view.append(r)
 
-        # Sticky Multi-Select Action Bar when ≥1 checked
+        # Sticky Multi-Select Action Bar when >=1 checked
         if selected_rubrics_in_view:
             c_sel_text, c_sel_btn = st.columns([3, 1.5], vertical_alignment="center")
             with c_sel_text:
                 st.html(
                     f"""
                     <div class="sticky-explorer-bar">
-                        <span style="font-weight: 700; color: var(--text, #E8EDF3);">
-                            {len(selected_rubrics_in_view)} rubrics selected
-                        </span>
+                        <span class="kent-card-title">{len(selected_rubrics_in_view)} rubrics selected</span>
                     </div>
                     """
                 )
@@ -391,11 +381,9 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
 
     else:
         if st.session_state.get("explorer_results") is None and not search_submitted:
-            # First load – show empty state, guide user to search
-            st.info("Enter a clinical symptom query above and click Search.")
+            st.html("<div class='kent-empty-state'>Enter a symptom phrase above and select Search to browse Kent's MIND rubrics.</div>")
         else:
-            st.info("No rubrics matched the specified search criteria.")
-            st.markdown("##### Suggested Clinical Searches:")
+            st.html("<div class='kent-empty-state'>No rubrics matched your search query. Try one of the clinical examples below.</div>")
             sug_cols = st.columns(4)
             suggestions = [
                 ("Anxiety in evening", "anxiety evening"),

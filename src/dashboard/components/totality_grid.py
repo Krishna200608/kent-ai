@@ -1,21 +1,19 @@
-"""Classical Homeopathic Totality Grid Component (Phase 1 & 7).
+"""Classical Homeopathic Totality Grid Component.
 
-Implements standard repertory software layout (Homeorep, RadarOpus, Kent's Repertorium):
-- Rubrics as ROWS with hierarchical clinical breadcrumbs.
-- Remedies as COLUMNS with Latin names on hover and rank indicators.
-- Heat-mapped Kentian grades: Grade 3 (Bold), Grade 2 (Italics), Grade 1 (Plain).
-- Reactive rubric controls: Mute (disable) and Eliminatory (mandatory rubric).
+Implements classical printed repertory layout:
+- Rubrics as rows with hierarchical clinical breadcrumbs, monospace rubric codes, and Kent page provenance.
+- Remedies as columns with Latin names on hover and rank indicators.
+- Typographic Kentian grades: Grade 3 (Bold), Grade 2 (Italic), Grade 1 (Regular).
+- Reactive rubric controls: Mute (exclude) and Eliminatory (mandatory rubric).
 """
 
 from __future__ import annotations
 
-import html
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 import streamlit as st
 
-from src.dashboard.components.icons import get_icon
-from src.dashboard.constants import format_rubric_path
+from src.dashboard.constants import format_rubric_path, get_rubric_page_label
 from src.dashboard.utils import esc
 from src.data.case_store import save_case
 from src.data.kent_db import KentDB
@@ -37,7 +35,7 @@ def render_classical_totality_matrix(
     case: Optional[ClinicalCase] = None,
     allow_toggles: bool = True,
 ) -> None:
-    """Render authentic classical repertorization matrix (Rubrics as Rows, Remedies as Columns)."""
+    """Render classical repertorization matrix (Rubrics as Rows, Remedies as Columns)."""
     rubrics = report.matched_rubrics
     if not report.ranked_remedies or not rubrics:
         st.info("No rubrics or candidate remedies available to display in matrix.")
@@ -52,16 +50,14 @@ def render_classical_totality_matrix(
         col_options.append(min(20, total_candidates))
     if total_candidates > 20 and total_candidates not in col_options:
         col_options.append(total_candidates)
-    # Deduplicate while preserving order
     col_options = list(dict.fromkeys(col_options))
 
     c_meta_left, c_meta_right = st.columns([4, 2], vertical_alignment="center")
     with c_meta_left:
-        st.markdown(
-            "<div style='font-size: 12.5px; color: #9CA3AF;'>"
-            "Classical Repertorization Matrix &bull; Evaluates all <b>679 cataloged Kent remedies</b> &bull; Showing top ranked candidates matching case."
-            "</div>",
-            unsafe_allow_html=True,
+        st.html(
+            "<div class='matrix-meta-note'>"
+            "Classical Repertorization Matrix &middot; Evaluates all <strong>679 cataloged Kent remedies</strong> &middot; Showing top ranked candidates matching case."
+            "</div>"
         )
     with c_meta_right:
         default_idx = col_options.index(12) if 12 in col_options else 0
@@ -101,30 +97,20 @@ def render_classical_totality_matrix(
         with st.expander(
             "Filter & Weight Rubrics (Mute / Eliminatory)", expanded=False
         ):
-            st.markdown(
-                "<div style='font-size: 12px; color: #9CA3AF; margin-bottom: 8px;'>"
-                "<b>Mute:</b> Exclude symptom from scoring without deleting it. &nbsp;|&nbsp; "
-                "<b>Eliminatory:</b> Require remedies to cover this specific rubric (classical eliminatory method)."
-                "</div>",
-                unsafe_allow_html=True,
+            st.html(
+                "<div class='matrix-meta-note'>"
+                "<strong>Mute:</strong> Exclude symptom from scoring without deleting it. &middot; "
+                "<strong>Eliminatory:</strong> Require remedies to cover this specific rubric."
+                "</div>"
             )
             with st.form("form_filter_rubrics", border=False):
                 c_header = st.columns([6, 2, 2])
                 with c_header[0]:
-                    st.markdown(
-                        "<span style='font-size:11.5px; font-weight:700; color:#9CA3AF;'>Rubric</span>",
-                        unsafe_allow_html=True,
-                    )
+                    st.html("<span class='filter-col-head'>Rubric</span>")
                 with c_header[1]:
-                    st.markdown(
-                        "<span style='font-size:11.5px; font-weight:700; color:#9CA3AF;'>Status</span>",
-                        unsafe_allow_html=True,
-                    )
+                    st.html("<span class='filter-col-head'>Status</span>")
                 with c_header[2]:
-                    st.markdown(
-                        "<span style='font-size:11.5px; font-weight:700; color:#9CA3AF;'>Eliminatory</span>",
-                        unsafe_allow_html=True,
-                    )
+                    st.html("<span class='filter-col-head'>Eliminatory</span>")
 
                 new_muted: List[int] = []
                 new_elim: List[int] = []
@@ -137,10 +123,7 @@ def render_classical_totality_matrix(
 
                     cols = st.columns([6, 2, 2])
                     with cols[0]:
-                        st.markdown(
-                            f"<div style='font-size:12px; color:#F3F4F6;'>{r_path}</div>",
-                            unsafe_allow_html=True,
-                        )
+                        st.html(f"<div class='filter-rubric-name'>{esc(r_path)}</div>")
                     with cols[1]:
                         m_val = st.checkbox(
                             "Mute", value=is_muted, key=f"mute_chk_{r_id}"
@@ -171,10 +154,9 @@ def render_classical_totality_matrix(
                     st.rerun()
 
     # Build Classical Totality Table
-    # Sticky Table Header: Remedy Abbreviations as Columns
     th_cells = [
-        '<th scope="col" style="min-width: 280px; text-align: left; position: sticky; left: 0; background: #111827; z-index: 2;">Symptom Rubric</th>',
-        '<th scope="col" style="width: 70px; text-align: center;">Weight</th>',
+        '<th scope="col" class="sticky-col">Symptom Rubric</th>',
+        '<th scope="col">Weight</th>',
     ]
 
     for rem in remedies:
@@ -183,9 +165,10 @@ def render_classical_totality_matrix(
         score = rem.get("score", 0.0)
         rank = rem.get("rank", 1)
         th_cells.append(
-            f'<th scope="col" style="min-width: 58px; text-align: center;" tabindex="0" aria-label="#{rank} {esc(name)} (Score: {score:.2f})" data-tip="#{rank} {esc(name)}&#10;Score: {score:.2f}" title="#{rank} {esc(name)}&#10;Score: {score:.2f}">'
-            f'<div style="font-size: 13px; font-weight: 800; color: #10B981;">{esc(abbr)}</div>'
-            f'<div style="font-size: 11px; color: #9CA3AF; font-weight: normal;">#{rank}</div>'
+            f'<th scope="col" tabindex="0" aria-label="#{rank} {esc(name)} (Score: {score:.2f})" '
+            f'data-tip="#{rank} {esc(name)}&#10;Score: {score:.2f}" title="#{rank} {esc(name)}&#10;Score: {score:.2f}">'
+            f'<div class="grid-col-abbr">{esc(abbr)}</div>'
+            f'<div class="grid-col-rank">#{rank}</div>'
             f"</th>"
         )
 
@@ -194,97 +177,103 @@ def render_classical_totality_matrix(
     muted_set = set(case.muted_rubric_ids if case else [])
     elim_set = set(case.eliminatory_rubric_ids if case else [])
 
-    for idx, r in enumerate(rubrics, start=1):
+    for r in rubrics:
         r_id = int(r.get("rubric_id") or r.get("id"))
         full_path = r.get("path") or f"Rubric #{r_id}"
         formatted_path = format_rubric_path(full_path)
         sim = r.get("similarity", 1.0)
+        page_label = get_rubric_page_label(db, r_id, r)
 
-        # Hierarchical Breadcrumbs
+        # Hierarchical Breadcrumbs + Monospace Rubric Code & Page Provenance
         parts = [p.strip() for p in formatted_path.split(" › ")]
         if len(parts) > 1:
             crumb_prefix = " › ".join(esc(p) for p in parts[:-1])
             crumb_leaf = esc(parts[-1])
-            breadcrumb_html = f'<div style="font-size: 11px; color: #9CA3AF;">{crumb_prefix}</div><div style="font-size: 12px; font-weight: 700; color: #F9FAFB;">{crumb_leaf}</div>'
+            breadcrumb_html = (
+                f'<div class="rubric-path-ancestors">{crumb_prefix}</div>'
+                f'<div class="rubric-path-leaf">{crumb_leaf}</div>'
+            )
         else:
-            breadcrumb_html = f'<div style="font-size: 12px; font-weight: 700; color: #F9FAFB;">{esc(formatted_path)}</div>'
+            breadcrumb_html = f'<div class="rubric-path-leaf">{esc(formatted_path)}</div>'
 
-        # Badges
+        page_html = f'<span class="page-ref">{esc(page_label)}</span>' if page_label else ""
+        meta_line = (
+            f'<div class="rubric-meta-line">'
+            f'<code class="rubric-code">#{r_id}</code>'
+            f'{page_html}'
+            f'</div>'
+        )
+
+        # Status Badges
         status_badges = []
         if r_id in elim_set:
-            status_badges.append(
-                '<span class="status-pill" style="color:#EF4444; border-color:#EF4444; font-size:11px;">ELIM</span>'
-            )
+            status_badges.append('<span class="badge badge-elim">ELIM</span>')
         if r_id in muted_set:
-            status_badges.append(
-                '<span class="status-pill" style="color:#9CA3AF; font-size:11px;">MUTED</span>'
-            )
+            status_badges.append('<span class="badge badge-muted">MUTED</span>')
         badge_str = " ".join(status_badges)
 
         row_tds = [
-            f'<th scope="row" style="position: sticky; left: 0; background: #111827; z-index: 1; font-weight: normal; text-align: left;">'
-            f'<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">'
-            f"<div>{breadcrumb_html}</div>"
-            f"<div>{badge_str}</div>"
-            f"</div>"
-            f"</th>",
-            f'<td style="text-align: center; font-size: 11px; color: #34D399;">{sim:.2f}</td>',
+            f'<th scope="row" class="sticky-col">'
+            f'<div class="rubric-card-row">'
+            f'<div>{breadcrumb_html}{meta_line}</div>'
+            f'<div>{badge_str}</div>'
+            f'</div>'
+            f'</th>',
+            f'<td class="mono-code">{sim:.2f}</td>',
         ]
 
-        # Remedy Grade Cells
+        # Remedy Grade Cells (Printed typography: Bold=3, Italic=2, Regular=1)
         for rem in remedies:
             abbr_clean = (rem.get("abbreviation") or "").rstrip(".").lower()
             grade = rubric_remedy_map.get(r_id, {}).get(abbr_clean)
 
             if grade == 3:
                 row_tds.append(
-                    '<td style="text-align: center;"><span class="grade-3" tabindex="0" aria-label="Grade 3 (Characteristic Keynote)" data-tip="Grade 3 (Characteristic Keynote)" title="Grade 3 (Characteristic Keynote)">3</span></td>'
+                    '<td><span class="grade-3" tabindex="0" aria-label="Grade 3 (Bold Confirmed)" title="Grade 3 (Bold Confirmed)">3</span></td>'
                 )
             elif grade == 2:
                 row_tds.append(
-                    '<td style="text-align: center;"><span class="grade-2" tabindex="0" aria-label="Grade 2 (Well-Verified)" data-tip="Grade 2 (Well-Verified)" title="Grade 2 (Well-Verified)">2</span></td>'
+                    '<td><span class="grade-2" tabindex="0" aria-label="Grade 2 (Italic Qualified)" title="Grade 2 (Italic Qualified)">2</span></td>'
                 )
             elif grade == 1:
                 row_tds.append(
-                    '<td style="text-align: center;"><span class="grade-1" tabindex="0" aria-label="Grade 1 (Clinical)" data-tip="Grade 1 (Clinical)" title="Grade 1 (Clinical)">1</span></td>'
+                    '<td><span class="grade-1" tabindex="0" aria-label="Grade 1 (Regular Observed)" title="Grade 1 (Regular Observed)">1</span></td>'
                 )
             else:
-                row_tds.append(
-                    '<td style="text-align: center; color: #9CA3AF;">&middot;</td>'
-                )
+                row_tds.append('<td class="grid-empty-cell">&middot;</td>')
 
-        row_opacity = "opacity: 0.45;" if r_id in muted_set else ""
-        tbody_rows.append(f'<tr style="{row_opacity}">{"".join(row_tds)}</tr>')
+        row_cls = ' class="row-muted"' if r_id in muted_set else ""
+        tbody_rows.append(f"<tr{row_cls}>{''.join(row_tds)}</tr>")
 
     # Summary Rows: Totality Score & Rubric Count
     score_tds = [
-        '<th scope="row" style="position: sticky; left: 0; background: #0F172A; font-weight: 700; color: #F9FAFB; text-align: left;">Total Weighted Score</th>',
+        '<th scope="row" class="sticky-col">Total Weighted Score</th>',
         "<td></td>",
     ]
     count_tds = [
-        '<th scope="row" style="position: sticky; left: 0; background: #0F172A; font-weight: 700; color: #F9FAFB; text-align: left;">Rubric Coverage (Hits)</th>',
+        '<th scope="row" class="sticky-col">Rubric Coverage (Hits)</th>',
         "<td></td>",
     ]
 
     active_count = len(rubrics) - len(muted_set)
     for rem in remedies:
         score_tds.append(
-            f'<td style="text-align: center; font-weight: 800; color: #10B981; font-size: 13px;">{rem.get("score", 0):.2f}</td>'
+            f'<td class="grid-score-cell">{rem.get("score", 0):.2f}</td>'
         )
         count_tds.append(
-            f'<td style="text-align: center; font-weight: 700; color: #F3F4F6; font-size: 12px;">{rem.get("rubric_count", 0)}/{active_count}</td>'
+            f'<td class="grid-count-cell">{rem.get("rubric_count", 0)}/{active_count}</td>'
         )
 
     tfoot_html = f"""
     <tfoot>
-        <tr style="background: #0F172A; border-top: 2px solid rgba(255, 255, 255, 0.12);">{"".join(score_tds)}</tr>
-        <tr style="background: #0F172A;">{"".join(count_tds)}</tr>
+        <tr>{"".join(score_tds)}</tr>
+        <tr>{"".join(count_tds)}</tr>
     </tfoot>
     """
 
     table_html = f"""
-    <div style="overflow-x: auto; margin-top: 10px; margin-bottom: 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08);">
-        <table class="repertory-grid" style="width: 100%; border-collapse: collapse;">
+    <div class="repertory-table-wrap">
+        <table class="repertory-grid">
             <caption class="sr-only">Classical Repertorization Totality Matrix</caption>
             <thead>
                 <tr>{"".join(th_cells)}</tr>
@@ -295,15 +284,15 @@ def render_classical_totality_matrix(
             {tfoot_html}
         </table>
     </div>
-    <div style="font-size: 12px; color: #9CA3AF; display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+    <div class="grid-legend">
         <div>
-            <b>Grade Legend:</b> &nbsp;
-            <span class="grade-3">3</span> Bold Keynote &nbsp;|&nbsp;
-            <span class="grade-2">2</span> Italic Characteristic &nbsp;|&nbsp;
-            <span class="grade-1">1</span> Plain Verified &nbsp;|&nbsp;
-            <span style="color:#9CA3AF;">&middot;</span> Unlisted
+            <strong>Grade Legend (Printed Repertory Typography):</strong> &nbsp;
+            <span class="grade-3">Grade 3 · Bold (3 pts)</span> &nbsp;|&nbsp;
+            <span class="grade-2">Grade 2 · Italic (2 pts)</span> &nbsp;|&nbsp;
+            <span class="grade-1">Grade 1 · Regular (1 pt)</span> &nbsp;|&nbsp;
+            <span class="grid-empty-cell">&middot; Unlisted</span>
         </div>
-        <div style="font-style: italic;">Hover remedy abbreviations for full Latin names.</div>
+        <div>Hover remedy abbreviations for full Latin names.</div>
     </div>
     """
     st.html(table_html)
@@ -319,12 +308,10 @@ def render_classical_totality_matrix(
         )
 
         with tab_active_rems:
-            st.markdown(
-                f"<div style='font-size: 12px; color: #9CA3AF; margin-bottom: 8px; line-height: 1.5;'>"
-                f"<b>Totality Differential Overview:</b> Displaying top {len(remedies)} ranked remedy candidates in this matrix out of <b>679 remedies</b> in Kent's complete database. "
-                f"Green numbers in parentheses indicate each remedy's weighted totality match score for this consultation."
-                f"</div>",
-                unsafe_allow_html=True,
+            st.html(
+                f"<div class='matrix-meta-note'>"
+                f"<strong>Totality Differential Overview:</strong> Displaying top {len(remedies)} ranked remedy candidates out of <strong>679 remedies</strong> in Kent's database."
+                f"</div>"
             )
             c_rem_cols = st.columns(4)
             for i_rem, rem in enumerate(remedies):
@@ -337,12 +324,10 @@ def render_classical_totality_matrix(
                     )
 
         with tab_all_catalog:
-            st.markdown(
-                "<div style='font-size: 12px; color: #9CA3AF; margin-bottom: 8px;'>"
-                "Kent-AI indexes the complete catalog of <b>679 homeopathic remedies</b> across 74,513 rubrics in Kent's Repertory. "
-                "Search any remedy by abbreviation or Latin botanical/mineral name below:"
-                "</div>",
-                unsafe_allow_html=True,
+            st.html(
+                "<div class='matrix-meta-note'>"
+                "Kent-AI indexes the complete catalog of <strong>679 homeopathic remedies</strong> across 74,513 rubrics in Kent's Repertory."
+                "</div>"
             )
             cat_search = st.text_input(
                 "Filter Kent's 679 Remedies:",
@@ -372,8 +357,7 @@ def render_classical_totality_matrix(
                 c_cat_cols = st.columns(4)
                 for i_c, row in enumerate(cat_rows):
                     with c_cat_cols[i_c % 4]:
-                        st.markdown(
-                            f"**{esc(row['abbreviation'])}** &mdash; <i>{esc(row['full_name'])}</i> <br/>"
-                            f"<span style='font-size:11px; color:#10B981;'>{row['r_count']:,} rubrics in Kent</span>",
-                            unsafe_allow_html=True,
+                        st.markdown(f"**{esc(row['abbreviation'])}** &mdash; *{esc(row['full_name'])}*")
+                        st.html(
+                            f"<div class='catalog-rubric-count'>{row['r_count']:,} rubrics in Kent</div>"
                         )

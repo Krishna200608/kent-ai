@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List
 import streamlit as st
 
 from src.dashboard.components.icons import get_icon
@@ -55,7 +55,7 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
                 continue
 
     if not valid_spans:
-        return f"<div style='white-space: pre-wrap; line-height: 1.6; color: #E5E7EB; font-size: 13.5px;'>{esc(text)}</div>"
+        return f"<div class='narrative-box'>{esc(text)}</div>"
 
     # Sort spans by start asc, end desc
     valid_spans.sort(key=lambda x: (x["start"], -x["end"]))
@@ -87,7 +87,7 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
     if last_idx < text_len:
         parts.append(esc(text[last_idx:]))
 
-    return f"<div class='highlighted-narrative-container' style='white-space: pre-wrap; line-height: 1.8; color: #F3F4F6; font-size: 13.5px;'>{''.join(parts)}</div>"
+    return f"<div class='narrative-box highlighted-narrative-container'>{''.join(parts)}</div>"
 
 
 def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
@@ -112,11 +112,9 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
         with st.container(border=True):
             st.html(
                 f"""
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                    <span style="font-size: 14px; font-weight: 700; color: #F9FAFB; display: flex; align-items: center; gap: 6px;">
-                        {get_icon('auto_awesome', size=16, color='#10B981')} Annotated Narrative
-                    </span>
-                    <span style="font-size: 11px; color: #9CA3AF;">{len(all_spans)} extracted spans</span>
+                <div class="preview-card-head">
+                    <span class="kent-card-title">Annotated Narrative</span>
+                    <span class="kent-muted">{len(all_spans)} spans</span>
                 </div>
                 """
             )
@@ -127,11 +125,9 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
         with st.container(border=True):
             st.html(
                 f"""
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                    <span style="font-size: 14px; font-weight: 700; color: #F9FAFB; display: flex; align-items: center; gap: 6px;">
-                        {get_icon('hub', size=16, color='#10B981')} Extracted 7 Dimensions
-                    </span>
-                    <span style="font-size: 11px; color: #34D399; font-weight: 600;">{case.filled_dimensions_count}/7 Captured</span>
+                <div class="preview-card-head">
+                    <span class="kent-card-title">Extracted Dimensions</span>
+                    <span class="preview-count">{case.filled_dimensions_count} of 7 captured</span>
                 </div>
                 """
             )
@@ -152,18 +148,17 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                     for v in vals:
                         c_val = conf_map.get(v.strip().lower(), 1.0)
                         check_badge = (
-                            '<span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #FBBF24; font-size: 10px; margin-left: 4px; padding: 1px 4px;">Check</span>'
+                            '<span class="badge-flag-warn">Review</span>'
                             if c_val < 0.5
                             else ""
                         )
                         chips_html.append(
-                            f'<span class="badge {dim.badge_class}" style="font-size: 11.5px; padding: 2px 7px; margin-right: 4px; margin-bottom: 4px; display: inline-block;">'
-                            f'{esc(v)}{check_badge}</span>'
+                            f'<span class="badge preview-chip {dim.badge_class}">{esc(v)}{check_badge}</span>'
                         )
                     st.html(
                         f"""
-                        <div style="margin-bottom: 8px;">
-                            <div style="font-size: 11.5px; font-weight: 700; color: #9CA3AF; margin-bottom: 2px;">{esc(dim.label)}</div>
+                        <div class="preview-dim-group">
+                            <div class="preview-dim-label">{esc(dim.label)}</div>
                             <div>{''.join(chips_html)}</div>
                         </div>
                         """
@@ -176,14 +171,14 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
             negated = meta.get("negated", [])
             if negated:
                 neg_chips = "".join(
-                    f'<span class="badge badge-neg" style="font-size: 11.5px; padding: 2px 7px; margin-right: 4px; margin-bottom: 4px; display: inline-block;">'
-                    f'{get_icon("block", size=11, color="#F87171")} {esc(n)}</span>'
+                    f'<span class="badge badge-neg preview-chip">'
+                    f'{get_icon("block", size=11)} {esc(n)}</span>'
                     for n in negated
                 )
                 st.html(
                     f"""
-                    <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
-                        <div style="font-size: 11.5px; font-weight: 700; color: #F87171; margin-bottom: 4px;">Denied (Negated Findings)</div>
+                    <div class="preview-neg-section">
+                        <div class="preview-neg-title">Denied (Negated Findings)</div>
                         <div>{neg_chips}</div>
                     </div>
                     """
@@ -204,18 +199,17 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                 st.session_state.paste_preview = None
                 st.rerun(scope="app")
         with col_m2:
-            if st.button("Continue anyway →", type="primary", width="stretch", key="btn_continue_anyway"):
+            if st.button("Continue anyway", type="primary", width="stretch", key="btn_continue_anyway"):
                 st.session_state.workspace_step = 2
                 st.rerun(scope="app")
     else:
-        # Standard buttons
         col_act1, col_act2 = st.columns([1, 1])
         with col_act1:
             if st.button("Edit text", type="secondary", width="stretch", key="btn_edit_paste_text"):
                 st.session_state.paste_preview = None
                 safe_rerun_fragment()
         with col_act2:
-            if st.button("Continue to Review →", type="primary", width="stretch", key="btn_continue_to_review"):
+            if st.button("Continue to Review", type="primary", width="stretch", key="btn_continue_to_review"):
                 st.session_state.workspace_step = 2
                 st.rerun(scope="app")
 

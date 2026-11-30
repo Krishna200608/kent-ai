@@ -1,83 +1,52 @@
-"""Single-row top brand bar with engine telemetry and scope indicator (Phase 2 & UI Overhaul)."""
+"""Single-row compact top bar with one unified status indicator."""
 
 from __future__ import annotations
 
 import streamlit as st
 
 from src.dashboard.components.icons import get_icon
-from src.dashboard.components.ollama_status import check_ollama_online
-from src.dashboard.constants import MODEL_DISPLAY_NAME
+from src.dashboard.components.ollama_status import check_ollama_online, get_ollama_latency
+from src.dashboard.constants import MODEL_DISPLAY_NAME, SCOPE_MIND_COUNT
 from src.dashboard.utils import esc
-from src.models.case import ClinicalCase
 
 
 @st.fragment(run_every="2s")
 def render_header() -> None:
-    """Render single-row top brand navigation bar (<=56px) with engine telemetry."""
-    active_scope = "MIND focus"
-    is_mind = True
-    short_scope = "MIND · 4,933"
-
+    """Render compact single-row brand header with one unified model status indicator."""
     dm = st.session_state.get("dialogue_manager")
     api_base = getattr(dm, "api_base", "http://127.0.0.1:11434") if dm else "http://127.0.0.1:11434"
     is_llm_online = check_ollama_online(api_base)
     if is_llm_online and dm is not None and getattr(dm, "last_call_failed", False):
         dm.last_call_failed = False
 
-    llm_desc = f"{MODEL_DISPLAY_NAME} Online" if is_llm_online else "Offline Fallback (ollama serve)"
-    dot_color = "#10B981" if is_llm_online else "#F59E0B"
-    border_color = "rgba(16, 185, 129, 0.4)" if is_llm_online else "rgba(245, 158, 11, 0.4)"
-    bg_color = "rgba(16, 185, 129, 0.1)" if is_llm_online else "rgba(245, 158, 11, 0.1)"
-    icon_color = "#10B981" if is_llm_online else "#F59E0B"
-
-    tooltip_text = (
-        "Active Scope: Chapter 1 (MIND · 4,933 rubrics validated) | "
-        "All 37 Chapters (74,513 rubrics): Coming Soon in v2.0 | "
-        f"Dialogue LLM: {llm_desc}"
-    )
-
-    models_pill = ""
-    if st.session_state.get("pipeline") is not None:
-        models_pill = f"""
-        <div class="session-badge-wrapper" tabindex="0" aria-label="Inference models warm and ready" data-tip="Inference Models: Ready (~18ms)" title="Inference models warm and ready">
-            <span class="status-pill session-compact-pill" style="border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1); font-size: 11px; padding: 2px 8px;">
-                <span class="status-dot" style="background: #10B981;"></span>
-                {get_icon('bolt', size=13, color='#10B981')}
-                <span><b>Models ready</b></span>
-            </span>
-        </div>
-        """
+    if is_llm_online:
+        _, lat_ms = get_ollama_latency(api_base)
+        dot_cls = "status-dot"
+        visible_status = "Local model ready"
+        sr_status = f"{MODEL_DISPLAY_NAME} Online"
+        tip = f"Model: {MODEL_DISPLAY_NAME} Online ({lat_ms}ms) · Scope: MIND · {SCOPE_MIND_COUNT:,}"
+    else:
+        dot_cls = "status-dot-amber"
+        visible_status = "Local model ready"
+        sr_status = "Offline Fallback (ollama serve)"
+        tip = f"Offline Fallback (ollama serve) · Local NER warm · Scope: MIND · {SCOPE_MIND_COUNT:,}"
 
     st.html(
         f"""
-        <div class="brand-header top-bar-header" style="height: 48px; min-height: 48px; max-height: 56px; padding: 6px 14px; margin-bottom: 8px;">
-            <div class="brand-left" style="display: flex; align-items: center; gap: 8px;">
-                <div class="brand-icon-box" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3);">
-                    {get_icon('local_florist', size=20, color='#10B981')}
-                </div>
+        <header class="brand-header">
+            <div class="brand-left">
+                <div class="brand-mark">{get_icon('local_florist', color='accent', size=18)}</div>
                 <div>
-                    <span style="font-weight: 800; font-size: 16px; color: var(--text, #E8EDF3); letter-spacing: -0.01em;">Kent-AI</span>
-                    <span style="font-size: 11px; color: var(--text-faint, #8A98AE); margin-left: 6px;">Classical Decision Support</span>
+                    <span class="brand-title">Kent-AI</span>
+                    <span class="brand-subtitle">Classical Decision Support</span>
                 </div>
             </div>
-            <div class="brand-pills" style="display: flex; align-items: center; gap: 8px;">
-                <div class="session-badge-wrapper" tabindex="0" aria-label="Repertory Scope: {active_scope}" data-tip="Repertory Scope: {active_scope}" title="Repertory Scope: {active_scope}">
-                    <span class="status-pill status-pill-focus session-compact-pill" style="font-size: 11px; padding: 2px 8px;">
-                        <span class="status-dot"></span>
-                        {get_icon('psychology' if is_mind else 'database', size=13, color='#10B981' if is_mind else '#06B6D4')}
-                        <span><b>{short_scope}</b></span>
-                    </span>
-                </div>
-                {models_pill}
-                <div class="session-badge-wrapper" tabindex="0" aria-label="{tooltip_text}" data-tip="{tooltip_text}" title="{tooltip_text}">
-                    <span class="status-pill session-compact-pill" style="border-color: {border_color}; background: {bg_color}; font-size: 11px; padding: 2px 8px;">
-                        <span class="status-dot" style="background: {dot_color};"></span>
-                        {get_icon('forum', size=13, color=icon_color)}
-                        <span><b>{llm_desc}</b></span>
-                    </span>
-                </div>
+            <div class="status-indicator" tabindex="0" aria-label="{esc(tip)}" title="{esc(tip)}">
+                <span class="{dot_cls}"></span>
+                <span>{visible_status}</span>
+                <span class="sr-only">{esc(sr_status)} · MIND · {SCOPE_MIND_COUNT:,}</span>
             </div>
-        </div>
+        </header>
         """
     )
 

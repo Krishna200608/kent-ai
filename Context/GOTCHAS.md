@@ -1,7 +1,7 @@
 # Kent-AI — Gotchas & Known Quirks
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul & Metrics Sync; 234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
+> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
 
 ---
 
@@ -198,7 +198,7 @@ Streamlit's internal runner keeps `sys.modules` alive across browser re-runs. If
 ### 8.4 Sidebar Collapse Right-Side Void & Viewport Width
 When collapsing the sidebar in Streamlit, an empty black void appeared on the right side of the screen; the main content container remained capped as if the sidebar were still occupying horizontal space.
 - **Root Cause**: Direct CSS had an unconditional `min-width: 280px !important;` rule on `section[data-testid="stSidebar"]`. When collapsed, Streamlit sets `aria-expanded="false"`, but the CSS forced the element to retain a 280px minimum width layout footprint, squeezing `.stMain` into `calc(100vw - 280px)`.
-- **Verified Workaround**: In `src/dashboard/styles.css`, scope `min-width: 280px !important;` strictly to `section[data-testid="stSidebar"][aria-expanded="true"]`. For `[aria-expanded="false"]`, enforce `min-width: 0 !important; width: 0 !important; margin: 0 !important; padding: 0 !important; transform: translateX(-100%) !important;` and allow `.stMain` and `[data-testid="stMainBlockContainer"]` to expand to `width: 100% !important; max-width: 100% !important;`.
+- **Verified Workaround**: In `src/dashboard/theme.css`, scope `min-width: 280px !important;` strictly to `section[data-testid="stSidebar"][aria-expanded="true"]`. For `[aria-expanded="false"]`, enforce `min-width: 0 !important; width: 0 !important; margin: 0 !important; padding: 0 !important; transform: translateX(-100%) !important;` and allow `.stMain` and `[data-testid="stMainBlockContainer"]` to expand to `width: 100% !important; max-width: 100% !important;`.
 
 ### 8.5 Streamlit Page Scroll Locking (`overflow: hidden`)
 The consultation dashboard unexpectedly became unscrollable past ~900px, cutting off the Totality Matrix, Review step, and Repertorization report tables.
@@ -342,6 +342,11 @@ Streamlit's `st.segmented_control` does not support disabling individual options
 ### 8.29 `faster-whisper` Lazy Initialization & `st.toast()` ASCII Guard
 Eagerly instantiating `WhisperModel(...)` inside module startup downloads/loads ~500 MB weights and stalls dashboard tests; separately, `tests/test_app_smoke.py` enforces an AST guard requiring every `st.toast(...)` argument in `src/dashboard/` to be strictly ASCII.
 - **Verified Workaround**: Keep `SpeechTranscriber._model = None` until first `transcribe_audio(...)` call, respect `KENT_MOCK_PIPELINE=1`, and keep all `st.toast(...)` strings ASCII-only (`icon=None` when omitting icons).
+
+### 8.30 `st.html()` Raw `<svg>` Stripping & Dark-Theme Portal Cascade (`src/dashboard/`)
+- **Symptom**: Raw `<svg>` icons injected via `st.html()` disappear silently on render, and BaseWeb portals (`st.popover`, `st.selectbox`, `st.dialog`) or markdown inside buttons inherit light `config.toml` ink colors (`#1F2328`) when Dark theme is toggled inside Settings.
+- **Root Cause**: Streamlit's `st.html()` sanitizer strips inline `<svg>` DOM nodes; meanwhile, `.streamlit/config.toml` uses `base = "light"` so BaseWeb portals mounted directly under `<body>` (outside `.stApp`) miss `.stApp:has(...)` CSS variable overrides, and global `[data-testid="stMarkdownContainer"]` rules placed late in `theme.css` out-specify button text rules.
+- **Verified Workaround**: Render Lucide icons as Base64 `data:image/svg+xml;base64,...` `<img>` tags in `src/dashboard/components/icons.py`; scope Dark theme variables on `body:has(#kent-theme-dark)`; and place general markdown/widget-label token overrides before primary/disabled/stepper button and `.remedy-grid`/`.grade-*` rules in `src/dashboard/theme.css`.
 
 ---
 

@@ -1,8 +1,4 @@
-"""Single unified header row for Kent-AI clinical dialogue console (Phase 4 & UI Overhaul).
-
-Consolidates thin progress bar, 'Speaking as' segmented control,
-engine status, unified Export popover, and safe 'Start over' action.
-"""
+"""Compact chat toolbar for Kent-AI clinical dialogue (stage hint, Export, Start intake)."""
 
 from __future__ import annotations
 
@@ -10,7 +6,6 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 import streamlit as st
 
-from src.dashboard.components.icons import get_icon
 from src.dashboard.components.ollama_status import check_ollama_online
 from src.dashboard.constants import MODEL_DISPLAY_NAME
 from src.dashboard.dimensions import KENT_DIMENSIONS_ORDERED
@@ -52,7 +47,6 @@ def format_chat_transcript_md(dm: DialogueManager) -> str:
     lines.append(f"- **Exported At**: {now_str}")
     lines.append(f"- **Current Stage**: {get_current_step_label(dm)}")
 
-    # Totality coverage
     dims_recorded = []
     for dim in KENT_DIMENSIONS_ORDERED:
         vals = dm.extracted_slots.get(dim.key, [])
@@ -87,35 +81,25 @@ def format_chat_transcript_md(dm: DialogueManager) -> str:
 
 @st.fragment(run_every="2s")
 def render_chat_llm_badge(dm: DialogueManager | None = None) -> None:
-    """Dynamically poll and render the live LLM engine status badge every 2s without full-page rerun."""
+    """Developer diagnostic helper: poll Ollama daemon status cleanly using semantic CSS classes."""
     if dm is None:
         dm = st.session_state.get("dialogue_manager")
 
-    api_base = (
-        getattr(dm, "api_base", "http://127.0.0.1:11434")
-        if dm
-        else "http://127.0.0.1:11434"
-    )
+    api_base = getattr(dm, "api_base", "http://127.0.0.1:11434") if dm else "http://127.0.0.1:11434"
     is_online = check_ollama_online(api_base)
 
     if is_online:
         if dm is not None and getattr(dm, "last_call_failed", False):
             dm.last_call_failed = False
-        st.html(f"""
-            <div style="display: flex; justify-content: flex-end; align-items: center; height: 100%;">
-                <span style="font-size: 12px; color: var(--accent, #10B981); display: inline-flex; align-items: center; gap: 5px; font-weight: 600;" tabindex="0" title="{esc(MODEL_DISPLAY_NAME)} is online on 127.0.0.1:11434">
-                    <span class="status-dot"></span> {esc(MODEL_DISPLAY_NAME)} Online
-                </span>
-            </div>
-            """)
+        st.html(
+            f'<div class="status-indicator" tabindex="0" title="{esc(MODEL_DISPLAY_NAME)} is online on 127.0.0.1:11434">'
+            f'<span class="status-dot"></span> {esc(MODEL_DISPLAY_NAME)} Online</div>'
+        )
     else:
-        st.html("""
-            <div style="display: flex; justify-content: flex-end; align-items: center; height: 100%;">
-                <span style="font-size: 11.5px; color: var(--warning, #F59E0B); display: inline-flex; align-items: center; gap: 4px; font-weight: 600;" tabindex="0" title="Ollama daemon is offline on 127.0.0.1:11434. Run 'ollama serve' in terminal to activate LLaMA 3.">
-                    <span class="status-dot-amber"></span> Offline Fallback (ollama serve)
-                </span>
-            </div>
-            """)
+        st.html(
+            '<div class="status-indicator" tabindex="0" title="Ollama daemon offline at 127.0.0.1:11434">'
+            '<span class="status-dot-amber"></span> Offline Fallback (ollama serve)</div>'
+        )
 
 
 def render_chat_header(
@@ -123,121 +107,58 @@ def render_chat_header(
     active_case: ClinicalCase | None,
     is_llm_online: bool = True,
 ) -> None:
-    """Render single consolidated dialogue header row with progress bar, speaking as, and actions."""
+    """Render minimal chat toolbar with stage label, Export, and Start intake (zero status duplication)."""
+    _ = is_llm_online
     stages = dm.state_machine.get_clinical_stage_flow()
     current_state = dm.state_machine.current_state
+    current_label = next((lbl for st_enum, lbl in stages if st_enum == current_state), "Greeting")
 
-    current_idx = 0
-    current_label = "Greeting"
-    for idx, (st_enum, label) in enumerate(stages):
-        if st_enum == current_state:
-            current_idx = idx
-            current_label = label
-            break
+    col_stage, col_export, col_reset = st.columns([3.2, 1.4, 1.8], vertical_alignment="center")
 
-    total_stages = len(stages)
-    progress_pct = max(10, int(((current_idx + 1) / total_stages) * 100))
-    stages_summary = " › ".join(stage_label for _, stage_label in stages)
+    with col_stage:
+        st.html(f'<div class="chat-stage-inline">Topic: {esc(current_label)}</div>')
 
-    col_prog, col_mode, col_act, col_status = st.columns(
-        [4, 3, 2.5, 2.5], vertical_alignment="center"
-    )
+    with col_export:
+        with st.popover("Export", width="stretch", help="Export consultation transcript"):
+            transcript_text = format_chat_transcript_md(dm)
+            cid = active_case.case_id if active_case else "consultation"
+            st.download_button(
+                "Download Markdown (.md)",
+                data=transcript_text,
+                file_name=f"{cid}_transcript_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+                mime="text/markdown",
+                width="stretch",
+                key="chat_hdr_download_md",
+                on_click="ignore",
+            )
+            st.download_button(
+                "Download Plain Text (.txt)",
+                data=transcript_text,
+                file_name=f"{cid}_transcript.txt",
+                mime="text/plain",
+                width="stretch",
+                key="chat_hdr_download_txt",
+                on_click="ignore",
+            )
 
-    with col_prog:
-        st.html(f"""
-            <div class="chat-stage-widget" title="{esc(stages_summary)}">
-                <div class="chat-stage-label-row">
-                    <span class="chat-stage-name">{esc(current_label)}</span>
-                    <span class="chat-stage-count">{current_idx + 1}/{total_stages}</span>
-                </div>
-                <div class="chat-stage-progress-track">
-                    <div class="chat-stage-progress-fill" style="width: {progress_pct}%;"></div>
-                </div>
-            </div>
-            """)
-
-    with col_mode:
-        curr_mode = getattr(dm, "intake_mode", "patient").capitalize()
-        selected_style = st.segmented_control(
-            "Speaking as:",
-            options=["Patient", "Practitioner"],
-            default="Patient" if curr_mode == "Patient" else "Practitioner",
-            key="intake_style_control",
-            label_visibility="visible",
-            help="Patient self-intake (conversational) vs Practitioner-led (rapid clinical findings)",
-        )
-        if selected_style:
-            target_mode = selected_style.lower()
-            if target_mode != getattr(dm, "intake_mode", "patient"):
-                dm.set_intake_mode(target_mode)
+    with col_reset:
+        msg_count = len(dm.history)
+        dim_count = sum(1 for v in dm.extracted_slots.values() if v)
+        with st.popover("Start intake", width="stretch", help="Clear messages and restart intake"):
+            st.caption(f"Clear {msg_count} messages and {dim_count} captured dimensions?")
+            if st.button("Confirm restart", type="primary", key="btn_confirm_chat_start_over", width="stretch"):
+                st.session_state["undo_consultation_snapshot"] = {
+                    "history": list(dm.history),
+                    "slots": dict(dm.extracted_slots),
+                    "case_dimensions": dict(active_case.dimensions) if active_case else {},
+                }
+                dm.reset()
+                dm.get_greeting()
                 if active_case:
+                    active_case.dimensions = {k: [] for k in active_case.dimensions}
+                    active_case.dialogue_history = []
+                    active_case.extraction_meta = {"intake_mode": dm.intake_mode}
                     dm.sync_to_case(active_case)
                     save_case(active_case)
-                st.toast(f"Switched voice to {selected_style}.")
+                st.toast("Started fresh consultation.")
                 safe_rerun_fragment()
-
-    with col_act:
-        c_exp, c_reset = st.columns([1, 1], vertical_alignment="center")
-        with c_exp:
-            with st.popover("Export", help="Export consultation transcript"):
-                st.markdown("##### Export Consultation")
-                transcript_text = format_chat_transcript_md(dm)
-                cid = active_case.case_id if active_case else "consultation"
-
-                st.download_button(
-                    "Download Markdown (.md)",
-                    data=transcript_text,
-                    file_name=f"{cid}_transcript_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
-                    mime="text/markdown",
-                    width="stretch",
-                    key="chat_hdr_download_md",
-                )
-                st.download_button(
-                    "Download Plain Text (.txt)",
-                    data=transcript_text,
-                    file_name=f"{cid}_transcript.txt",
-                    mime="text/plain",
-                    width="stretch",
-                    key="chat_hdr_download_txt",
-                )
-                st.markdown("---")
-                st.markdown(
-                    "<div style='font-size: 11.5px; font-weight: 600; color: #D1D5DB; margin-bottom: 4px;'>Copy Markdown:</div>",
-                    unsafe_allow_html=True,
-                )
-                st.code(transcript_text, language="markdown")
-
-        with c_reset:
-            msg_count = len(dm.history)
-            dim_count = sum(1 for v in dm.extracted_slots.values() if v)
-            with st.popover("Start over", help="Reset consultation and start fresh"):
-                st.markdown("##### Start Over?")
-                st.caption(
-                    f"This will clear **{msg_count} messages** and **{dim_count} captured dimensions**."
-                )
-                if st.button(
-                    "Confirm Reset",
-                    type="primary",
-                    key="btn_confirm_chat_start_over",
-                    width="stretch",
-                ):
-                    st.session_state["undo_consultation_snapshot"] = {
-                        "history": list(dm.history),
-                        "slots": dict(dm.extracted_slots),
-                        "case_dimensions": (
-                            dict(active_case.dimensions) if active_case else {}
-                        ),
-                    }
-                    dm.reset()
-                    dm.get_greeting()
-                    if active_case:
-                        active_case.dimensions = {k: [] for k in active_case.dimensions}
-                        active_case.dialogue_history = []
-                        active_case.extraction_meta = {"intake_mode": dm.intake_mode}
-                        dm.sync_to_case(active_case)
-                        save_case(active_case)
-                    st.toast("Consultation reset. Undo available.")
-                    safe_rerun_fragment()
-
-    with col_status:
-        render_chat_llm_badge(dm)

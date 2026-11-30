@@ -21,7 +21,7 @@ import pytest
 # ---------------------------------------------------------------------------
 
 DASHBOARD_DIR = Path(__file__).resolve().parent.parent / "src" / "dashboard"
-STYLES_CSS = DASHBOARD_DIR / "styles.css"
+STYLES_CSS = DASHBOARD_DIR / "theme.css"
 
 
 def _collect_py_files(base: Path) -> list[Path]:

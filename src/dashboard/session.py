@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-from pathlib import Path
-from typing import Any, Dict, List, Optional
 
 import streamlit as st
 
@@ -154,6 +152,13 @@ def initialize_session():
             logger.warning("Failed to hydrate case_tray: %s", err)
     if "show_dev_details" not in st.session_state:
         st.session_state.show_dev_details = False
+    try:
+        if str(st.query_params.get("dev", "")).strip() == "1":
+            st.session_state.show_dev_details = True
+    except Exception:
+        pass
+    if "ui_theme" not in st.session_state:
+        st.session_state.ui_theme = str(get_app_setting("ui_theme", "light")).lower()
     if "ranking_sort_mode" not in st.session_state:
         st.session_state.ranking_sort_mode = "totality"
     if "has_acknowledged_disclaimer" not in st.session_state:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 import uuid
 import streamlit as st
 
@@ -15,7 +15,6 @@ from src.dashboard.constants import (
     APP_VERSION,
     GIT_SHA,
     MODEL_DISPLAY_NAME,
-    SCOPE_ALL,
     SCOPE_ALL_COUNT,
     SCOPE_DEFINITIONS,
     SCOPE_MIND,
@@ -54,12 +53,12 @@ def _sync_tray_to_case(case: Optional[ClinicalCase]) -> None:
 
 
 def render_sidebar_active_case_card(case: Optional[ClinicalCase]) -> None:
-    """Render compact active case card with copyable ID, status chip, totality ring, and step jump."""
+    """Render compact active case card, status indicator, totality ring, and New Case action."""
     if not case or case.is_blank:
         st.html(
             """
             <div class="sidebar-case-card empty">
-                <div class="sidebar-case-patient" style="color: var(--text-muted, #A3B0C2);">No Active Case</div>
+                <div class="sidebar-case-empty-title">No Active Case</div>
                 <div class="sidebar-case-step">Start a consultation to capture symptoms.</div>
             </div>
             """
@@ -121,14 +120,26 @@ def render_sidebar_active_case_card(case: Optional[ClinicalCase]) -> None:
         """
     )
 
-    if st.button(
-        f"Go to Step {curr_step}: {curr_step_name}",
-        key="sidebar_goto_step_btn",
-        width="stretch",
-    ):
-        st.session_state.workspace_step = curr_step
-        st.session_state.main_tabs = "Case Workspace"
+    if st.button("+ New Case", key="sidebar_new_case_btn", type="primary", width="stretch"):
+        fresh_case = ClinicalCase()
+        st.session_state.current_case = fresh_case
+        st.session_state.workspace_step = 1
+        st.session_state.current_report = None
+        st.session_state.case_tray = {"rubrics": [], "remedies": []}
+        if "dialogue_manager" in st.session_state:
+            st.session_state.dialogue_manager.reset()
         st.rerun()
+
+    if st.session_state.get("main_tabs") != "Case Workspace":
+        if st.button(
+            f"Go to Step {curr_step}: {curr_step_name}",
+            key="sidebar_goto_step_btn",
+            type="secondary",
+            width="stretch",
+        ):
+            st.session_state.workspace_step = curr_step
+            st.session_state.main_tabs = "Case Workspace"
+            st.rerun()
 
 
 def render_sidebar_case_tray() -> None:
@@ -143,7 +154,7 @@ def render_sidebar_case_tray() -> None:
         f"""
         <div class="sidebar-tray-header">
             <div class="sidebar-tray-title">
-                {get_icon('briefcase', size=16, color='var(--accent, #10B981)')}
+                {get_icon('briefcase', size=15)}
                 <span>Case Tray</span>
             </div>
             <span class="step-counter-badge">{total_items}</span>
@@ -154,14 +165,14 @@ def render_sidebar_case_tray() -> None:
     if total_items == 0:
         st.html(
             """
-            <div class="sidebar-tray-empty-text">
-                No items collected yet. Click <b>+ Add to case</b> on rubrics or remedies in Explorer or Materia Medica.
+            <div class="kent-empty-state">
+                No items collected yet. Add rubrics or remedies from Explorer or Materia Medica.
             </div>
             """
         )
         if st.button("Open Rubric Explorer", key="sidebar_tray_open_explorer", width="stretch"):
             st.session_state.main_tabs = "Rubric Explorer"
-            st.toast("Navigate to the Rubric Explorer tab to search rubrics.")
+            st.toast("Switched to Rubric Explorer.")
             st.rerun()
         return
 
@@ -172,19 +183,19 @@ def render_sidebar_case_tray() -> None:
             raw_path = r.get("path") or r.get("name", "Rubric")
             formatted_path = format_rubric_path(raw_path)
             short_path = formatted_path
-            if len(short_path) > 30:
-                short_path = "..." + short_path[-27:]
+            if len(short_path) > 26:
+                short_path = "..." + short_path[-23:]
 
             rem_count = r.get("remedy_count")
             rem_badge = f"<span class='tray-remedy-chip'>{rem_count} rem</span>" if rem_count else ""
 
-            col_txt, col_del = st.columns([5, 1])
+            col_txt, col_del = st.columns([3.4, 1.8], vertical_alignment="center")
             with col_txt:
                 st.html(
                     f"<div class='tray-rubric-text' title='{esc(formatted_path)}'>&bull; {esc(short_path)} {rem_badge}</div>"
                 )
             with col_del:
-                if st.button("✕", key=f"del_tray_r_{idx}", help=f"Remove '{esc(formatted_path)}' from tray"):
+                if st.button("Remove", key=f"del_tray_r_{idx}", help=f"Remove '{esc(formatted_path)}' from tray"):
                     tray["rubrics"].pop(idx)
                     _sync_tray_to_case(current_case)
                     st.rerun()
@@ -195,13 +206,13 @@ def render_sidebar_case_tray() -> None:
         for idx, rem in enumerate(remedies):
             rem_name = rem.get("full_name") or rem.get("abbreviation", "Remedy")
             rem_abbr = rem.get("abbreviation") or ""
-            col_rem_txt, col_rem_del = st.columns([5, 1])
+            col_rem_txt, col_rem_del = st.columns([3.4, 1.8], vertical_alignment="center")
             with col_rem_txt:
                 st.html(
-                    f"<div class='tray-rubric-text' style='color: var(--accent, #10B981);' title='{esc(rem_name)}'>&bull; {esc(rem_name)} ({esc(rem_abbr)})</div>"
+                    f"<div class='tray-remedy-text' title='{esc(rem_name)}'>&bull; {esc(rem_name)} ({esc(rem_abbr)})</div>"
                 )
             with col_rem_del:
-                if st.button("✕", key=f"del_tray_rem_{idx}", help=f"Remove '{esc(rem_name)}' from tray"):
+                if st.button("Remove", key=f"del_tray_rem_{idx}", help=f"Remove '{esc(rem_name)}' from tray"):
                     tray["remedies"].pop(idx)
                     st.rerun()
 
@@ -243,8 +254,7 @@ def render_sidebar_case_tray() -> None:
 
 
 def render_sidebar_scope_control(case: Optional[ClinicalCase]) -> None:
-    """Render single source of truth repertory scope indicator with MIND active and All Chapters coming soon."""
-    # Enforce Chapter 1: MIND as active scope
+    """Render repertory scope indicator: active MIND chapter plus single muted planned-chapters line."""
     st.session_state.scope = SCOPE_MIND
     st.session_state.repertory_scope = SCOPE_DEFINITIONS.get(SCOPE_MIND, {}).get("full_label", SCOPE_MIND)
     if case and getattr(case, "scope_chapter", None) != "MIND":
@@ -256,37 +266,20 @@ def render_sidebar_scope_control(case: Optional[ClinicalCase]) -> None:
 
     st.html(
         f"""
-        <div class="sidebar-section-header">
-            {get_icon('tune', size=16, color='var(--accent, #10B981)')}
-            <span>Repertory Scope</span>
+        <div class="sidebar-section-label">Repertory Scope</div>
+        <div class="sidebar-scope-active" tabindex="0" aria-label="Repertory Scope: MIND focus (Active, {SCOPE_MIND_COUNT:,} rubrics)" title="Chapter 1: MIND focus ({SCOPE_MIND_COUNT:,} rubrics) - Validated">
+            <span class="status-dot"></span>
+            <span>MIND Focus ({SCOPE_MIND_COUNT:,} rubrics)</span>
         </div>
-        <div class="scope-selector-container">
-            <div class="scope-pill-active" tabindex="0" aria-label="Repertory Scope: MIND focus (Active, 4,933 rubrics)" title="Chapter 1: MIND focus (4,933 rubrics) - Validated">
-                <div style="display: flex; align-items: center; gap: 7px;">
-                    <span class="status-dot" style="background: var(--accent, #10B981); width: 7px; height: 7px; border-radius: 50%;"></span>
-                    <span>MIND Focus</span>
-                    <span style="font-size: 11px; color: var(--text-muted, #A3B0C2); font-weight: normal;">({SCOPE_MIND_COUNT:,})</span>
-                </div>
-                <span class="scope-tag-active">Active</span>
-            </div>
-            <div class="scope-pill-disabled" tabindex="0" aria-label="All 37 Chapters: Coming soon in v2.0" data-tip="All 37 chapters vector indexing is in progress for the v2.0 release. Kent-AI currently operates in validated Chapter 1: MIND." title="All 37 chapters vector indexing is in progress for the v2.0 release. Kent-AI currently operates in validated Chapter 1: MIND.">
-                <div style="display: flex; align-items: center; gap: 6px;">
-                    {get_icon('lock', size=13, color='var(--text-faint, #8A98AE)')}
-                    <span>All 37 Chapters</span>
-                    <span style="font-size: 11px; color: var(--text-faint, #8A98AE);">({SCOPE_ALL_COUNT:,})</span>
-                </div>
-                <span class="scope-tag-coming-soon">Coming Soon</span>
-            </div>
-        </div>
-        <div class="sidebar-scope-caption">
-            Validated on Chapter 1: MIND &bull; 36 chapters planned for v2.0
+        <div class="sidebar-scope-locked" title="All 37 chapters indexing planned for v2.0">
+            All 37 chapters ({SCOPE_ALL_COUNT:,}), coming soon
         </div>
         """
     )
 
 
 def render_sidebar_engine_row() -> None:
-    """Render compact engine status indicator with expandable telemetry and diagnostics."""
+    """Legacy engine telemetry helper kept exported for Developer diagnostics & unit tests."""
     dm = st.session_state.get("dialogue_manager")
     api_base = getattr(dm, "api_base", "http://127.0.0.1:11434") if dm else "http://127.0.0.1:11434"
 
@@ -295,8 +288,6 @@ def render_sidebar_engine_row() -> None:
         dm.last_call_failed = False
 
     status_label = f"{latency_ms}ms" if is_online else "Offline"
-    dot_color = "var(--accent, #10B981)" if is_online else "var(--warning, #F59E0B)"
-
     expander_title = f"{MODEL_DISPLAY_NAME} ({status_label})"
 
     with st.expander(expander_title, expanded=False):
@@ -307,9 +298,8 @@ def render_sidebar_engine_row() -> None:
         if not is_online:
             st.html(
                 """
-                <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 8px; font-size: 11.5px; color: #F59E0B; margin: 8px 0;">
-                    Ollama daemon is offline. Start it in terminal:<br>
-                    <code style="background: rgba(0,0,0,0.3); padding: 2px 4px; border-radius: 4px; color: #E8EDF3;">ollama serve</code>
+                <div class="sidebar-engine-offline">
+                    Ollama daemon is offline. Start it in terminal: <code>ollama serve</code>
                 </div>
                 """
             )
@@ -330,37 +320,28 @@ def render_sidebar_engine_row() -> None:
 
 
 def render_sidebar_footer() -> None:
-    """Render sticky footer with Methodology links, version, and disclaimer trigger."""
+    """Render muted sidebar footer with version and disclaimer notice trigger."""
     st.html(
         f"""
-        <div class="sidebar-sticky-footer">
-            <div class="sidebar-footer-links">
-                <a href="#methodology" class="sidebar-footer-link">Methodology</a>
-                <span class="sidebar-footer-sep">&bull;</span>
-                <a href="#totality-principles" class="sidebar-footer-link">Totality Principles</a>
-                <span class="sidebar-footer-sep">&bull;</span>
-                <span class="sidebar-footer-version">v{APP_VERSION} ({GIT_SHA})</span>
-            </div>
+        <div class="sidebar-footer">
+            <div class="sidebar-footer-version">Kent-AI v{APP_VERSION} ({GIT_SHA})</div>
             <div class="sidebar-footer-disclaimer">
-                Investigational decision-support tool.
+                Investigational clinical decision-support tool.
             </div>
         </div>
         """
     )
-    if st.button("Read full notice", key="sidebar_disclaimer_link_btn", width="stretch"):
+    if st.button("Clinical notice", key="sidebar_disclaimer_link_btn", width="stretch"):
         show_first_run_disclaimer_dialog()
 
 
 def render_sidebar() -> None:
-    """Render clinical sidebar telemetry and consultation controls."""
+    """Render calm, minimal clinical sidebar."""
     with st.sidebar:
-        # Brand row: 28px icon + "Kent-AI" wordmark
         st.html(
             f"""
             <div class="sidebar-brand-row">
-                <div class="sidebar-brand-icon">
-                    {get_icon('local_florist', size=22, color='var(--accent, #10B981)')}
-                </div>
+                {get_icon('local_florist', size=20)}
                 <span class="sidebar-brand-wordmark">Kent-AI</span>
             </div>
             """
@@ -368,19 +349,13 @@ def render_sidebar() -> None:
 
         case: Optional[ClinicalCase] = st.session_state.get("current_case")
 
-        # Active case card
         render_sidebar_active_case_card(case)
-
-        # Repertory scope single source of truth control
         render_sidebar_scope_control(case)
 
-        # Engine telemetry and diagnostic row
-        render_sidebar_engine_row()
+        tray = st.session_state.get("case_tray", {"rubrics": [], "remedies": []})
+        total_items = len(tray.get("rubrics", [])) + len(tray.get("remedies", []))
+        if total_items > 0:
+            st.markdown("---")
+            render_sidebar_case_tray()
 
-        st.markdown("---")
-
-        # Persistent case tray
-        render_sidebar_case_tray()
-
-        # Sticky footer with Methodology and disclaimer
         render_sidebar_footer()

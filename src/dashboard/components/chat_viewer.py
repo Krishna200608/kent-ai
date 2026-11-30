@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 import streamlit as st
 
 from src.chatbot.dialogue_manager import DialogueManager
@@ -26,7 +25,6 @@ from src.dashboard.components.symptom_strip import (
     render_slot_badges,
     render_slot_badges_html,
 )
-from src.dashboard.dimensions import KENT_DIMENSIONS_ORDERED
 from src.dashboard.utils import esc, safe_rerun_fragment
 from src.data.case_store import save_case
 
@@ -76,73 +74,81 @@ def render_chat_interface(dm: DialogueManager) -> None:
 
     is_streaming = st.session_state.get("chat_is_streaming", False)
 
-    # 2. Main Chat Container with scrollable message area
-    with st.container(border=True):
-        scroll_area = st.container(height=480)
-        with scroll_area:
-            render_chat_messages(dm, active_case, ASSISTANT_AVATAR, USER_AVATAR)
+    # 2. Calm focal chat flow (no heavy outer frame or fixed void container)
+    active_hl = st.session_state.get("highlight_span")
+    if isinstance(active_hl, dict) and active_hl.get("text"):
+        hl_col, clr_col = st.columns([4.5, 1.5], vertical_alignment="center")
+        with hl_col:
+            st.html(
+                f"<div class='chat-span-banner'>"
+                f"Highlighting source matches for <strong>{esc(str(active_hl['text']))}</strong>"
+                f"</div>"
+            )
+        with clr_col:
+            if st.button("Clear highlight", key="btn_clear_chat_highlight", type="secondary", width="stretch"):
+                st.session_state.pop("highlight_span", None)
+                safe_rerun_fragment()
 
-        # Suggested responses docked right above input inside chat panel
-        selected_chip = render_quick_reply_chips(dm, in_container=False)
+    scroll_area = st.container(key="chat_flow_container")
+    with scroll_area:
+        if len(dm.history) <= 1:
+            st.html(
+                "<div class='chat-empty-prompt'>"
+                "Share emotional state, main symptoms, and what makes them better or worse to begin repertory intake."
+                "</div>"
+            )
+        render_chat_messages(dm, active_case, ASSISTANT_AVATAR, USER_AVATAR)
 
-        # Terminal DONE state action buttons if consultation completed
-        if dm.state_machine.current_state == IntakeState.DONE:
-            actions = dm.get_action_options()
-            if actions:
-                st.markdown(
-                    "<div style='margin: 8px 0;'></div>", unsafe_allow_html=True
-                )
-                cols = st.columns(len(actions))
-                for idx, act in enumerate(actions):
-                    act_id = act.get("id")
-                    act_label = act.get("label", "")
-                    act_type = (
-                        "primary" if act.get("type") == "primary" else "secondary"
-                    )
-                    with cols[idx]:
-                        if st.button(
-                            act_label,
-                            type=act_type,
-                            width="stretch",
-                            key=f"btn_done_act_{act_id}",
-                        ):
-                            if act_id == "continue_review":
-                                st.session_state.workspace_step = 2
-                                st.rerun(scope="app")
-                            elif act_id == "add_detail":
-                                dm.state_machine.current_state = (
-                                    IntakeState.CLARIFICATION
-                                )
-                                dm.prepare_turn("I would like to add another detail.")
-                                if active_case:
-                                    dm.sync_to_case(active_case)
-                                    save_case(active_case)
-                                safe_rerun_fragment()
-                            elif act_id == "start_new":
-                                dm.reset()
-                                dm.get_greeting()
-                                if active_case:
-                                    active_case.dimensions = {
-                                        k: [] for k in active_case.dimensions
-                                    }
-                                    active_case.dialogue_history = []
-                                    active_case.extraction_meta = {
-                                        "intake_mode": dm.intake_mode
-                                    }
-                                    dm.sync_to_case(active_case)
-                                    save_case(active_case)
-                                st.toast("Started new consultation.")
-                                safe_rerun_fragment()
+    # Suggested responses visually secondary above the input field
+    selected_chip = render_quick_reply_chips(dm, in_container=False)
 
-        # Dynamic placeholder based on mode
-        is_practitioner = getattr(dm, "intake_mode", "patient") == "practitioner"
-        input_placeholder = (
-            "Enter clinical findings, patient quotes, or observations (e.g. 'Rt temple pain, worse 3pm, anxious')..."
-            if is_practitioner
-            else "Tell Kent-AI how you are feeling (e.g. 'I feel anxious and restless in the evening, worse when alone')..."
-        )
+    # Terminal DONE state action buttons if consultation completed
+    if dm.state_machine.current_state == IntakeState.DONE:
+        actions = dm.get_action_options()
+        if actions:
+            st.html("<div class='kent-spacer-sm'></div>")
+            cols = st.columns(len(actions))
+            for idx, act in enumerate(actions):
+                act_id = act.get("id")
+                act_label = act.get("label", "")
+                act_type = "primary" if act.get("type") == "primary" else "secondary"
+                with cols[idx]:
+                    if st.button(
+                        act_label,
+                        type=act_type,
+                        width="stretch",
+                        key=f"btn_done_act_{act_id}",
+                    ):
+                        if act_id == "continue_review":
+                            st.session_state.workspace_step = 2
+                            st.rerun(scope="app")
+                        elif act_id == "add_detail":
+                            dm.state_machine.current_state = IntakeState.CLARIFICATION
+                            dm.prepare_turn("I would like to add another detail.")
+                            if active_case:
+                                dm.sync_to_case(active_case)
+                                save_case(active_case)
+                            safe_rerun_fragment()
+                        elif act_id == "start_new":
+                            dm.reset()
+                            dm.get_greeting()
+                            if active_case:
+                                active_case.dimensions = {k: [] for k in active_case.dimensions}
+                                active_case.dialogue_history = []
+                                active_case.extraction_meta = {"intake_mode": dm.intake_mode}
+                                dm.sync_to_case(active_case)
+                                save_case(active_case)
+                            st.toast("Started new consultation.")
+                            safe_rerun_fragment()
 
-        user_prompt = st.chat_input(input_placeholder, disabled=is_streaming)
+    is_practitioner = getattr(dm, "intake_mode", "patient") == "practitioner"
+    input_placeholder = (
+        "Enter clinical findings, patient quotes, or observations (e.g. 'Rt temple pain, worse 3pm, anxious')..."
+        if is_practitioner
+        else "Tell Kent-AI how you are feeling (e.g. 'I feel anxious and restless in the evening, worse when alone')..."
+    )
+
+    user_prompt = st.chat_input(input_placeholder, disabled=is_streaming)
 
     # 3. Process turn input (from chip or user input)
     input_to_process = selected_chip or user_prompt
@@ -152,33 +158,33 @@ def render_chat_interface(dm: DialogueManager) -> None:
             speaker_label = "Practitioner" if is_practitioner else "You"
             with st.chat_message("user", avatar=USER_AVATAR):
                 st.html(
-                    f"<div class='chat-msg-header' style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;'>"
-                    f"<span style='font-size: 11.5px; font-weight: 700; color: var(--text-muted, #A3B0C2); letter-spacing: 0.02em;'>"
-                    f"{esc(speaker_label)}"
-                    f"</span>"
+                    f"<div class='chat-msg-header'>"
+                    f"<span class='chat-author-user'>{esc(speaker_label)}</span>"
                     f"</div>"
                 )
                 st.markdown(input_to_process)
 
             with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
                 st.html(
-                    "<div class='chat-msg-header' style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;'>"
-                    "<span style='font-size: 11.5px; font-weight: 700; color: var(--accent, #10B981); letter-spacing: 0.02em;'>"
-                    "Kent-AI"
-                    "</span>"
+                    "<div class='chat-msg-header'>"
+                    "<span class='chat-author-assistant'>Kent-AI</span>"
                     "</div>"
                 )
                 thinking_box = st.empty()
-                thinking_box.html(f"""
+                thinking_box.html(
+                    f"""
                     <div class="skeleton-thinking-bubble">
-                        <div style="font-size: 11.5px; color: var(--accent, #10B981); font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                            <span class="status-dot"></span> {get_icon('sparkles', size=13, color='var(--accent, #10B981)')} Kent-AI is reflecting...
+                        <div class="skeleton-thinking-title">
+                            <span class="status-dot"></span>
+                            {get_icon('clinical_notes', size=13)}
+                            <span>Kent-AI is reflecting...</span>
                         </div>
                         <div class="skeleton-shimmer-line line-1"></div>
                         <div class="skeleton-shimmer-line line-2"></div>
                         <div class="skeleton-shimmer-line line-3"></div>
                     </div>
-                    """)
+                    """
+                )
 
                 prompt = dm.prepare_turn(input_to_process)
 
@@ -219,4 +225,7 @@ def render_chat_interface(dm: DialogueManager) -> None:
             dm.sync_to_case(active_case)
             save_case(active_case)
 
-        safe_rerun_fragment()
+        try:
+            st.rerun(scope="app")
+        except TypeError:
+            st.rerun()

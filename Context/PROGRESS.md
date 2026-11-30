@@ -1,7 +1,7 @@
 # Kent-AI — Progress Tracker
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul, Sliding-Window/Soft-Voting Ensemble, Clause Negation & Local ASR; 234/234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
+> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238/238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
 
 ---
 
@@ -575,10 +575,29 @@ pytest tests/ -v
 - **Benchmarks & Docs Reconciliation:** Updated `EVALUATION_METRICS` (`src/dashboard/constants.py`), `docs/PROJECT_STATUS_REPORT.md` (SQLite 679 remedies; N=1,973 test benchmarks), wired engine selector in `settings.py`, and synchronized `Context/` docs (234/234 tests across 26 modules passing).
 
 ---
+## Phase 24 — Clinical Paper UI Redesign & Accessibility System (2026-11-30)
+
+**Objective:** Replace the generic dark emerald-glow aesthetic and duplicated chrome with a calm, high-contrast "warm paper" clinical repertory UI (`src/dashboard/`) while leaving backend modules (`src/data/`, `src/models/`, `src/search/`, `src/chatbot/`, `src/pipeline/`) untouched.
+
+- **Single Design Token System (`src/dashboard/tokens.py`, `src/dashboard/theme.css`, `.streamlit/config.toml`):**
+  - Default Light ("warm paper") tokens (`--bg: #FAF8F4`, `--surface: #FFFFFF`, `--surface-muted: #F3F0EA`, `--border: #E4DFD5`, `--text: #1F2328`, `--text-muted: #5F6670`, `--accent: #1F6F6B`, `--accent-soft: #E3F0EE`, `--warning: #A8641B`, `--danger: #A23B3B`) and derived Dark theme (`--bg: #14181C`, `--surface: #1B2026`, `--accent: #4BB3A7`) toggled via Settings and scoped cleanly via `body:has(#kent-theme-dark)` for BaseWeb portal inheritance.
+  - Centralized typography scale (`Newsreader`/`Source Serif 4` headings, `Inter` body, `JetBrains Mono` strictly for case IDs, `#rubric_id`, and `Kent p. <n>`), max 2 border radii (`6px` controls, `10px` cards), no glows, zero inline `style=` attributes in dashboard components, and deleted legacy `src/dashboard/styles.css`.
+  - Replaced raw inline SVG injection (`st.html()` strips `<svg>` nodes) with Base64-encoded inline-SVG `<img>` Lucide icons in `src/dashboard/components/icons.py`, removing decorative sparkles and emoji across the UI.
+- **Reduced Chrome & Clear Information Hierarchy:**
+  - Single-line header (`header.py`) with a single `Local model ready` status indicator (popover holds model telemetry and `MIND · 4,933` scope); removed the `Clinical Companion Active` banner and redundant progress/status chips.
+  - Moved `"Speaking as"` toggle, `ENGINE_OPTIONS`, latency readouts, Ollama diagnostics, and badge controls into a collapsible `Developer` section inside `Settings` (also auto-expanded via `?dev=1`).
+  - Slimmed `case_bar.py` into a metadata strip (`CASE-ID`, patient label, plain `Draft · unsaved` text, secondary `Patient info`/`Save` buttons) and replaced boxed step buttons with a horizontal `Intake -> Review -> Analysis -> Report` progress stepper.
+  - Compacted `case_snapshot.py` into a 7-row checklist with single `n of 7 captured` progress readout, span-highlight hook (`Highlight in chat`), and single primary CTA (`Continue to Review`).
+- **Clinical Repertory Results & Documentation (`step3_analysis.py`, `totality_grid.py`, `rubric_tree.py`, `docs/UI_DESIGN.md`):**
+  - Rendered remedy grades typographically (`Grade 3 Bold`, `Grade 2 Italic`, `Grade 1 Regular`) with legend, rubric breadcrumb + monospace `#id` + `Kent p. <n>` provenance via `get_rubric_page_label()`, candidate ranking tables, and expandable score breakdowns.
+  - Documented tokens and rules in `docs/UI_DESIGN.md`; captured before/after screenshots under `docs/screenshots/` (1280px Light/Dark/Results/Report/Settings & 768px responsive); added `tests/test_ui_redesign.py` WCAG AA contrast and CSS architecture assertions (`238/238` passing).
+
+---
 ## Changelog
 
 | Date | Phase | Agent | Change |
 |---|---|---|---|
+| 2026-11-30 | 24 | Antigravity | Redesigned clinical dashboard UI (`tokens.py`, `theme.css`, removed `styles.css`): warm-paper Light default + Dark theme toggle, Lucide Base64 `<img>` icons, reduced chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py` (`238/238` tests passing). |
 | 2026-11-30 | 23 / P0-P2 | Antigravity | 7-Dimension Text & Speech Extraction Overhaul: P0 sliding-window/word-snapped NER, NaN quarantine & soft-voting Ensemble; P1 shared clause negation/modality split, cooldown Ollama retry, intake metadata sync, eval `path` + dual metric fixes; P2 local `faster-whisper` speech ASR intake + clinical normalizer; verified N=1,973 metrics sync; 234/234 tests passing across 26 modules. |
 | 2026-11-02 | 17 / Chat | Antigravity | Chat Suggestions Synchronization Overhaul: eliminated UI dict shadowing, resolved chief complaint temporal corruption, broadened prompt intent classification, fixed bare 'what brings' modality collision, monotonic st.pills widget keys, and added 14 sync unit tests (tests/test_chat_suggestions_sync.py); 193/193 tests passing. |
 | 2026-11-02 | 17 / Model | Antigravity | Case Model Section ID & Scope Chapter Hardening: resolved AttributeError on integer scope_chapter=1 in ClinicalCase.section_id property getter and orchestrator; added tests/test_case_section_id.py (4 tests); 179/179 tests passing. |

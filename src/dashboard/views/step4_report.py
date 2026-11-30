@@ -1,4 +1,4 @@
-"""Step 4 Clinical Report view, charts, and dimensions grid."""
+"""Step 4 Clinical Report view, charts, score breakdowns, and dimensions grid."""
 
 from __future__ import annotations
 
@@ -10,17 +10,17 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.dashboard.components.busy import busy_slot
-from src.dashboard.components.icons import get_icon
 from src.dashboard.components.rubric_tree import render_rubric_card
 from src.dashboard.components.totality_grid import render_classical_totality_matrix
 from src.dashboard.constants import (
     APP_VERSION,
-    GIT_SHA,
     MODEL_DISPLAY_NAME,
     format_rubric_path,
+    get_rubric_page_label,
 )
 from src.dashboard.dimensions import DIMENSION_MAP, pluralize
 from src.dashboard.pdf_exporter import generate_case_pdf
+from src.dashboard.tokens import get_theme_tokens
 from src.dashboard.utils import esc
 from src.data.kent_db import KentDB
 from src.models.case import ClinicalCase
@@ -32,7 +32,7 @@ logger = logging.getLogger("dashboard.views.step4")
 def render_dimensions_grid(
     dims: Dict[str, Any], report: Optional[PatientReport] = None
 ):
-    """Render 7-dimension clinical findings in clean cards with provenance affordances."""
+    """Render 7-dimension clinical findings in clean neutral cards with provenance tooltips."""
     col1, col2, col3, col4 = st.columns(4)
 
     prov_hint = (
@@ -43,7 +43,6 @@ def render_dimensions_grid(
         cand_path = top_cand.get("path") or top_cand.get("name") or "Repertory rubric"
         prov_hint = f"Matched rubric: {cand_path} (Totality Ranker)"
 
-    # Build entity lookup from report.entities to surface agreement and confidence
     entity_lookup: Dict[str, Dict[str, Any]] = {}
     if report and getattr(report, "entities", None):
         for ent in report.entities:
@@ -56,18 +55,20 @@ def render_dimensions_grid(
         ent_meta = entity_lookup.get(val.strip().lower(), {})
         badge_extra = ""
         if ent_meta.get("is_unanimous"):
-            badge_extra = ' <span style="font-size: 9.5px; background: rgba(16,185,129,0.22); color: #34D399; border: 1px solid rgba(16,185,129,0.4); border-radius: 3px; padding: 1px 4px; margin-left: 4px; font-weight: 700;">4/4 Unanimous</span>'
+            badge_extra = " &middot; 4/4 agreement"
         elif ent_meta.get("votes") and ent_meta.get("total_models"):
             votes = ent_meta["votes"]
             total = ent_meta["total_models"]
-            badge_extra = f' <span style="font-size: 9.5px; background: rgba(59,130,246,0.22); color: #93C5FD; border: 1px solid rgba(59,130,246,0.4); border-radius: 3px; padding: 1px 4px; margin-left: 4px; font-weight: 600;">{votes}/{total} agreed</span>'
+            badge_extra = f" &middot; {votes}/{total} agreed"
         elif ent_meta.get("confidence"):
             conf_pct = int(ent_meta["confidence"] * 100)
-            badge_extra = f' <span style="font-size: 9.5px; background: rgba(147,51,234,0.22); color: #D8B4FE; border: 1px solid rgba(147,51,234,0.4); border-radius: 3px; padding: 1px 4px; margin-left: 4px; font-weight: 600;">{conf_pct}%</span>'
+            badge_extra = f" &middot; {conf_pct}%"
 
         return (
-            f'<span class="badge {badge_cls}" tabindex="0" aria-label="Dimension: {dim_label} ({dim_code}) | Finding: {val}" data-tip="Dimension: {dim_label} ({dim_code}) | Finding: {val}&#10;Provenance: {prov_hint}" title="Dimension: {dim_label} ({dim_code}) | Finding: {val}&#10;Provenance: {prov_hint}">'
-            f"{val}{badge_extra}</span>"
+            f'<span class="badge {badge_cls}" tabindex="0" '
+            f'aria-label="Dimension: {esc(dim_label)} ({esc(dim_code)}) | Finding: {esc(val)}" '
+            f'title="Dimension: {esc(dim_label)} ({esc(dim_code)})&#10;Provenance: {esc(prov_hint)}">'
+            f"{esc(val)}{badge_extra}</span>"
         )
 
     d_loc = DIMENSION_MAP["location"]
@@ -77,86 +78,66 @@ def render_dimensions_grid(
     d_conc = DIMENSION_MAP["concomitant"]
     d_temp = DIMENSION_MAP["temporal"]
     d_ment = DIMENSION_MAP["mental"]
+    empty_html = "<span class='dim-empty-text'>None recorded</span>"
 
     with col1:
         st.markdown(f"**{d_loc.label} ({d_loc.code}):**")
         locs = dims.get("location") or dims.get("LOC", [])
         st.html(
-            "".join(
-                format_badge(loc, d_loc.badge_class, d_loc.code, d_loc.label)
-                for loc in locs
-            )
+            "".join(format_badge(loc, d_loc.badge_class, d_loc.code, d_loc.label) for loc in locs)
             if locs
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
         st.markdown(f"**{d_sen.label} ({d_sen.code}):**")
         sens = dims.get("sensation") or dims.get("SEN", [])
         st.html(
-            "".join(
-                format_badge(s, d_sen.badge_class, d_sen.code, d_sen.label)
-                for s in sens
-            )
+            "".join(format_badge(s, d_sen.badge_class, d_sen.code, d_sen.label) for s in sens)
             if sens
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
     with col2:
         st.markdown(f"**{d_agg.label} ({d_agg.code}):**")
         aggs = dims.get("modality_agg") or dims.get("MOD_AGG", [])
         st.html(
-            "".join(
-                format_badge(a, d_agg.badge_class, d_agg.code, d_agg.label)
-                for a in aggs
-            )
+            "".join(format_badge(a, d_agg.badge_class, d_agg.code, d_agg.label) for a in aggs)
             if aggs
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
         st.markdown(f"**{d_amel.label} ({d_amel.code}):**")
         amels = dims.get("modality_amel") or dims.get("MOD_AMEL", [])
         st.html(
-            "".join(
-                format_badge(a, d_amel.badge_class, d_amel.code, d_amel.label)
-                for a in amels
-            )
+            "".join(format_badge(a, d_amel.badge_class, d_amel.code, d_amel.label) for a in amels)
             if amels
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
     with col3:
         st.markdown(f"**{d_temp.label} ({d_temp.code}):**")
         temps = dims.get("temporal") or dims.get("TEMP", [])
         st.html(
-            "".join(
-                format_badge(t, d_temp.badge_class, d_temp.code, d_temp.label)
-                for t in temps
-            )
+            "".join(format_badge(t, d_temp.badge_class, d_temp.code, d_temp.label) for t in temps)
             if temps
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
         st.markdown(f"**{d_conc.label} ({d_conc.code}):**")
         concs = dims.get("concomitant") or dims.get("CONC", [])
         st.html(
-            "".join(
-                format_badge(c, d_conc.badge_class, d_conc.code, d_conc.label)
-                for c in concs
-            )
+            "".join(format_badge(c, d_conc.badge_class, d_conc.code, d_conc.label) for c in concs)
             if concs
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
     with col4:
         st.markdown(f"**{d_ment.label} ({d_ment.code}):**")
         ments = dims.get("mental") or dims.get("MENT", [])
         st.html(
-            "".join(
-                format_badge(m, d_ment.badge_class, d_ment.code, d_ment.label)
-                for m in ments
-            )
+            "".join(format_badge(m, d_ment.badge_class, d_ment.code, d_ment.label) for m in ments)
             if ments
-            else "<span style='color:#8492A6; font-size:13px;'>None recorded</span>"
+            else empty_html
         )
 
         st.markdown("**Negated / Excluded:**")
@@ -164,19 +145,26 @@ def render_dimensions_grid(
         st.html(
             "".join(format_badge(n, "badge-neg", "NEG", "Negated") for n in negs)
             if negs
-            else "<span style='color:#8492A6; font-size:13px;'>None</span>"
+            else "<span class='dim-empty-text'>None</span>"
         )
 
 
 def render_repertorization_chart(remedies: List[Dict[str, Any]]):
-    """Render interactive Plotly horizontal bar chart of totality scores."""
+    """Render interactive Plotly horizontal bar chart using active theme tokens."""
     if not remedies:
         st.info("No remedies match the specified totality threshold.")
         return
 
+    theme_name = st.session_state.get("ui_theme", "light") if hasattr(st, "session_state") else "light"
+    tokens = get_theme_tokens(str(theme_name))
+
     top_remedies = remedies[:12]
-    df = pd.DataFrame(top_remedies)
-    df = df.iloc[::-1]
+    df = pd.DataFrame(top_remedies).iloc[::-1]
+
+    bar_colors = [
+        tokens["accent"] if idx == len(df) - 1 else tokens["text_muted"]
+        for idx in range(len(df))
+    ]
 
     fig = go.Figure()
     fig.add_trace(
@@ -185,35 +173,39 @@ def render_repertorization_chart(remedies: List[Dict[str, Any]]):
             x=df["score"],
             orientation="h",
             marker=dict(
-                color=df["score"],
-                colorscale=[[0, "#06B6D4"], [0.5, "#10B981"], [1, "#34D399"]],
-                showscale=False,
-                line=dict(color="rgba(255,255,255,0.15)", width=1),
+                color=bar_colors,
+                opacity=0.88,
+                line=dict(color=tokens["border"], width=1),
             ),
             text=[
-                f"Score: {s:.2f} ({pluralize(c, 'rubric', 'rubrics')})"
+                f"{s:.2f} ({pluralize(c, 'rubric', 'rubrics')})"
                 for s, c in zip(df["score"], df["rubric_count"])
             ],
             textposition="auto",
+            textfont=dict(color=tokens["text"], family="Inter, sans-serif", size=12),
             hoverinfo="text",
         )
     )
 
     fig.update_layout(
-        title="<b>Candidate Remedies: Grade-Weighted Totality Scores</b>",
+        title=dict(
+            text="Candidate Remedies: Grade-Weighted Totality Scores",
+            font=dict(color=tokens["text"], family="Newsreader, Georgia, serif", size=17),
+        ),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#F9FAFB", family="Outfit"),
+        font=dict(color=tokens["text"], family="Inter, sans-serif"),
         xaxis=dict(
             title="Weighted Totality Score",
-            gridcolor="rgba(255,255,255,0.06)",
-            zerolinecolor="rgba(255,255,255,0.1)",
+            gridcolor=tokens["border"],
+            zerolinecolor=tokens["border"],
+            tickfont=dict(color=tokens["text_muted"]),
         ),
         yaxis=dict(
-            gridcolor="rgba(255,255,255,0.0)",
-            tickfont=dict(size=12),
+            gridcolor="rgba(0,0,0,0)",
+            tickfont=dict(size=12, color=tokens["text"]),
         ),
-        margin=dict(l=20, r=20, t=40, b=20),
+        margin=dict(l=20, r=20, t=44, b=20),
         height=380,
     )
 
@@ -223,27 +215,27 @@ def render_repertorization_chart(remedies: List[Dict[str, Any]]):
 def render_report_view(
     report: PatientReport, db: KentDB, case: Optional[ClinicalCase] = None
 ):
-    """Render comprehensive clinical repertorization decision-support report."""
+    """Render comprehensive clinical repertorization report on warm paper surfaces."""
     with st.container(border=True, key="report_card"):
         col_rep_head, col_rep_dl = st.columns([3, 1])
         with col_rep_head:
-            st.html(f"""
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                    {get_icon('clinical_notes', size=24, color='#10B981')}
-                    <h3 style="margin: 0;">Case Repertorization Report &mdash; <code>{esc(report.patient_id)}</code></h3>
-                </div>
-                """)
+            st.html(
+                f"""
+                <h2 class="kent-page-title">
+                    Case Repertorization Report &mdash; <code class="case-id">{esc(report.patient_id)}</code>
+                </h2>
+                """
+            )
             if case:
                 demo_info = (
                     f" ({case.demographics_string})"
-                    if (
-                        case.demographics_string
-                        and case.demographics_string != "Unspecified"
-                    )
+                    if (case.demographics_string and case.demographics_string != "Unspecified")
                     else ""
                 )
                 st.markdown(
-                    f"**Patient**: {case.patient_name}{demo_info} &nbsp;&middot;&nbsp; **Chief Complaint**: {case.chief_complaint or 'Clinical Consultation'} &nbsp;&middot;&nbsp; **Engine**: {MODEL_DISPLAY_NAME} (v{APP_VERSION})"
+                    f"**Patient:** {esc(case.patient_name)}{esc(demo_info)} &middot; "
+                    f"**Complaint:** {esc(case.chief_complaint or 'Clinical Consultation')} &middot; "
+                    f"**Engine:** {MODEL_DISPLAY_NAME} (v{APP_VERSION})"
                 )
         with col_rep_dl:
             if case:
@@ -300,24 +292,16 @@ def render_report_view(
                 pass
 
         if summary_to_show:
-            st.html(f"""
-                <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(16, 185, 129, 0.35); border-left: 4px solid #10B981; border-radius: 8px; padding: 14px 16px; margin: 10px 0 16px 0;">
-                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                        {get_icon('clinical_notes', size=18, color='#10B981')}
-                        <span style="font-weight: 700; font-size: 13px; color: #10B981; letter-spacing: 0.02em;">CLINICAL CASE SUMMARY (PHYSICIAN BRIEF)</span>
-                    </div>
-                    <div style="font-size: 13.5px; line-height: 1.6; color: #F3F4F6;">
-                        {esc(summary_to_show)}
-                    </div>
+            st.html(
+                f"""
+                <div class="report-summary-box">
+                    <div class="report-summary-label">Clinical Case Summary</div>
+                    <div class="narrative-box">{esc(summary_to_show)}</div>
                 </div>
-                """)
+                """
+            )
 
-        st.html(f"""
-            <div style="display: flex; align-items: center; gap: 8px; margin: 12px 0 8px 0;">
-                {get_icon('account_tree', size=20, color='#06B6D4')}
-                <h4 style="margin: 0;">1. Validated 7-Dimension Clinical Totality</h4>
-            </div>
-            """)
+        st.html("<h3 class='kent-section-title'>1. Validated 7-Dimension Clinical Totality</h3>")
         render_dimensions_grid(report.dimensions, report=report)
 
     remedies = report.ranked_remedies
@@ -327,127 +311,146 @@ def render_report_view(
         margin_html = ""
         if len(remedies) > 1:
             margin = top_rem.get("score", 0.0) - remedies[1].get("score", 0.0)
-            margin_html = f"<span style='color: #9CA3AF; font-size: 13px; margin-left: 8px;'>Score advantage: <b>+{margin:.2f}</b> over candidate #2 ({remedies[1].get('abbreviation')})</span>"
+            margin_html = (
+                f"<span class='report-sub-note'> Score advantage: "
+                f"<span class='mono-code'>+{margin:.2f}</span> over #2 ({esc(remedies[1].get('abbreviation'))})</span>"
+            )
 
-        # Explainability for why Rank #1 leads
         g3_count = sum(
             1 for cov in top_rem.get("rubrics_covered", []) if cov.get("grade") == 3
         )
-        g2_count = sum(
-            1 for cov in top_rem.get("rubrics_covered", []) if cov.get("grade") == 2
-        )
         g3_items = [
-            esc((cov.get("path") or "").split(" › ")[-1])
+            esc(format_rubric_path(cov.get("path") or "").split(" › ")[-1])
             for cov in top_rem.get("rubrics_covered", [])
             if cov.get("grade") == 3 and cov.get("path")
         ]
 
         why_items = []
         if g3_count > 0:
-            preview_str = ", ".join(f"<i>'{name}'</i>" for name in g3_items[:2])
+            preview_str = ", ".join(f"<em>'{name}'</em>" for name in g3_items[:2])
             why_items.append(
-                f"<b>Keynote Affinity:</b> High-grade match in {g3_count} keynote rubrics (including {preview_str})"
+                f"<strong>Keynote affinity:</strong> High-grade match in {g3_count} Grade 3 rubrics ({preview_str})"
             )
         if len(remedies) > 1:
             margin_val = top_rem.get("score", 0.0) - remedies[1].get("score", 0.0)
             if margin_val > 0:
                 why_items.append(
-                    f"<b>Totality Margin:</b> Holds a +{margin_val:.2f} score advantage over candidate #2 ({esc(remedies[1].get('abbreviation'))})"
+                    f"<strong>Totality margin:</strong> Holds a +{margin_val:.2f} advantage over #{2} ({esc(remedies[1].get('abbreviation'))})"
                 )
         cov_pct_num = top_rem.get("coverage_ratio", 0) * 100
         why_items.append(
-            f"<b>Broad Symptom Coverage:</b> Spans {top_rem.get('rubric_count')} of {len(active_rubrics)} patient totality rubrics ({cov_pct_num:.0f}%)"
+            f"<strong>Rubric coverage:</strong> Spans {top_rem.get('rubric_count')} of {len(active_rubrics)} active rubrics ({cov_pct_num:.0f}%)"
         )
 
         why_html = ""
         if why_items:
-            bullets = "".join(
-                f"<li style='margin-bottom: 3px;'>{item}</li>" for item in why_items
-            )
-            why_html = f"""
-            <div class="hero-why-box" style="margin-top: 12px; padding: 10px 14px; background: rgba(16, 185, 129, 0.08); border-left: 3px solid #10B981; border-radius: 4px;">
-                <div style="font-size: 11.5px; font-weight: 700; color: #34D399; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px;">
-                    Why This Remedy Leads the Totality:
-                </div>
-                <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: #E5E7EB; line-height: 1.5;">
-                    {bullets}
-                </ul>
-            </div>
-            """
+            bullets = "".join(f"<li>{item}</li>" for item in why_items)
+            why_html = f"<ul class='report-why-list'>{bullets}</ul>"
 
-        st.html(f"""
-            <div class="hero-simillimum">
-                <div style="font-size: 12px; text-transform: uppercase; color: #34D399; font-weight: 700; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px;">
-                    {get_icon('verified', size=16, color='#34D399')}
-                    <span>Leading Candidates for Practitioner Review</span>
+        st.html(
+            f"""
+            <div class="report-lead-card">
+                <div class="report-lead-kicker">Leading Candidate for Practitioner Review</div>
+                <div class="report-lead-name">
+                    {esc(top_rem.get('full_name'))}
+                    <span class="report-lead-abbr">({esc(top_rem.get('abbreviation'))})</span>
                 </div>
-                <div style="font-size: 26px; font-weight: 800; color: #FFFFFF; margin: 6px 0;">
-                    {top_rem.get('full_name')} <span style="color: #34D399; font-size: 20px;">({top_rem.get('abbreviation')})</span>
-                </div>
-                <div style="font-size: 14px; color: #D1D5DB;">
-                    Covers <b>{top_rem.get('rubric_count')} of {len(active_rubrics)}</b> symptom rubrics ({top_rem.get('coverage_ratio', 0)*100:.0f}% coverage) with a weighted totality score of <b>{top_rem.get('score')}</b>.
-                    {margin_html}
+                <div class="kent-subtitle">
+                    Covers <strong>{top_rem.get('rubric_count')} of {len(active_rubrics)}</strong> symptom rubrics
+                    ({top_rem.get('coverage_ratio', 0)*100:.0f}% coverage) &middot; Weighted totality score:
+                    <strong class="mono-code">{top_rem.get('score')}</strong>.{margin_html}
                 </div>
                 {why_html}
-                <div style="font-size: 11.5px; color: #9CA3AF; margin-top: 8px; font-style: italic;">
-                    Clinical decision-support indication based on Dr. Kent's Repertory; verify keynotes and constitutional picture before prescription.
+                <div class="report-sub-note">
+                    Decision-support indication based on Kent's Repertory; verify keynotes and constitutional picture in primary Materia Medica.
                 </div>
             </div>
-            """)
-
-        st.html(f"""
-            <div style="display: flex; align-items: center; justify-content: space-between; margin: 16px 0 8px 0;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    {get_icon('bar_chart', size=20, color='#10B981')}
-                    <h4 style="margin: 0;">2. Remedy Totality Ranking</h4>
-                </div>
-            </div>
-            """)
-        render_repertorization_chart(remedies)
-        st.markdown(
-            "<div style='font-size: 11.5px; color: #9CA3AF; margin-top: 4px; margin-bottom: 8px;'>"
-            "<b>Ranking Method:</b> Classical Totality prioritizes candidate remedies covering the highest number of patient rubrics, then sorts by grade-weighted score."
-            "</div>",
-            unsafe_allow_html=True,
+            """
         )
 
-        with st.expander("View Candidate Breakdown Table", expanded=False):
-            table_data = []
-            for idx, r in enumerate(remedies[:10], start=1):
-                cov_pct = f"{r.get('coverage_ratio', 0)*100:.0f}%"
-                table_data.append(
-                    {
-                        "Rank": f"#{idx}",
-                        "Remedy": r.get("abbreviation"),
-                        "Full Name": r.get("full_name"),
-                        "Score": r.get("score"),
-                        "Coverage": f"{r.get('rubric_count')}/{len(active_rubrics)} ({cov_pct})",
-                    }
-                )
-            st.dataframe(pd.DataFrame(table_data), width="stretch", hide_index=True)
+        st.html("<h3 class='kent-section-title'>2. Remedy Totality Ranking</h3>")
+        render_repertorization_chart(remedies)
+        st.html(
+            "<div class='report-sub-note'>"
+            "<strong>Ranking Method:</strong> Classical Totality prioritizes remedies covering the largest proportion of patient rubrics, "
+            "then orders by grade-weighted totality score (<span class='grade-3'>Grade 3 Bold = 3</span>, "
+            "<span class='grade-2'>Grade 2 Italic = 2</span>, <span class='grade-1'>Grade 1 Regular = 1</span>)."
+            "</div>"
+        )
 
-        st.html(f"""
-            <div style="display: flex; align-items: center; gap: 8px; margin: 20px 0 8px 0;">
-                {get_icon('grid_on', size=20, color='#FBBF24')}
-                <h4 style="margin: 0;">3. Classical Repertorization Matrix (Remedies &times; Rubrics)</h4>
-            </div>
-            """)
+        table_data = []
+        for idx, r in enumerate(remedies[:10], start=1):
+            cov_pct = f"{r.get('coverage_ratio', 0)*100:.0f}%"
+            table_data.append(
+                {
+                    "Rank": f"#{idx}",
+                    "Remedy": r.get("full_name"),
+                    "Abbr": r.get("abbreviation"),
+                    "Total Score": r.get("score"),
+                    "Rubrics Covered": f"{r.get('rubric_count')}/{len(active_rubrics)} ({cov_pct})",
+                }
+            )
+        st.dataframe(pd.DataFrame(table_data), width="stretch", hide_index=True)
+
+        with st.expander("Score breakdown by candidate remedy", expanded=False):
+            st.html(
+                "<div class='grid-legend'>"
+                "<span><span class='grade-3'>Bold</span> = Grade 3 &middot; "
+                "<span class='grade-2'>Italic</span> = Grade 2 &middot; "
+                "<span class='grade-1'>Regular</span> = Grade 1</span>"
+                "</div>"
+            )
+            for idx, r in enumerate(remedies[:6], start=1):
+                r_abbr = r.get("abbreviation", "")
+                r_full = r.get("full_name") or r_abbr
+                r_score = r.get("score", 0.0)
+                st.markdown(f"**#{idx} {esc(r_full)} ({esc(r_abbr)})** — Score `{r_score}`")
+                for cov in r.get("rubrics_covered", []):
+                    cov_id = cov.get("rubric_id") or cov.get("id")
+                    cov_disp = format_rubric_path(cov.get("path") or f"Rubric #{cov_id}")
+                    cov_grade = int(cov.get("grade", 1))
+                    cov_contrib = float(cov.get("contribution", 0.0))
+                    page_label = get_rubric_page_label(db, cov_id, cov)
+
+                    g_cls = "grade-3" if cov_grade == 3 else ("grade-2" if cov_grade == 2 else "grade-1")
+                    parts = [p.strip() for p in cov_disp.split(" › ")]
+                    if len(parts) > 1:
+                        crumb_html = (
+                            f"<span class='rubric-path-ancestors'>{' › '.join(esc(p) for p in parts[:-1])} › </span>"
+                            f"<span class='rubric-path-leaf'>{esc(parts[-1])}</span>"
+                        )
+                    else:
+                        crumb_html = f"<span class='rubric-path-leaf'>{esc(cov_disp)}</span>"
+
+                    code_html = f"<code class='rubric-code'>#{esc(str(cov_id))}</code>" if cov_id is not None else ""
+                    page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
+                    st.html(
+                        f"""
+                        <div class="breakdown-row">
+                            <div class="breakdown-left">
+                                <div><span class="{g_cls}">{esc(r_abbr)}</span> (Grade {cov_grade}) &mdash; {crumb_html}</div>
+                                <div class="rubric-meta-line">{code_html} {page_html}</div>
+                            </div>
+                            <div class="breakdown-pts">+{cov_contrib:.2f} pts</div>
+                        </div>
+                        """
+                    )
+
+        st.html("<h3 class='kent-section-title'>3. Classical Repertorization Matrix</h3>")
         render_classical_totality_matrix(report, db, case=case, allow_toggles=True)
 
-    st.html(f"""
-        <div style="display: flex; align-items: center; gap: 8px; margin: 20px 0 8px 0;">
-            {get_icon('format_list_bulleted', size=20, color='#34D399')}
-            <h4 style="margin: 0;">4. Matched Kent Repertory Rubrics ({len(active_rubrics)})</h4>
-        </div>
-        """)
+    st.html(f"<h3 class='kent-section-title'>4. Matched Kent Repertory Rubrics ({len(active_rubrics)})</h3>")
     for r in active_rubrics:
         render_rubric_card(r, db)
 
-    st.html("""
-        <div class="report-paper-disclaimer" style="margin-top: 24px; padding: 12px 16px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-left: 4px solid var(--accent, #10B981); border-radius: 6px; font-size: 12.5px; color: var(--text-muted, #A3B0C2); line-height: 1.55;">
-            <b>Clinical Decision-Support Notice:</b> Kent-AI is an investigational software platform for classical homeopathic repertorization. It does not provide medical diagnoses, treatment directives, or autonomous prescriptions. All repertory indications, totality scores, and remedy differentials must be clinically evaluated by a qualified practitioner alongside primary literature and clinical judgment.
+    st.html(
+        """
+        <div class="report-paper-disclaimer">
+            <strong>Clinical Decision-Support Notice:</strong> Kent-AI is an investigational tool for classical homeopathic repertorization.
+            It does not provide medical diagnoses or autonomous prescriptions. Verify all repertory indications and page references against primary homeopathic literature.
         </div>
-        """)
+        """
+    )
 
 
 def render_step4_report(current_case: ClinicalCase, db: KentDB) -> None:
@@ -473,17 +476,17 @@ def render_step4_report(current_case: ClinicalCase, db: KentDB) -> None:
             pass
 
     if report:
-        col_back_rep, _ = st.columns([1, 4])
+        col_back_rep, _ = st.columns([1.2, 4])
         with col_back_rep:
-            if st.button("← Back to Rubric Curation", width="stretch"):
+            if st.button("Back to Analysis", width="stretch"):
                 st.session_state.workspace_step = 3
                 st.rerun()
 
         render_report_view(report, db, case=current_case)
     else:
         st.warning(
-            "No report generated for this case yet. Please complete Steps 1 & 2 first."
+            "No report generated for this case yet. Complete symptom review and repertorization first."
         )
-        if st.button("Go to Step 1 (Intake)", type="primary"):
+        if st.button("Start intake", type="primary"):
             st.session_state.workspace_step = 1
             st.rerun()
