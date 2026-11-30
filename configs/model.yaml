@@ -92,3 +92,87 @@ inference:
       - hard
       - difficult
       - unable
+    function_words:
+      - of
+      - to
+      - the
+      - a
+      - an
+      - with
+      - at
+      - in
+      - on
+      - for
+      - about
+      - by
+      - from
+      - that
+      - my
+      - his
+      - her
+      - their
+      - because
+      - as
+      - than
+      - if
+      - when
+      - or
+      - and
+      - but
+      - so
+    bare_trigger_words:
+      - afraid
+      - scared
+      - frightened
+      - terrified
+      - fear
+      - fearful
+      - dread
+      - worry
+      - worried
+      - anxious
+      - apprehensive
+      - poor
+      - weak
+      - low
+      - blank
+      - check
+      - count
+      - rearrange
+      - worse
+      - better
+      - unable
+      - can't
+      - cannot
+      - bear
+      - stand
+      - tolerate
+      - dislike
+      - hate
+    anatomical_hierarchy:
+      head:
+        - forehead
+        - temple
+        - temples
+        - scalp
+        - occiput
+        - vertex
+        - jaw
+      back:
+        - shoulder blade
+        - spine
+        - lumbar
+      eye:
+        - eyelid
+        - pupil
+      hand:
+        - palm
+        - finger
+        - wrist
+        - nail
+        - nails
+      foot:
+        - heel
+        - sole
+        - ankle
+        - toe

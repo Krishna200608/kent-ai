@@ -126,7 +126,7 @@ _GENERIC_FRAGMENT_PATTERNS: Tuple[Tuple[re.Pattern[str], str, float], ...] = (
     (re.compile(r"\b(?:afraid|scared|frightened|terrified)\s+of\b", re.IGNORECASE), "MENT", 0.64),
     (re.compile(r"\bfear\s+(?:of|that)\b", re.IGNORECASE), "MENT", 0.61),
     (re.compile(r"\bcheck\s+(?:the|my|his|her)\b", re.IGNORECASE), "CONC", 0.55),
-    (re.compile(r"\b(?:poor|weak|low|blank)\b", re.IGNORECASE), "MENT", 0.58),
+    (re.compile(r"\b(?:poor|weak|blank)\b", re.IGNORECASE), "MENT", 0.58),
     (re.compile(r"\b(?:stomach|chest|forehead|temple|headache)\b", re.IGNORECASE), "LOC", 0.85),
     (re.compile(r"\b(?:burning\s+pain|throbbing\s+pain|sharp\s+pain)\b", re.IGNORECASE), "SEN", 0.88),
     (re.compile(r"\b(?:nausea|fever|vomiting|sweating)\b", re.IGNORECASE), "CONC", 0.85),
@@ -277,6 +277,15 @@ def ends_with_function_word(
     return tokens[-1] in fw
 
 
+_BARE_TRIGGER_STOP_RE = re.compile(
+    r"\b(?:when|whenever|where|while|because|since|although|though|unless|if|until|"
+    r"but|however|so|then|as\s+if)\b|"
+    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the)\b|"
+    r"\bi\s+(?:feel|felt|have|had|am|was|get|got|keep|kept|can't|cannot|don't|do)\b",
+    re.IGNORECASE,
+)
+
+
 def is_bare_trigger_with_complement(narrative: str, span_text: str) -> bool:
     """Return True if span_text is a 1-token trigger while its enclosing clause has a longer complement."""
     toks = re.findall(r"[a-z0-9']+", span_text.strip().lower())
@@ -288,7 +297,11 @@ def is_bare_trigger_with_complement(narrative: str, span_text: str) -> bool:
         m = trig_re.search(clause)
         if not m:
             continue
-        trailing = re.findall(r"[a-z0-9']+", clause[m.end() :].lower())
+        tail = clause[m.end() :]
+        stop_m = _BARE_TRIGGER_STOP_RE.search(tail)
+        if stop_m:
+            tail = tail[: stop_m.start()]
+        trailing = re.findall(r"[a-z0-9']+", tail.lower())
         if len(trailing) >= 1:
             return True
     return False

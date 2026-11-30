@@ -26,7 +26,10 @@ from src.chatbot.prompts import (
 )
 from src.config import get_chromadb_config, get_generation_config
 from src.data.bio_tagger import BIOTagger
-from src.models.postprocess import postprocess_extraction
+from src.models.postprocess import (
+    enforce_boundary_invariant,
+    postprocess_extraction,
+)
 from src.models.text_rules import (
     extract_first_sentence,
     find_insight_spans,
@@ -129,31 +132,18 @@ class SymptomProfile:
             physical_queries.append(sens)
 
         for a in aggs:
-            q = (
-                f"{loc} {sens} worse from {a}".strip()
-                if (loc or sens)
-                else f"worse from {a}"
-            )
+            q = f"{loc} {sens} worse from {a}".strip() if (loc or sens) else f"worse from {a}"
             physical_queries.append(q)
 
         for b in amels:
-            q = (
-                f"{loc} {sens} better from {b}".strip()
-                if (loc or sens)
-                else f"better from {b}"
-            )
+            q = f"{loc} {sens} better from {b}".strip() if (loc or sens) else f"better from {b}"
             physical_queries.append(q)
 
         for c in concs:
             q = f"{loc} with {c}".strip() if loc else c
             physical_queries.append(q)
 
-        ordered_candidates = (
-            mental_queries
-            + modality_mental_queries
-            + time_linked_queries
-            + physical_queries
-        )
+        ordered_candidates = mental_queries + modality_mental_queries + time_linked_queries + physical_queries
 
         if not ordered_candidates and self.chief_complaint:
             cc_norm = normalize_query_phrase(self.chief_complaint, norm_cfg)
@@ -195,9 +185,7 @@ class SymptomResolver:
         self.temperature = temperature
         self.mock_mode = mock_mode
         self.timeout_seconds: float = float(gen_cfg.get("timeout_seconds", 45.0))
-        self.health_check_timeout_seconds: float = float(
-            gen_cfg.get("health_check_timeout_seconds", 2.0)
-        )
+        self.health_check_timeout_seconds: float = float(gen_cfg.get("health_check_timeout_seconds", 2.0))
         self.num_predict: int = int(gen_cfg.get("num_predict", 1024))
         self._ollama_available: Optional[bool] = None
         self._ollama_failed_at: Optional[float] = None
@@ -314,9 +302,7 @@ class SymptomResolver:
                     pass
             return {}
 
-    def _mock_resolve(
-        self, transcript: str, raw_entities: Optional[List[Dict[str, Any]]] = None
-    ) -> SymptomProfile:
+    def _mock_resolve(self, transcript: str, raw_entities: Optional[List[Dict[str, Any]]] = None) -> SymptomProfile:
         """Rule-based clause- and offset-aware resolution via shared postprocess."""
         pp = postprocess_extraction(transcript, raw_entities or [], mode="arbitrate")
         dims = pp.dimensions
@@ -354,9 +340,7 @@ class SymptomResolver:
             return self._mock_resolve(transcript, raw_entities)
 
         # Format spans for prompt
-        spans_text = (
-            json.dumps(raw_entities, indent=2) if raw_entities else "None provided."
-        )
+        spans_text = json.dumps(raw_entities, indent=2) if raw_entities else "None provided."
         user_prompt = RESOLVER_USER_PROMPT.format(
             transcript=transcript,
             spans=spans_text,
@@ -408,9 +392,7 @@ class SymptomResolver:
                     "origin": "llm",
                     "unverified": False,
                 }
-            aligned = tagger.align_entity_offsets(
-                transcript, {"text": clean_t, "label": label}
-            )
+            aligned = tagger.align_entity_offsets(transcript, {"text": clean_t, "label": label})
             if aligned is not None:
                 return {
                     "text": transcript[aligned.start : aligned.end],
@@ -464,9 +446,7 @@ class SymptomResolver:
                 if not isinstance(ent, dict):
                     continue
                 raw_txt = str(ent.get("text", "")).strip()
-                dim_raw = (
-                    str(ent.get("dimension") or ent.get("label") or "").strip().upper()
-                )
+                dim_raw = str(ent.get("dimension") or ent.get("label") or "").strip().upper()
                 slot_name = dim_map.get(dim_raw)
                 dim_code = slot_to_code.get(slot_name, dim_raw)
                 if not (raw_txt and slot_name):
@@ -475,8 +455,7 @@ class SymptomResolver:
                 if ver is None:
                     continue
                 in_insight = bool(ent.get("insight", False)) or any(
-                    ins_s <= (ver["start"] or -1) < ins_e
-                    for ins_s, ins_e, _ in insight_ranges
+                    ins_s <= (ver["start"] or -1) < ins_e for ins_s, ins_e, _ in insight_ranges
                 )
                 is_neg = bool(ent.get("negated", False)) and not in_insight
                 if is_neg:
@@ -503,9 +482,7 @@ class SymptomResolver:
                     continue
                 _append_slot(slot_name, ver["text"])
                 if not any(
-                    e["start"] == ver["start"]
-                    and e["end"] == ver["end"]
-                    and e["label"] == dim_code
+                    e["start"] == ver["start"] and e["end"] == ver["end"] and e["label"] == dim_code
                     for e in verified_entities
                 ):
                     verified_entities.append(ver)
@@ -514,36 +491,40 @@ class SymptomResolver:
             ver_neg = _verify_span(neg_txt, "NEG")
             if ver_neg is None:
                 continue
-            in_insight = any(
-                ins_s <= (ver_neg["start"] or -1) < ins_e
-                for ins_s, ins_e, _ in insight_ranges
-            )
+            in_insight = any(ins_s <= (ver_neg["start"] or -1) < ins_e for ins_s, ins_e, _ in insight_ranges)
             if not in_insight and ver_neg["text"] not in negated_out:
                 negated_out.append(ver_neg["text"])
 
-        # Enforce mind-only CONC -> MENT consistency when no LOC/SEN was extracted
-        if (
-            not buckets["location"]
-            and not buckets["sensation"]
-            and buckets["concomitant"]
-        ):
-            for c_val in buckets["concomitant"]:
-                _append_slot("mental", c_val)
-            buckets["concomitant"] = []
+        # Enforce F3 boundary hygiene invariant on LLM-verified entities and map back cleanly
+        cleaned_verified = enforce_boundary_invariant(transcript, verified_entities)
+        if not buckets["location"] and not buckets["sensation"] and buckets["concomitant"]:
+            for item in cleaned_verified:
+                if "CONC" in item.get("labels", [item.get("label")]):
+                    item["labels"] = ["MENT" if lb == "CONC" else lb for lb in item.get("labels", ["CONC"])]
+                    item["label"] = item["labels"][0]
+            buckets = postprocess_extraction(
+                transcript,
+                cleaned_verified,
+                mode="arbitrate",
+                filter_negation=False,
+                sanitize_slots=True,
+                preserve_case=True,
+            ).dimensions
+        else:
+            buckets = postprocess_extraction(
+                transcript,
+                cleaned_verified,
+                mode="arbitrate",
+                apply_concomitant_rule=False,
+                filter_negation=False,
+                sanitize_slots=True,
+                preserve_case=True,
+            ).dimensions
 
-        merged_raw_entities = list(raw_entities)
-        for ver in verified_entities:
-            if not any(
-                e.get("start") == ver["start"]
-                and e.get("end") == ver["end"]
-                and e.get("label") == ver["label"]
-                for e in merged_raw_entities
-            ):
-                merged_raw_entities.append(ver)
+        merged_raw_entities = enforce_boundary_invariant(transcript, list(raw_entities) + cleaned_verified)
 
         return SymptomProfile(
-            chief_complaint=str(parsed.get("chief_complaint", "")).strip()
-            or extract_first_sentence(transcript),
+            chief_complaint=str(parsed.get("chief_complaint", "")).strip() or extract_first_sentence(transcript),
             location=buckets["location"],
             sensation=buckets["sensation"],
             modality_agg=buckets["modality_agg"],

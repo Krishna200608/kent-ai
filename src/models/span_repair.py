@@ -137,10 +137,7 @@ def _snap_word_boundaries(text: str, start: int, end: int) -> Tuple[int, int]:
 
 def _tokenize_slice(text: str, s_start: int, s_end: int) -> List[Tuple[str, int, int]]:
     """Return [(token_str, abs_start, abs_end), ...] inside text[s_start:s_end]."""
-    return [
-        (m.group(0), s_start + m.start(), s_start + m.end())
-        for m in _WORD_RE.finditer(text[s_start:s_end])
-    ]
+    return [(m.group(0), s_start + m.start(), s_start + m.end()) for m in _WORD_RE.finditer(text[s_start:s_end])]
 
 
 def _extend_dangling_span(
@@ -175,10 +172,7 @@ def _extend_dangling_span(
             break
         if added >= limit:
             # Allow completing a dangling noun head (+1 token) if stopped right on a function word
-            if (
-                tail_tokens[tok_idx - 1][0].lower() in dangling_words
-                and added < limit + 1
-            ):
+            if tail_tokens[tok_idx - 1][0].lower() in dangling_words and added < limit + 1:
                 pass
             else:
                 break
@@ -191,10 +185,7 @@ def _extend_dangling_span(
 
     # Trim any trailing function words left over by truncation (up to min preserved tokens)
     final_tokens = _tokenize_slice(text, start, extended_end)
-    while (
-        len(final_tokens) > len(curr_tokens)
-        and final_tokens[-1][0].lower() in dangling_words
-    ):
+    while len(final_tokens) > len(curr_tokens) and final_tokens[-1][0].lower() in dangling_words:
         final_tokens.pop()
         extended_end = final_tokens[-1][2] if final_tokens else extended_end
 
@@ -268,9 +259,7 @@ def _merge_same_label_overlaps(
             prev["end"] = new_end
             prev["text"] = text[new_start:new_end]
             prev["raw_text"] = raw_prev
-            prev["repaired"] = bool(
-                prev.get("repaired") or ent.get("repaired") or prev["text"] != raw_prev
-            )
+            prev["repaired"] = bool(prev.get("repaired") or ent.get("repaired") or prev["text"] != raw_prev)
             prev["confidence"] = round(
                 max(
                     float(prev.get("confidence", 0.0)),
@@ -321,15 +310,12 @@ def repair_spans(
 
     max_extend_tokens = int(repair_cfg.get("max_extend_tokens", 8))
     max_clause_tokens = int(repair_cfg.get("bare_modifier_max_clause_tokens", 14))
-    dangling_words = {
-        str(w).strip().lower()
-        for w in repair_cfg.get("dangling_end_words", _DEFAULT_DANGLING_WORDS)
-        if str(w).strip()
-    }
+    raw_dangling = list(repair_cfg.get("dangling_end_words", _DEFAULT_DANGLING_WORDS))
+    if isinstance(repair_cfg.get("function_words"), list):
+        raw_dangling.extend(repair_cfg["function_words"])
+    dangling_words = {str(w).strip().lower() for w in raw_dangling if str(w).strip()}
     bare_modifiers = {
-        str(w).strip().lower()
-        for w in repair_cfg.get("bare_modifier_words", _DEFAULT_BARE_MODIFIERS)
-        if str(w).strip()
+        str(w).strip().lower() for w in repair_cfg.get("bare_modifier_words", _DEFAULT_BARE_MODIFIERS) if str(w).strip()
     }
 
     sentences = _sentence_bounds(text)
@@ -354,9 +340,7 @@ def repair_spans(
 
         orig_start = int(raw_start)
         orig_end = int(raw_end)
-        orig_text = str(
-            item.get("raw_text") or item.get("text") or text[orig_start:orig_end]
-        )
+        orig_text = str(item.get("raw_text") or item.get("text") or text[orig_start:orig_end])
 
         # (a) Word boundary snap
         s, e = _snap_word_boundaries(text, orig_start, orig_end)
@@ -397,9 +381,7 @@ def repair_spans(
             continue
 
         repaired_text = text[s:e]
-        was_repaired = bool(item.get("repaired")) or (
-            s != orig_start or e != orig_end or repaired_text != orig_text
-        )
+        was_repaired = bool(item.get("repaired")) or (s != orig_start or e != orig_end or repaired_text != orig_text)
         item["start"] = s
         item["end"] = e
         item["text"] = repaired_text

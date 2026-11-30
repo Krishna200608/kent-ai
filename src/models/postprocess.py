@@ -19,7 +19,11 @@ from src.models.span_rules import (
     apply_mind_only_concomitant_rule,
     merge_modality_and_model_spans,
 )
-from src.models.text_rules import find_negated_phrases, is_span_negated
+from src.models.text_rules import (
+    find_negated_phrases,
+    is_span_negated,
+    split_clinical_clauses,
+)
 
 CANONICAL_DIM_KEYS: Tuple[str, ...] = (
     "location",
@@ -138,6 +142,376 @@ _SUBSUMPTION_STOPWORDS: frozenset[str] = frozenset(
         "as",
     }
 )
+
+_LEADING_BOUNDARY_CONJ_RE = re.compile(
+    r"^(?:and|but|or|so|then|to)\b\s*",
+    re.IGNORECASE,
+)
+
+_TRIGGER_STOP_RE = re.compile(
+    r"\b(?:when|whenever|where|while|because|since|although|though|unless|if|until|"
+    r"but|however|so|then|as\s+if)\b|"
+    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the)\b|"
+    r"\bi\s+(?:feel|felt|have|had|am|was|get|got|keep|kept|can't|cannot|don't|do)\b",
+    re.IGNORECASE,
+)
+
+_DEFAULT_FUNCTION_WORDS: Set[str] = {
+    "of",
+    "to",
+    "the",
+    "a",
+    "an",
+    "with",
+    "at",
+    "in",
+    "on",
+    "for",
+    "about",
+    "by",
+    "from",
+    "that",
+    "my",
+    "his",
+    "her",
+    "their",
+    "because",
+    "as",
+    "than",
+    "if",
+    "when",
+    "or",
+    "and",
+    "but",
+    "so",
+}
+
+_DEFAULT_BARE_TRIGGERS: Set[str] = {
+    "afraid",
+    "scared",
+    "frightened",
+    "terrified",
+    "fear",
+    "fearful",
+    "dread",
+    "worry",
+    "worried",
+    "anxious",
+    "apprehensive",
+    "poor",
+    "weak",
+    "low",
+    "blank",
+    "check",
+    "count",
+    "rearrange",
+    "worse",
+    "better",
+    "unable",
+    "can't",
+    "cannot",
+    "bear",
+    "stand",
+    "tolerate",
+    "dislike",
+    "hate",
+}
+
+_DEFAULT_ANATOMICAL_HIERARCHY: Dict[str, List[str]] = {
+    "head": ["forehead", "temple", "temples", "scalp", "occiput", "vertex", "jaw"],
+    "back": ["shoulder blade", "spine", "lumbar"],
+    "eye": ["eyelid", "pupil"],
+    "hand": ["palm", "finger", "wrist", "nail", "nails"],
+    "foot": ["heel", "sole", "ankle", "toe"],
+}
+
+
+def _strip_edge_boundaries(text: str, start: int, end: int) -> Tuple[int, int]:
+    """Advance/trim [start, end) to remove leading conj/prep tokens and edge punctuation."""
+    n = len(text)
+    s = max(0, min(int(start), n))
+    e = max(s, min(int(end), n))
+    changed = True
+    while changed and s < e:
+        changed = False
+        while s < e and (text[s].isspace() or text[s] in ",.;:!?()"):
+            s += 1
+            changed = True
+        while e > s and (text[e - 1].isspace() or text[e - 1] in ",.;:!?()"):
+            e -= 1
+            changed = True
+        if s < e:
+            m = _LEADING_BOUNDARY_CONJ_RE.match(text[s:e])
+            if m:
+                s += m.end()
+                changed = True
+    return s, e
+
+
+def _recover_text_offsets(text: str, raw_txt: str) -> Optional[Tuple[int, int]]:
+    """Recover exact [start, end) character offsets in text for raw_txt when missing."""
+    if not text or not raw_txt:
+        return None
+    m = re.search(r"\b" + re.escape(raw_txt) + r"\b", text, re.IGNORECASE)
+    if m:
+        return m.start(), m.end()
+    idx = text.lower().find(raw_txt.lower())
+    if idx != -1:
+        return idx, idx + len(raw_txt)
+    return None
+
+
+def _extend_bare_trigger_forward(
+    text: str,
+    start: int,
+    end: int,
+    bare_triggers: Set[str],
+    function_words: Set[str],
+    max_tokens: int = 8,
+) -> Tuple[int, int]:
+    """Extend a single-token bare trigger span to its syntactic complement within the clause."""
+    toks = re.findall(r"[a-zA-Z']+", text[start:end].lower())
+    if len(toks) != 1 or toks[0] not in bare_triggers:
+        return start, end
+
+    clauses = split_clinical_clauses(text)
+    clause_end = len(text)
+    for cs, ce, _ in clauses:
+        if cs <= start <= ce:
+            clause_end = ce
+            break
+
+    # Respect sentence punctuation boundaries
+    sent_m = re.search(r"[.!?;:]", text[end:clause_end])
+    if sent_m:
+        clause_end = min(clause_end, end + sent_m.start())
+
+    tail = text[end:clause_end]
+    stop_m = _TRIGGER_STOP_RE.search(tail)
+    if stop_m:
+        clause_end = end + stop_m.start()
+
+    tail_toks = list(re.finditer(r"[a-zA-Z0-9]+(?:['’\-][a-zA-Z0-9]+)*", text[end:clause_end]))
+    if not tail_toks:
+        return start, end
+
+    # Require either a complement marker (of/to/that/with/from/for/about/verb-ing) or short object tail
+    limit = min(len(tail_toks), max(1, int(max_tokens)))
+    new_end = end + tail_toks[limit - 1].end()
+    trimmed_toks = list(re.finditer(r"[a-zA-Z']+", text[start:new_end].lower()))
+    while len(trimmed_toks) > 1 and trimmed_toks[-1].group(0) in function_words:
+        trimmed_toks.pop()
+        new_end = start + trimmed_toks[-1].end()
+
+    if new_end <= end:
+        return start, end
+    return _strip_edge_boundaries(text, start, new_end)
+
+
+def _normalize_span_boundaries(
+    text: str,
+    entities: List[Dict[str, Any]],
+    repair_cfg: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    """Trim leading conj/prep, extend-or-drop dangling function endings, and verify text[start:end]."""
+    if not text:
+        return [dict(e) for e in entities if isinstance(e, dict) and str(e.get("text", "")).strip()]
+
+    cfg = dict(repair_cfg if repair_cfg is not None else get_inference_config().get("span_repair", {}))
+    fw_cfg = list(cfg.get("function_words") or cfg.get("dangling_end_words") or _DEFAULT_FUNCTION_WORDS)
+    function_words = {str(w).strip().lower() for w in fw_cfg if str(w).strip()} | _DEFAULT_FUNCTION_WORDS
+    bare_triggers = {
+        str(w).strip().lower() for w in cfg.get("bare_trigger_words", _DEFAULT_BARE_TRIGGERS) if str(w).strip()
+    }
+    extend_cfg = dict(cfg)
+    extend_cfg["enabled"] = True
+    extend_cfg["dangling_end_words"] = sorted(function_words)
+
+    normalized: List[Dict[str, Any]] = []
+    for ent in entities:
+        if not isinstance(ent, dict):
+            continue
+        item = dict(ent)
+        raw_txt = str(item.get("text", "") or "").strip()
+        if not raw_txt:
+            continue
+
+        s_val = item.get("start")
+        e_val = item.get("end")
+        if s_val is None or e_val is None:
+            rec = _recover_text_offsets(text, raw_txt)
+            if rec is not None:
+                s_val, e_val = rec
+
+        if s_val is not None and e_val is not None:
+            s_i, e_i = _strip_edge_boundaries(text, int(s_val), int(e_val))
+            if e_i <= s_i:
+                continue
+            s_i, e_i = _extend_bare_trigger_forward(
+                text,
+                s_i,
+                e_i,
+                bare_triggers=bare_triggers,
+                function_words=function_words,
+                max_tokens=int(cfg.get("max_extend_tokens", 8)),
+            )
+            if e_i <= s_i:
+                continue
+            item["start"] = s_i
+            item["end"] = e_i
+            item["text"] = text[s_i:e_i]
+        else:
+            cleaned_txt = _LEADING_BOUNDARY_CONJ_RE.sub("", raw_txt.strip(" ,.;:!?()")).strip(" ,.;:!?()")
+            if not cleaned_txt:
+                continue
+            item["text"] = cleaned_txt
+
+        # Check trailing function word -> attempt extend; drop if still ends in function word
+        alpha_toks = re.findall(r"[a-zA-Z']+", item["text"].lower())
+        if not alpha_toks:
+            continue
+        if alpha_toks[-1] in function_words:
+            if item.get("start") is not None and item.get("end") is not None:
+                extended = repair_spans(text, [item], extend_cfg)
+                if not extended:
+                    continue
+                item = dict(extended[0])
+                s_i, e_i = _strip_edge_boundaries(text, int(item["start"]), int(item["end"]))
+                if e_i <= s_i:
+                    continue
+                item["start"] = s_i
+                item["end"] = e_i
+                item["text"] = text[s_i:e_i]
+                alpha_toks = re.findall(r"[a-zA-Z']+", item["text"].lower())
+            if not alpha_toks or alpha_toks[-1] in function_words:
+                continue
+
+        # Normalize labels array cleanly
+        raw_lbls = item.get("labels") or [item.get("label", "")]
+        lbls = [str(lb).strip().upper() for lb in raw_lbls if str(lb).strip()]
+        if not lbls:
+            continue
+        item["labels"] = list(dict.fromkeys(lbls))
+        item["label"] = item["labels"][0]
+        normalized.append(item)
+
+    return normalized
+
+
+def deduplicate_clause_and_anatomy_spans(
+    text: str,
+    entities: List[Dict[str, Any]],
+    repair_cfg: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    """Prefer fuller clause complements over bare triggers and collapse coarse vs specific LOC spans."""
+    if not entities:
+        return []
+
+    cfg = repair_cfg if repair_cfg is not None else get_inference_config().get("span_repair", {})
+    bare_triggers = {
+        str(w).strip().lower() for w in cfg.get("bare_trigger_words", _DEFAULT_BARE_TRIGGERS) if str(w).strip()
+    }
+    raw_hier = cfg.get("anatomical_hierarchy", _DEFAULT_ANATOMICAL_HIERARCHY) or _DEFAULT_ANATOMICAL_HIERARCHY
+    anat_map: Dict[str, Set[str]] = {
+        str(parent).strip().lower(): {str(sub).strip().lower() for sub in subs if str(sub).strip()}
+        for parent, subs in raw_hier.items()
+    }
+
+    clauses = split_clinical_clauses(text or "")
+
+    def _clause_idx(pos: Optional[int]) -> int:
+        if pos is None:
+            return -1
+        for idx, (cs, ce, _) in enumerate(clauses):
+            if cs <= pos <= ce:
+                return idx
+        return -1
+
+    working = [dict(e) for e in entities]
+    for e in working:
+        e["labels"] = list(
+            dict.fromkeys([str(lb).upper() for lb in (e.get("labels") or [e.get("label", "")]) if str(lb).strip()])
+        )
+
+    # Track labels to drop per entity index
+    drop_labels: List[Set[str]] = [set() for _ in working]
+    all_dims = tuple(LABEL_TO_DIM_KEY.keys())
+
+    for dim in all_dims:
+        dim_idxs = [i for i, e in enumerate(working) if dim in e["labels"]]
+        if len(dim_idxs) <= 1:
+            continue
+
+        for j in dim_idxs:
+            ej = working[j]
+            j_low = ej["text"].lower()
+            j_toks = re.findall(r"[a-z0-9']+", j_low)
+            j_ctoks = _content_token_set(ej["text"])
+            j_cidx = _clause_idx(ej.get("start"))
+
+            for i in dim_idxs:
+                if i == j:
+                    continue
+                ei = working[i]
+                i_low = ei["text"].lower()
+                if i_low == j_low:
+                    if i < j:
+                        drop_labels[j].add(dim)
+                        break
+                    continue
+
+                i_toks = re.findall(r"[a-z0-9']+", i_low)
+                i_ctoks = _content_token_set(ei["text"])
+                i_cidx = _clause_idx(ei.get("start"))
+
+                # LOC anatomical collapse across same narrative (e.g. forehead + head -> forehead)
+                if dim == "LOC":
+                    sub_parts = anat_map.get(j_low, set())
+                    if any(sub in i_low for sub in sub_parts):
+                        drop_labels[j].add(dim)
+                        break
+                    if len(i_toks) > len(j_toks) and j_toks and set(j_toks).issubset(set(i_toks)):
+                        drop_labels[j].add(dim)
+                        break
+
+                same_clause = j_cidx != -1 and j_cidx == i_cidx
+                contained_span = (
+                    ej.get("start") is not None
+                    and ei.get("start") is not None
+                    and int(ej["start"]) >= int(ei["start"])
+                    and int(ej["end"]) <= int(ei["end"])
+                )
+                is_bare_j = len(j_toks) == 1 and j_toks[0] in bare_triggers
+                if (same_clause or contained_span) and len(i_toks) > len(j_toks):
+                    if is_bare_j and (same_clause or contained_span):
+                        drop_labels[j].add(dim)
+                        break
+                    if (contained_span or (j_ctoks and j_ctoks.issubset(i_ctoks))) and len(i_ctoks) > len(j_ctoks):
+                        drop_labels[j].add(dim)
+                        break
+
+    out: List[Dict[str, Any]] = []
+    for idx, item in enumerate(working):
+        rem = [lb for lb in item["labels"] if lb not in drop_labels[idx]]
+        if not rem:
+            continue
+        item["labels"] = rem
+        item["label"] = rem[0]
+        if item.get("start") is not None and item.get("end") is not None and text:
+            s_i, e_i = int(item["start"]), int(item["end"])
+            item["text"] = text[s_i:e_i]
+        out.append(item)
+    return out
+
+
+def enforce_boundary_invariant(
+    text: str,
+    entities: List[Dict[str, Any]],
+    repair_cfg: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    """Apply full F3 output boundary hygiene invariant (strip, extend-or-drop, verify offsets, dedupe)."""
+    normalized = _normalize_span_boundaries(text, entities, repair_cfg=repair_cfg)
+    return deduplicate_clause_and_anatomy_spans(text, normalized, repair_cfg=repair_cfg)
 
 
 def _content_token_set(phrase: str) -> Set[str]:
@@ -469,12 +843,16 @@ def postprocess_extraction(
     if do_conc:
         working = apply_mind_only_concomitant_rule(working)
 
+    # Enforce F3 boundary normalization before negation split, then clause/anatomy dedupe on active spans
+    working = _normalize_span_boundaries(text, working, repair_cfg=eff_repair_cfg)
+
     if filter_negation:
         active, negated = filter_negated_entities(text, working, check_global_phrases=do_glob_neg)
     else:
         active = list(working)
         negated = []
 
+    active = deduplicate_clause_and_anatomy_spans(text, active, repair_cfg=eff_repair_cfg)
     dimensions = entities_to_dimension_slots(active, preserve_case=do_case, sanitize=do_sanitize)
 
     return PostprocessResult(
