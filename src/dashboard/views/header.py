@@ -31,8 +31,7 @@ def render_header() -> None:
         sr_status = "Offline Fallback (ollama serve)"
         tip = f"Offline Fallback (ollama serve) · Local NER warm · Scope: MIND · {SCOPE_MIND_COUNT:,}"
 
-    st.html(
-        f"""
+    st.html(f"""
         <header class="brand-header">
             <div class="brand-left">
                 <div class="brand-mark">{get_icon('local_florist', color='accent', size=18)}</div>
@@ -47,8 +46,7 @@ def render_header() -> None:
                 <span class="sr-only">{esc(sr_status)} · MIND · {SCOPE_MIND_COUNT:,}</span>
             </div>
         </header>
-        """
-    )
+        """)
 
 
 __all__ = ["render_header"]

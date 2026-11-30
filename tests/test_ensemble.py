@@ -54,7 +54,7 @@ def test_ensemble_ner_extraction_clustering():
 def test_hybrid_pipeline_arbitration():
     orchestrator = HybridPipelineOrchestrator(mock_mode=True)
     narrative = "Patient suffers from severe anxiety in morning, but denies nausea or fever."
-    
+
     mock_candidates = [
         {
             "text": "severe anxiety",
@@ -92,7 +92,7 @@ def test_hybrid_pipeline_arbitration():
     assert isinstance(result, HybridArbitrationResult)
     assert len(result.unanimous_entities) == 1
     assert len(result.contested_entities) == 2
-    
+
     # Check that "nausea" was identified as negated due to "denies nausea"
     assert "nausea" in result.negated_entities
     assert "nausea" not in result.arbitrated_profile["SEN"]
@@ -114,8 +114,6 @@ def test_hybrid_pipeline_process_transcript():
     assert len(report.search_queries) > 0
 
 
-
-
 class TestEnsembleHealthAndSoftVoting:
     """TDD tests verifying corrupted DeBERTa exclusion, weight renormalization, and soft prob voting."""
 
@@ -124,9 +122,7 @@ class TestEnsembleHealthAndSoftVoting:
         from src.models.ensemble import DEFAULT_MODEL_WEIGHTS
 
         assert DEFAULT_MODEL_WEIGHTS.get("deberta_homeoNER", 0.0) == 0.0
-        healthy_sum = sum(
-            w for k, w in DEFAULT_MODEL_WEIGHTS.items() if k != "deberta_homeoNER"
-        )
+        healthy_sum = sum(w for k, w in DEFAULT_MODEL_WEIGHTS.items() if k != "deberta_homeoNER")
         assert abs(healthy_sum - 1.0) < 1e-5
 
     def test_ensemble_skips_nonfinite_model_and_renormalizes_weights(self, tmp_path):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+from functools import lru_cache
 import os
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -24,6 +26,15 @@ def get_project_root() -> Path:
     return Path.cwd()
 
 
+@lru_cache(maxsize=32)
+def _load_yaml_cached(resolved_path: str, mtime_ns: int) -> Dict[str, Any]:
+    """Read and parse YAML content, keyed by resolved path and file modification time."""
+    del mtime_ns  # Used only as cache key invalidation signal
+    with open(resolved_path, "r", encoding="utf-8") as f:
+        content = yaml.safe_load(f)
+    return content or {}
+
+
 def load_yaml(filepath: Path | str) -> Dict[str, Any]:
     """Load and parse a YAML file safely.
 
@@ -41,9 +52,9 @@ def load_yaml(filepath: Path | str) -> Dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
-    with open(path, "r", encoding="utf-8") as f:
-        content = yaml.safe_load(f)
-    return content or {}
+    resolved = path.resolve()
+    cached = _load_yaml_cached(str(resolved), resolved.stat().st_mtime_ns)
+    return copy.deepcopy(cached)
 
 
 def load_config(config_name: str) -> Dict[str, Any]:

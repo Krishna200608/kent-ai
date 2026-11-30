@@ -57,17 +57,10 @@ class TestWP1NegationAndInsight:
 
     def test_negation_terminates_at_but_however_although_and_i_verb(self):
         text = "I have no fear of heights, but I get anxious in crowds."
-        assert (
-            is_span_negated(text, "fear of heights", span_start=10, span_end=25) is True
-        )
+        assert is_span_negated(text, "fear of heights", span_start=10, span_end=25) is True
         assert is_span_negated(text, "fear of heights") is True
         idx_anx = text.index("anxious in crowds")
-        assert (
-            is_span_negated(
-                text, "anxious in crowds", span_start=idx_anx, span_end=idx_anx + 17
-            )
-            is False
-        )
+        assert is_span_negated(text, "anxious in crowds", span_start=idx_anx, span_end=idx_anx + 17) is False
         assert is_span_negated(text, "anxious in crowds") is False
 
         no_comma = "No headache but I feel dizzy and I get nausea later"
@@ -100,49 +93,27 @@ class TestWP1NegationAndInsight:
         assert "nobody was there" in insights1[0][2].lower()
         assert extract_negated_spans(text1) == []
         s1 = text1.index("someone standing behind me")
-        assert (
-            is_span_negated(
-                text1, "someone standing behind me", span_start=s1, span_end=s1 + 26
-            )
-            is False
-        )
+        assert is_span_negated(text1, "someone standing behind me", span_start=s1, span_end=s1 + 26) is False
         assert is_span_negated(text1, "someone standing behind me") is False
 
         text2 = "I fear darkness even though I know it's irrational."
         insights2 = find_insight_spans(text2)
         assert len(insights2) == 1
         assert "irrational" in insights2[0][2].lower()
-        assert (
-            is_span_negated(text2, "fear darkness", span_start=2, span_end=15) is False
-        )
+        assert is_span_negated(text2, "fear darkness", span_start=2, span_end=15) is False
 
     def test_modality_prefix_blocks_negated_relief_but_keeps_intolerance(self):
-        assert (
-            has_unnegated_pattern_match("I can't get better with warmth", r"\bbetter\b")
-            is False
-        )
-        assert (
-            has_unnegated_pattern_match("Warmth does not help at all", r"\bhelp\b")
-            is False
-        )
-        assert (
-            has_unnegated_pattern_match("I can't tolerate strangers", r"\btolerate\b")
-            is True
-        )
+        assert has_unnegated_pattern_match("I can't get better with warmth", r"\bbetter\b") is False
+        assert has_unnegated_pattern_match("Warmth does not help at all", r"\bhelp\b") is False
+        assert has_unnegated_pattern_match("I can't tolerate strangers", r"\btolerate\b") is True
         assert has_unnegated_pattern_match("I can't stand noise", r"\bstand\b") is True
-        assert (
-            has_unnegated_pattern_match("I can't bear being contradicted", r"\bbear\b")
-            is True
-        )
+        assert has_unnegated_pattern_match("I can't bear being contradicted", r"\bbear\b") is True
 
     def test_explicit_denials_and_absence_verbs_still_negate(self):
         text = "I don't have fever, she doesn't have dizziness, haven't had vomiting, without trembling."
         for term in ("fever", "dizziness", "vomiting", "trembling"):
             s = text.index(term)
-            assert (
-                is_span_negated(text, term, span_start=s, span_end=s + len(term))
-                is True
-            )
+            assert is_span_negated(text, term, span_start=s, span_end=s + len(term)) is True
             assert is_span_negated(text, term) is True
 
         non_absence = "I don't know why I feel anxious."

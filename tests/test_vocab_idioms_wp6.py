@@ -31,13 +31,9 @@ class TestWP6VocabIdiomsAndPatterns:
         slots_bare = extract_slots_heuristic("I walk alone outside every afternoon.")
         assert "alone" not in [m.lower() for m in slots_bare.get("mental", [])]
 
-        slots_fear = extract_slots_heuristic(
-            "I am afraid of being alone in the house after dark."
-        )
+        slots_fear = extract_slots_heuristic("I am afraid of being alone in the house after dark.")
         assert "alone" not in [m.lower() for m in slots_fear.get("mental", [])]
-        assert any(
-            "afraid of being alone" in m.lower() for m in slots_fear.get("mental", [])
-        )
+        assert any("afraid of being alone" in m.lower() for m in slots_fear.get("mental", []))
 
         slots_worse = extract_slots_heuristic("I feel much worse when alone.")
         assert "alone" not in [m.lower() for m in slots_worse.get("mental", [])]
@@ -45,9 +41,7 @@ class TestWP6VocabIdiomsAndPatterns:
 
     def test_tier1_extracts_full_mental_phrases_on_gold_case_a(self):
         case_a = next(c for c in load_gold_cases() if c["id"] == "case_a_mind_only")
-        cleaned = extract_all_slots(
-            case_a["narrative"], mock_mode=True, is_llm_online=False
-        )
+        cleaned = extract_all_slots(case_a["narrative"], mock_mode=True, is_llm_online=False)
         ment = [m.lower() for m in cleaned.get("mental", [])]
 
         assert "back" not in [loc.lower() for loc in cleaned.get("location", [])]

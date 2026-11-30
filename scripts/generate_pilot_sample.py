@@ -165,7 +165,7 @@ class PilotRunner:
                 for pattern in rubric_patterns:
                     clean_kw = pattern.split(">")[-1].strip().split(",")[0].strip()
                     parent_kw = pattern.split(">")[1].strip() if ">" in pattern else clean_kw
-                    
+
                     sql = """
                         SELECT r.id, r.label, r.path, r.depth, COUNT(rr.id) AS rem_count
                         FROM rubrics r
@@ -179,15 +179,17 @@ class PilotRunner:
                     if not row or row[0] in [r["id"] for r in chosen_rubrics]:
                         # Fallback to parent keyword
                         row = conn.execute(sql, (f"%{parent_kw}%",)).fetchone()
-                    
+
                     if row and row[0] not in [r["id"] for r in chosen_rubrics]:
-                        chosen_rubrics.append({
-                            "id": row[0],
-                            "label": row[1],
-                            "path": row[2] or pattern,
-                            "remedies": row[4],
-                            "category": cat_name,
-                        })
+                        chosen_rubrics.append(
+                            {
+                                "id": row[0],
+                                "label": row[1],
+                                "path": row[2] or pattern,
+                                "remedies": row[4],
+                                "category": cat_name,
+                            }
+                        )
 
         # Ensure we have exactly 25 rubrics
         if len(chosen_rubrics) < 25:
@@ -206,13 +208,15 @@ class PilotRunner:
                     if len(chosen_rubrics) >= 25:
                         break
                     if row[0] not in [r["id"] for r in chosen_rubrics]:
-                        chosen_rubrics.append({
-                            "id": row[0],
-                            "label": row[1],
-                            "path": row[2],
-                            "remedies": row[4],
-                            "category": "General MIND Rubric",
-                        })
+                        chosen_rubrics.append(
+                            {
+                                "id": row[0],
+                                "label": row[1],
+                                "path": row[2],
+                                "remedies": row[4],
+                                "category": "General MIND Rubric",
+                            }
+                        )
 
         return chosen_rubrics[:25]
 
@@ -327,9 +331,7 @@ class PilotRunner:
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(
-        description="Generate 100 stratified pilot clinical cases for professor review."
-    )
+    parser = argparse.ArgumentParser(description="Generate 100 stratified pilot clinical cases for professor review.")
     parser.add_argument(
         "--cases-per-rubric",
         type=int,

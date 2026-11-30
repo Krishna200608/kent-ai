@@ -21,6 +21,7 @@ def mock_app_env(monkeypatch):
     """Ensure fast deterministic AppTest execution."""
     monkeypatch.setenv("KENT_MOCK_PIPELINE", "1")
 
+
 _ROOT = Path(__file__).resolve().parent.parent
 _DASHBOARD_DIR = _ROOT / "src" / "dashboard"
 _APP_PATH = str(_DASHBOARD_DIR / "app.py")

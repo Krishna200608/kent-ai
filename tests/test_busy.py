@@ -90,9 +90,8 @@ def test_no_use_container_width_in_dashboard() -> None:
         src = f.read_text(encoding="utf-8", errors="replace")
         if "use_container_width" in src:
             violations.append(str(f.relative_to(DASHBOARD_DIR.parent.parent)))
-    assert not violations, (
-        "use_container_width found in dashboard files (use width='stretch' instead):\n"
-        + "\n".join(violations)
+    assert not violations, "use_container_width found in dashboard files (use width='stretch' instead):\n" + "\n".join(
+        violations
     )
 
 
@@ -101,7 +100,7 @@ def test_no_button_kind_selectors_in_css() -> None:
     if not STYLES_CSS.exists():
         pytest.skip("styles.css not found")
     css = STYLES_CSS.read_text(encoding="utf-8", errors="replace")
-    matches = re.findall(r'button\[kind\s*=', css)
+    matches = re.findall(r"button\[kind\s*=", css)
     assert not matches, (
         f"Found {len(matches)} obsolete button[kind= selector(s) in styles.css. "
         "Replace with button[data-testid^='stBaseButton-*'] per GOTCHAS §8.21."
@@ -136,20 +135,15 @@ def test_no_emoji_in_toast_args() -> None:
             for arg in node.args[:1]:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                     if NON_ASCII.search(arg.value):
-                        violations.append(
-                            f"{path.name}:{node.lineno}: non-ASCII in st.{func.attr}({arg.value!r})"
-                        )
+                        violations.append(f"{path.name}:{node.lineno}: non-ASCII in st.{func.attr}({arg.value!r})")
 
             for kw in node.keywords:
                 if kw.arg == "icon" and isinstance(kw.value, ast.Constant):
                     val = kw.value.value
                     if isinstance(val, str) and NON_ASCII.search(val):
-                        violations.append(
-                            f"{path.name}:{node.lineno}: non-ASCII icon= in st.{func.attr}(icon={val!r})"
-                        )
+                        violations.append(f"{path.name}:{node.lineno}: non-ASCII icon= in st.{func.attr}(icon={val!r})")
 
     assert not violations, (
         "Non-ASCII / emoji found in st.toast/info/warning calls "
-        "(use ASCII text or :material/icon_name: string literals):\n"
-        + "\n".join(violations)
+        "(use ASCII text or :material/icon_name: string literals):\n" + "\n".join(violations)
     )

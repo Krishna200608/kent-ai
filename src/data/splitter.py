@@ -25,7 +25,7 @@ def split_cases(
     stratify_by_rubric: bool = True,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Split dataset into reproducible train/val/test partitions.
-    
+
     Args:
         cases: List of case dictionaries (each containing 'rubric_id', 'narrative', etc.).
         train_ratio: Proportion of cases for training (e.g. 0.80).
@@ -34,10 +34,10 @@ def split_cases(
         seed: Random seed for deterministic reproducibility.
         stratify_by_rubric: If True, stratifies by rubric_id so each rubric's cases
                             are distributed proportionally across splits.
-                            
+
     Returns:
         Tuple of (train_cases, val_cases, test_cases).
-        
+
     Raises:
         ValueError: If ratios do not sum to ~1.0 or if cases list is empty.
     """
@@ -46,9 +46,7 @@ def split_cases(
 
     ratio_sum = train_ratio + val_ratio + test_ratio
     if abs(ratio_sum - 1.0) > 1e-4:
-        raise ValueError(
-            f"Split ratios must sum to 1.0, got {train_ratio} + {val_ratio} + {test_ratio} = {ratio_sum}"
-        )
+        raise ValueError(f"Split ratios must sum to 1.0, got {train_ratio} + {val_ratio} + {test_ratio} = {ratio_sum}")
 
     rng = random.Random(seed)
 
@@ -118,25 +116,25 @@ def split_cases(
     return train_cases, val_cases, test_cases
 
 
-
 def compute_split_statistics(
     train_cases: List[Dict[str, Any]],
     val_cases: List[Dict[str, Any]],
     test_cases: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
     """Compute summary statistics for generated dataset splits.
-    
+
     Args:
         train_cases: List of train cases.
         val_cases: List of val cases.
         test_cases: List of test cases.
-        
+
     Returns:
         Dictionary containing counts, entity distributions, and token metrics.
     """
     total = len(train_cases) + len(val_cases) + len(test_cases)
 
     def stats_for_split(cases: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Aggregate rubric, entity, and token statistics for a split subset."""
         rubrics = set(c.get("rubric_id") for c in cases)
         entity_counts: Counter[str] = Counter()
         token_lengths: List[int] = []
@@ -178,7 +176,7 @@ def split_and_save_jsonl(
     stratify_by_rubric: bool = True,
 ) -> Dict[str, Any]:
     """Load cases from JSONL file, partition into splits, and save output files.
-    
+
     Args:
         input_file: Path to source mind_cases.jsonl.
         train_file: Output path for train split.
@@ -189,7 +187,7 @@ def split_and_save_jsonl(
         test_ratio: Testing ratio (0.10).
         seed: Random seed.
         stratify_by_rubric: Whether to stratify by rubric.
-        
+
     Returns:
         Summary statistics dictionary.
     """

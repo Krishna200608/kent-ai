@@ -73,11 +73,17 @@ def audit_pilot(file_path: str = "data/processed/pilot_100_cases.jsonl") -> dict
     print("=" * 60)
     print(f"Total Cases Generated        : {total_cases}")
     print(f"Stratified Rubrics Covered   : {len(rubric_cases)} (4 variations per rubric)")
-    print(f"JSON Parse Validity          : {100 - (json_err / total_cases * 100):.2f}% ({total_cases - json_err}/{total_cases})")
-    print(f"BIO Slice Accuracy           : {100 - (slice_err / total_ents * 100):.2f}% ({total_ents - slice_err}/{total_ents})")
+    print(
+        f"JSON Parse Validity          : {100 - (json_err / total_cases * 100):.2f}% ({total_cases - json_err}/{total_cases})"
+    )
+    print(
+        f"BIO Slice Accuracy           : {100 - (slice_err / total_ents * 100):.2f}% ({total_ents - slice_err}/{total_ents})"
+    )
     print(f"Token/BIO Tag Mismatches     : {tag_len_mismatch}")
     print(f"Total Extracted Entities     : {total_ents} (avg {total_ents / total_cases:.2f} per case)")
-    print(f"Token Length Stats           : Min={min(token_lens)}, Max={max(token_lens)}, Mean={sum(token_lens)/len(token_lens):.1f}")
+    print(
+        f"Token Length Stats           : Min={min(token_lens)}, Max={max(token_lens)}, Mean={sum(token_lens)/len(token_lens):.1f}"
+    )
     print(f"Mean Pairwise Jaccard Overlap: {mean_jaccard * 100:.2f}% (Target < 45%)")
     print(f"Lexical Diversity Score      : {(1 - mean_jaccard) * 100:.2f}%")
     print("-" * 60)

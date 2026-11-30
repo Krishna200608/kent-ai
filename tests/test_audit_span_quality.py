@@ -16,9 +16,7 @@ def test_audit_exits_zero_when_jsonl_files_absent(tmp_path: Path, capsys):
     assert "No processed JSONL files found" in out
 
 
-def test_audit_reports_metrics_and_recommendations_on_short_and_dangling_spans(
-    tmp_path: Path, capsys
-):
+def test_audit_reports_metrics_and_recommendations_on_short_and_dangling_spans(tmp_path: Path, capsys):
     """Audit detects short MENT spans, dangling endings, and can't-clauses and prints recommendations."""
     sample_records = [
         {

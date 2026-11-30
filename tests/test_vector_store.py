@@ -69,7 +69,7 @@ def sample_rubrics():
 def test_embedder_dimension_and_normalization(mock_embedder):
     texts = ["headache from sun", "severe anxiety in morning"]
     embs = mock_embedder.embed_texts(texts)
-    
+
     assert embs.shape == (2, 384)
     # Check unit normalization (L2 norm ~ 1.0)
     for i in range(len(texts)):
@@ -80,7 +80,7 @@ def test_embedder_dimension_and_normalization(mock_embedder):
 def test_embedder_query(mock_embedder):
     query = "throbbing headache"
     emb = mock_embedder.embed_query(query)
-    
+
     assert emb.shape == (384,)
     assert abs(np.linalg.norm(emb) - 1.0) < 1e-4
 
@@ -94,7 +94,7 @@ def test_vector_store_add_and_count(mock_vector_store, sample_rubrics):
 def test_vector_store_query_ranking(mock_vector_store, sample_rubrics):
     mock_vector_store.add_rubrics(sample_rubrics)
     results = mock_vector_store.query("headache from sun", top_k=2)
-    
+
     assert len(results) <= 2
     assert "rubric_id" in results[0]
     assert "path" in results[0]
@@ -109,7 +109,7 @@ def test_vector_store_section_filtering(mock_vector_store, sample_rubrics):
     mock_vector_store.add_rubrics(sample_rubrics)
     # Filter for HEAD section only (section_id=3)
     results = mock_vector_store.query("pain", top_k=10, section_id=3)
-    
+
     assert len(results) > 0
     assert all(r["section_id"] == 3 for r in results)
     assert all(r["section_name"] == "HEAD" for r in results)

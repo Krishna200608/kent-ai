@@ -63,9 +63,7 @@ class SymptomNER:
         self.weights_corrupted = False
 
         root = get_project_root()
-        default_dir = root / self.config.get("model", {}).get(
-            "output_dir", "data/models/clinicalbert_homeoNER"
-        )
+        default_dir = root / self.config.get("model", {}).get("output_dir", "data/models/clinicalbert_homeoNER")
         self.model_path = Path(model_path or default_dir)
 
         self.tags = self.config.get("labels", {}).get("tags", list(LABEL_LIST))
@@ -83,8 +81,7 @@ class SymptomNER:
 
         # Check if fine-tuned weights exist
         weights_exist = self.model_path.exists() and (
-            any(self.model_path.glob("*.bin"))
-            or any(self.model_path.glob("*.safetensors"))
+            any(self.model_path.glob("*.bin")) or any(self.model_path.glob("*.safetensors"))
         )
 
         if not self.mock_mode and weights_exist:
@@ -96,12 +93,8 @@ class SymptomNER:
                     self.model_path,
                     self.device,
                 )
-                self.tokenizer = AutoTokenizer.from_pretrained(
-                    str(self.model_path), use_fast=True
-                )
-                self.model = AutoModelForTokenClassification.from_pretrained(
-                    str(self.model_path)
-                )
+                self.tokenizer = AutoTokenizer.from_pretrained(str(self.model_path), use_fast=True)
+                self.model = AutoModelForTokenClassification.from_pretrained(str(self.model_path))
                 self.model.to(self.device)
                 self.model.eval()
                 self._assert_finite_weights()
@@ -137,9 +130,7 @@ class SymptomNER:
     def _assert_finite_weights(self) -> None:
         """Raise ValueError if loaded model weights contain NaN or Inf tensors."""
         if not self.has_finite_weights():
-            raise ValueError(
-                f"Model weights at '{self.model_path}' contain non-finite (NaN/Inf) tensors."
-            )
+            raise ValueError(f"Model weights at '{self.model_path}' contain non-finite (NaN/Inf) tensors.")
 
     @staticmethod
     def _snap_span_to_word_boundaries(text: str, start: int, end: int) -> Tuple[int, int]:
@@ -161,9 +152,7 @@ class SymptomNER:
         return start, end
 
     @staticmethod
-    def _merge_adjacent_entities(
-        text: str, entities: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
+    def _merge_adjacent_entities(text: str, entities: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Deduplicate overlapping spans and merge whitespace-separated same-label fragments."""
         if not entities:
             return []
@@ -186,18 +175,12 @@ class SymptomNER:
                 prev = merged[-1]
                 gap = text[prev["end"] : cleaned["start"]] if cleaned["start"] >= prev["end"] else ""
                 is_overlap = cleaned["start"] <= prev["end"]
-                is_adjacent_words = (
-                    cleaned["start"] > prev["end"]
-                    and len(gap) <= 2
-                    and gap.strip() == ""
-                )
+                is_adjacent_words = cleaned["start"] > prev["end"] and len(gap) <= 2 and gap.strip() == ""
                 if is_overlap or is_adjacent_words:
                     new_end = max(prev["end"], cleaned["end"])
                     prev["end"] = new_end
                     prev["text"] = text[prev["start"] : new_end]
-                    prev["confidence"] = round(
-                        float(0.5 * (prev["confidence"] + cleaned["confidence"])), 4
-                    )
+                    prev["confidence"] = round(float(0.5 * (prev["confidence"] + cleaned["confidence"])), 4)
                     continue
             merged.append(cleaned)
         return merged
@@ -205,10 +188,7 @@ class SymptomNER:
     def _align_probs_to_canonical(self, model_probs: np.ndarray) -> np.ndarray:
         """Align probability array columns from checkpoint id2label order to canonical LABEL_LIST."""
         num_tokens, num_cls = model_probs.shape
-        if (
-            num_cls == len(LABEL_LIST)
-            and all(self.id2label.get(i) == tag for i, tag in enumerate(LABEL_LIST))
-        ):
+        if num_cls == len(LABEL_LIST) and all(self.id2label.get(i) == tag for i, tag in enumerate(LABEL_LIST)):
             return model_probs
         aligned = np.zeros((num_tokens, len(LABEL_LIST)), dtype=np.float32)
         for src_idx in range(num_cls):
@@ -217,9 +197,7 @@ class SymptomNER:
             aligned[:, dst_idx] += model_probs[:, src_idx]
         return aligned
 
-    def _infer_windowed_token_probs(
-        self, text: str
-    ) -> Tuple[List[Tuple[int, int]], np.ndarray]:
+    def _infer_windowed_token_probs(self, text: str) -> Tuple[List[Tuple[int, int]], np.ndarray]:
         """Run sliding-window transformer inference and blend overlapping chunk probabilities."""
         tok_cfg = self.config.get("tokenizer", {})
         max_length = int(tok_cfg.get("max_length", 256))
@@ -281,9 +259,7 @@ class SymptomNER:
             w_probs = self._align_probs_to_canonical(probs_all[w])
 
             valid_positions = [
-                i
-                for i, (off, m) in enumerate(zip(w_offsets, w_mask))
-                if int(m) == 1 and int(off[1]) > int(off[0]) >= 0
+                i for i, (off, m) in enumerate(zip(w_offsets, w_mask)) if int(m) == 1 and int(off[1]) > int(off[0]) >= 0
             ]
             if not valid_positions:
                 continue
@@ -372,11 +348,7 @@ class SymptomNER:
                         "label": current_label,
                         "start": current_start,
                         "end": current_end,
-                        "confidence": (
-                            float(sum(current_confs) / len(current_confs))
-                            if current_confs
-                            else 1.0
-                        ),
+                        "confidence": (float(sum(current_confs) / len(current_confs)) if current_confs else 1.0),
                     }
                 )
             current_label = None
@@ -384,9 +356,7 @@ class SymptomNER:
             current_end = None
             current_confs = []
 
-        for (start_char, end_char), pred_idx, conf in zip(
-            offset_mapping, pred_indices, confidence_scores
-        ):
+        for (start_char, end_char), pred_idx, conf in zip(offset_mapping, pred_indices, confidence_scores):
             start_i, end_i = int(start_char), int(end_char)
             if start_i == end_i or start_i < 0:
                 continue

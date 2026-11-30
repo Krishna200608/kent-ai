@@ -78,8 +78,8 @@ def test_totality_ring_svg_rendering():
     svg0 = totality_ring(0, size=28)
     assert '<svg width="28" height="28"' in svg0
     assert 'aria-label="0 of 7 totality dimensions captured"' in svg0
-    assert 'var(--line, #243243)' in svg0
-    assert 'var(--accent, #10B981)' not in svg0
+    assert "var(--line, #243243)" in svg0
+    assert "var(--accent, #10B981)" not in svg0
 
     # 4 dimensions lit by integer
     svg4 = totality_ring(4, size=28)
@@ -100,12 +100,13 @@ def test_totality_ring_svg_rendering():
     svg_case = totality_ring(case, size=36, show_count=True)
     assert 'aria-label="2 of 7 totality dimensions captured"' in svg_case
     assert svg_case.count('stroke="var(--accent, #10B981)"') == 2
-    assert '>2</text>' in svg_case
+    assert ">2</text>" in svg_case
 
 
 def test_phase2_case_dialogs_defined():
     """Verify Patient Info and Disclaimer dialogs are defined and callable."""
     from src.dashboard.components.case_dialogs import show_patient_info_dialog, show_first_run_disclaimer_dialog
+
     assert callable(show_patient_info_dialog)
     assert callable(show_first_run_disclaimer_dialog)
 
@@ -113,6 +114,7 @@ def test_phase2_case_dialogs_defined():
 def test_phase2_action_bar_component():
     """Verify sticky action bar component is defined and callable."""
     from src.dashboard.components.action_bar import render_step_action_bar
+
     assert callable(render_step_action_bar)
 
 
@@ -126,6 +128,7 @@ def test_phase3_sidebar_exports_and_components():
         render_sidebar_engine_row,
         render_sidebar_footer,
     )
+
     assert callable(render_sidebar)
     assert callable(render_sidebar_case_tray)
     assert callable(render_sidebar_active_case_card)
@@ -169,6 +172,7 @@ def test_phase3_get_ollama_latency(monkeypatch):
 def test_phase4_case_snapshot_component():
     """Verify Case Snapshot rail component is defined and callable."""
     from src.dashboard.components.case_snapshot import render_case_snapshot
+
     assert callable(render_case_snapshot)
 
 
@@ -330,11 +334,3 @@ def test_scope_lock_mind_only():
     render_sidebar_scope_control(case)
     assert st.session_state["scope"] == SCOPE_MIND
     assert case.scope_chapter == "MIND"
-
-
-
-
-
-
-
-

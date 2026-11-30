@@ -86,4 +86,3 @@ def test_evaluator_evaluate_dataset_mock(tmp_path):
     assert 0.0 <= m["top20_rubric_recall"] <= 1.0
     assert 0.0 <= m["mean_reciprocal_rank"] <= 1.0
     assert 0.0 <= m["simillimum_acc_top5"] <= 1.0
-

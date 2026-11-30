@@ -26,7 +26,7 @@ class DimensionMeta:
     @property
     def tooltip(self) -> str:
         """Formatted tooltip text for HUD tiles and chips."""
-        return f"{self.label} ({self.code}): {self.captures}&#10;Example: \"{self.example}\""
+        return f'{self.label} ({self.code}): {self.captures}&#10;Example: "{self.example}"'
 
 
 # Canonical Dimension Reference (source of truth for wording across all tabs)

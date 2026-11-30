@@ -147,9 +147,7 @@ def audit_records(
         }
 
     total_func = sum(v["function_word_endings"] for v in per_label.values())
-    overall_func_pct = (
-        round((total_func / num_entities) * 100.0, 2) if num_entities else 0.0
-    )
+    overall_func_pct = round((total_func / num_entities) * 100.0, 2) if num_entities else 0.0
     ment_stats = per_label.get("MENT", {})
     ment_median = ment_stats.get("median_tokens", 0.0)
     ment_func_pct = ment_stats.get("function_word_pct", 0.0)
@@ -159,9 +157,7 @@ def audit_records(
     recommendations: List[str] = []
     if num_entities > 0:
         trigger_short_ment = ment_stats and ment_median <= 2.0
-        trigger_func_end = overall_func_pct > 10.0 or any(
-            v["function_word_pct"] > 10.0 for v in per_label.values()
-        )
+        trigger_func_end = overall_func_pct > 10.0 or any(v["function_word_pct"] > 10.0 for v in per_label.values())
         if trigger_short_ment or trigger_func_end:
             recommendations.append(
                 f"Audit threshold triggered (MENT median={ment_median:.2f} tokens, "
@@ -173,9 +169,7 @@ def audit_records(
                 "Remove or replace the short hardcoded mock template entity lists in "
                 "src/data/case_generator.py (lines 178-231) with full clause-level spans before any dataset regeneration."
             )
-        if ment_le2_pct > 40.0 or (
-            mod_amel_cnt > 0 and mod_amel_cnt / num_entities < 0.02
-        ):
+        if ment_le2_pct > 40.0 or (mod_amel_cnt > 0 and mod_amel_cnt / num_entities < 0.02):
             recommendations.append(
                 f"Secondary span-quality advisory (MENT <=2 tokens={ment_le2_pct:.2f}%, "
                 f"MOD_AMEL={mod_amel_cnt}/{num_entities} [{(mod_amel_cnt / num_entities) * 100:.2f}%]): "
@@ -220,9 +214,7 @@ def format_audit_report(
     """Format audit summary into human-readable stdout text."""
     lines: List[str] = []
     if not found_files:
-        lines.append(
-            "No processed JSONL files found (train.jsonl / val.jsonl / test.jsonl missing). Nothing to audit."
-        )
+        lines.append("No processed JSONL files found (train.jsonl / val.jsonl / test.jsonl missing). Nothing to audit.")
         return "\n".join(lines)
 
     file_list = ", ".join(p.name for p in found_files)
@@ -252,18 +244,14 @@ def format_audit_report(
             lines.append(f"- {rec}")
     else:
         lines.append("")
-        lines.append(
-            "Audit passed thresholds: MENT median > 2 tokens and function-word endings <= 10%."
-        )
+        lines.append("Audit passed thresholds: MENT median > 2 tokens and function-word endings <= 10%.")
 
     return "\n".join(lines)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """CLI entrypoint for read-only training-data span audit."""
-    parser = argparse.ArgumentParser(
-        description="Read-only span quality audit for data/processed JSONL."
-    )
+    parser = argparse.ArgumentParser(description="Read-only span quality audit for data/processed JSONL.")
     parser.add_argument(
         "--data-dir",
         type=Path,

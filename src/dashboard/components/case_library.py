@@ -13,9 +13,11 @@ import time
 import streamlit as st
 
 from src.dashboard.components.case_bulk_actions import render_bulk_action_bar
-from src.dashboard.components.busy import busy_slot
-from src.dashboard.components.totality_ring import totality_ring
-from src.dashboard.pdf_exporter import generate_case_pdf
+from src.dashboard.components.case_library_views import (
+    format_relative_time,
+    render_case_cards_view,
+    render_case_table_view,
+)
 from src.dashboard.utils import esc
 from src.data.case_store import (
     delete_case,
@@ -32,29 +34,6 @@ from src.pipeline.orchestrator import PatientReport
 logger = logging.getLogger("case_library")
 
 
-def format_relative_time(iso_str: str) -> str:
-    """Format ISO timestamp as relative time string."""
-    try:
-        if "T" in iso_str:
-            dt = datetime.fromisoformat(iso_str)
-        else:
-            dt = datetime.strptime(iso_str, "%Y-%m-%d %H:%M:%S")
-        diff = datetime.now() - dt
-        seconds = int(diff.total_seconds())
-        if seconds < 60:
-            return "just now"
-        elif seconds < 3600:
-            return f"{seconds // 60}m ago"
-        elif seconds < 86400:
-            return f"{seconds // 3600}h ago"
-        elif seconds < 172800:
-            return "yesterday"
-        else:
-            return f"{seconds // 86400}d ago"
-    except Exception:
-        return iso_str[:16].replace("T", " ")
-
-
 def _load_and_resume_case(cid: str) -> None:
     """Resume consultation from Case Library into Case Workspace."""
     loaded_case = get_case(cid)
@@ -69,15 +48,18 @@ def _load_and_resume_case(cid: str) -> None:
     if loaded_case.selected_rubric_ids:
         try:
             from src.data.kent_db import get_rubric_by_id
+
             for r_id in loaded_case.selected_rubric_ids:
                 r_data = get_rubric_by_id(r_id)
                 if r_data:
-                    st.session_state.case_tray["rubrics"].append({
-                        "rubric_id": r_data.get("id", r_id),
-                        "id": r_data.get("id", r_id),
-                        "path": r_data.get("path", f"Rubric #{r_id}"),
-                        "remedy_count": r_data.get("remedy_count", 0),
-                    })
+                    st.session_state.case_tray["rubrics"].append(
+                        {
+                            "rubric_id": r_data.get("id", r_id),
+                            "id": r_data.get("id", r_id),
+                            "path": r_data.get("path", f"Rubric #{r_id}"),
+                            "remedy_count": r_data.get("remedy_count", 0),
+                        }
+                    )
         except Exception as err:
             logger.warning("Failed to hydrate tray on resume: %s", err)
 
@@ -101,12 +83,10 @@ def _load_and_resume_case(cid: str) -> None:
             logger.warning("Failed to restore PatientReport for case %s: %s", cid, err)
 
     st.session_state.workspace_step = (
-        4 if loaded_case.report_data
-        else (2 if loaded_case.filled_dimensions_count >= 1 else 1)
+        4 if loaded_case.report_data else (2 if loaded_case.filled_dimensions_count >= 1 else 1)
     )
     st.session_state.main_tabs = "Case Workspace"
     st.toast(f"Resumed consultation: {cid}")
-
 
 
 def _on_click_new_case() -> None:
@@ -128,6 +108,7 @@ def _on_click_new_case() -> None:
 def _on_click_load_demo() -> None:
     """Callback to load demonstration case and switch to Case Workspace."""
     from src.dashboard.components.demo_case import create_demo_case
+
     demo_case = create_demo_case()
     save_case(demo_case)
     st.session_state.current_case = demo_case
@@ -162,25 +143,23 @@ def _confirm_delete_case_dialog(cid_to_del: str) -> None:
         if st.button("Cancel", width="stretch", key=f"dlg_del_no_{cid_to_del}"):
             st.rerun()
 
+
 def render_case_library(current_case: ClinicalCase) -> None:
     """Render patient cases library with search, filtering, pagination, table view, and bulk actions."""
     all_cases = list_cases(limit=300)
     total_db_cases = len(all_cases)
 
     # 1. Header (consistent serif title + muted stats)
-    st.html(
-        f"""
+    st.html(f"""
         <div class="lib-header-row">
             <h2 class="kent-page-title">Case Library</h2>
             <div class="kent-muted">{total_db_cases} cases &middot; stored on this device</div>
         </div>
-        """
-    )
+        """)
 
     # Detect blank drafts (0 dimensions, no chief complaint)
     blank_cases = [
-        c for c in all_cases
-        if c.get("dimensions_captured", 0) == 0 and not (c.get("chief_complaint") or "").strip()
+        c for c in all_cases if c.get("dimensions_captured", 0) == 0 and not (c.get("chief_complaint") or "").strip()
     ]
     non_blank_cases = [c for c in all_cases if c not in blank_cases]
     blank_count = len(blank_cases)
@@ -274,7 +253,9 @@ def render_case_library(current_case: ClinicalCase) -> None:
             with st.popover(f"Clean up empty drafts ({blank_count})", help="Archive or purge cases with 0 dimensions"):
                 st.markdown(f"**Clean up {blank_count} empty drafts?**")
                 st.caption("Empty cases have 0 captured dimensions and no clinical complaint.")
-                if st.button("Archive Empty Cases (Default)", type="primary", key="btn_archive_blanks", width="stretch"):
+                if st.button(
+                    "Archive Empty Cases (Default)", type="primary", key="btn_archive_blanks", width="stretch"
+                ):
                     blank_cids = [c["case_id"] for c in blank_cases]
                     updated = update_cases_status(blank_cids, "ARCHIVED")
                     st.toast(f"Archived {updated} empty draft(s).")
@@ -291,7 +272,8 @@ def render_case_library(current_case: ClinicalCase) -> None:
     if search_q.strip():
         q = search_q.strip().lower()
         cases = [
-            c for c in cases
+            c
+            for c in cases
             if q in c["patient_name"].lower()
             or q in c["case_id"].lower()
             or q in (c.get("chief_complaint") or "").lower()
@@ -325,7 +307,9 @@ def render_case_library(current_case: ClinicalCase) -> None:
         cases.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
 
     if not cases:
-        st.html("<div class='kent-empty-state'>No consultations match your current filters. Select + New Case above to start an intake.</div>")
+        st.html(
+            "<div class='kent-empty-state'>No consultations match your current filters. Select + New Case above to start an intake.</div>"
+        )
         return
 
     # 4. Multi-select Controls Toolbar
@@ -383,13 +367,13 @@ def render_case_library(current_case: ClinicalCase) -> None:
                 for c in cases:
                     has_rep = bool(c.get("top_remedy") and c["top_remedy"] != "—")
                     dims = c.get("dimensions_captured", 0)
-                    st.session_state[f"case_select_{c['case_id']}"] = (not has_rep and dims >= 2)
+                    st.session_state[f"case_select_{c['case_id']}"] = not has_rep and dims >= 2
                 st.rerun()
             if st.button("Select Drafts", width="stretch", key="btn_sel_drafts"):
                 for c in cases:
                     has_rep = bool(c.get("top_remedy") and c["top_remedy"] != "—")
                     dims = c.get("dimensions_captured", 0)
-                    st.session_state[f"case_select_{c['case_id']}"] = (not has_rep and dims < 2)
+                    st.session_state[f"case_select_{c['case_id']}"] = not has_rep and dims < 2
                 st.rerun()
 
     if selected_count > 0:
@@ -421,207 +405,11 @@ def render_case_library(current_case: ClinicalCase) -> None:
 
     # 6. Render Table View or Cards View
     if view_mode == "Table":
-        # Compact Table Header
-        st.html(
-            """
-            <div class="lib-table-head">
-                <span></span>
-                <span>Case ID</span>
-                <span>Patient / Complaint</span>
-                <span>Totality</span>
-                <span>Status</span>
-                <span>Leading Remedy</span>
-                <span>Updated</span>
-                <span>Actions</span>
-            </div>
-            """
-        )
-        for c_info in page_cases:
-            cid = c_info["case_id"]
-            is_active = (cid == current_case.case_id)
-            dims_count = c_info.get("dimensions_captured", 0)
-            has_report = bool(c_info.get("top_remedy") and c_info["top_remedy"] != "—")
-
-            if has_report:
-                status_label, status_cls = "Analysed", "analysed"
-            elif dims_count >= 2:
-                status_label, status_cls = "In review", "in-review"
-            else:
-                status_label, status_cls = "Draft", "draft"
-
-            p_title = c_info.get("chief_complaint") or c_info["patient_name"] or "Untitled case"
-            rel_time = format_relative_time(c_info["updated_at"])
-
-            col_row = st.columns([0.35, 1.4, 2.5, 1.1, 1.0, 1.8, 1.2, 1.4], vertical_alignment="center")
-            with col_row[0]:
-                st.checkbox("Select", key=f"case_select_{cid}", label_visibility="collapsed")
-            with col_row[1]:
-                st.html(f"<code class='case-id'>{esc(cid)}</code>")
-            with col_row[2]:
-                st.html(f"<div class='lib-row-title' title='{esc(p_title)}'>{esc(p_title)}</div>")
-            with col_row[3]:
-                st.html(f"<span class='lib-card-ring-wrap'>{totality_ring(dims_count, size=16)} <strong>{dims_count}/7</strong></span>")
-            with col_row[4]:
-                st.html(f"<span class='sidebar-status-chip {status_cls}'>{status_label}</span>")
-            with col_row[5]:
-                rem_txt = c_info.get("top_remedy")
-                lead_rem_html = (
-                    f"<span class='metric-row-val'>{esc(rem_txt)}</span>"
-                    if (rem_txt and rem_txt != "—")
-                    else "<span class='kent-muted'>Not analysed</span>"
-                )
-                st.html(lead_rem_html)
-            with col_row[6]:
-                st.html(f"<span class='kent-muted' title='{esc(c_info['updated_at'])}'>{esc(rel_time)}</span>")
-            with col_row[7]:
-                if st.button("Open", key=f"tbl_open_{cid}", type="primary" if not is_active else "secondary", width="stretch"):
-                    _load_and_resume_case(cid)
-
+        render_case_table_view(page_cases, current_case, on_resume=_load_and_resume_case)
     else:
-        # Cards View
-        for c_info in page_cases:
-            cid = c_info["case_id"]
-            is_active = (cid == current_case.case_id)
-            active_badge = "<span class='status-pill status-pill-analysed'>ACTIVE</span>" if is_active else ""
-
-            has_report = bool(c_info.get("top_remedy") and c_info["top_remedy"] != "—")
-            dims_count = c_info.get("dimensions_captured", 0)
-
-            if has_report:
-                status_chip = "<span class='status-pill status-pill-analysed'>ANALYZED</span>"
-            elif dims_count >= 2:
-                status_chip = "<span class='status-pill status-pill-review'>IN REVIEW</span>"
-            else:
-                status_chip = "<span class='status-pill status-pill-draft'>DRAFT</span>"
-
-            # Title fallback chain
-            complaint_title = c_info.get("chief_complaint") or c_info.get("patient_name") or "Untitled case"
-            rel_time = format_relative_time(c_info["updated_at"])
-
-            with st.container(border=True):
-                col_chk, col_info, col_actions = st.columns([0.35, 4.8, 2.2], vertical_alignment="center")
-
-                with col_chk:
-                    st.checkbox(
-                        "Select",
-                        key=f"case_select_{cid}",
-                        label_visibility="collapsed",
-                        help=f"Select case {cid} for bulk actions",
-                    )
-
-                with col_info:
-                    demo_chip = f" &middot; {esc(c_info['demographics'])}" if c_info.get("demographics") else ""
-                    top_rem = c_info.get("top_remedy")
-                    lead_rem_html = (
-                        f"Leading Remedy: <strong>{esc(top_rem)}</strong>"
-                        if (top_rem and top_rem != "—")
-                        else "<span class='kent-muted'>Not analysed yet</span>"
-                    )
-
-                    st.html(
-                        f"""
-                        <div class="lib-card-head">
-                            <span class="lib-card-title">{esc(complaint_title)}</span>
-                            {status_chip}
-                            {active_badge}
-                        </div>
-                        <div class="kent-subtitle">
-                            <strong>{esc(c_info['patient_name'])}</strong>{demo_chip} &middot; <code class="case-id">{esc(cid)}</code> &middot; Updated <span title="{esc(c_info['updated_at'])}">{esc(rel_time)}</span>
-                        </div>
-                        <div class="lib-card-meta">
-                            <span class="lib-card-ring-wrap">
-                                {totality_ring(dims_count, size=18)} Totality: <strong>{dims_count}/7</strong> dimensions ({c_info.get('total_symptoms', 0)} symptoms)
-                            </span>
-                            <span>{lead_rem_html}</span>
-                        </div>
-                        """
-                    )
-
-                with col_actions:
-                    c_resume, c_more = st.columns([2.2, 1.4], vertical_alignment="center")
-
-                    with c_resume:
-                        st.button(
-                            "Resume" if not is_active else "In View",
-                            key=f"btn_resume_{cid}",
-                            type="primary" if not is_active else "secondary",
-                            width="stretch",
-                            disabled=is_active,
-                            on_click=_load_and_resume_case,
-                            args=(cid,),
-                        )
-
-                    with c_more:
-                        pop = st.popover("More", key=f"pop_{cid}", on_change="rerun", help="Duplicate, export, archive, or delete case")
-                        with pop:
-                            if pop.open:
-                                st.markdown(f"##### Case `{esc(cid)}`")
-
-                                # Duplicate action
-                                if st.button("Duplicate Case", key=f"btn_dup_{cid}", width="stretch"):
-                                    orig = get_case(cid)
-                                    if orig:
-                                        fresh_id = generate_case_id()
-                                        dup_case = ClinicalCase.from_dict(orig.to_dict())
-                                        dup_case.case_id = fresh_id
-                                        dup_case.patient_name = f"{orig.patient_name} (Copy)"
-                                        save_case(dup_case)
-                                        st.toast(f"Created duplicate: {fresh_id}")
-                                        st.rerun()
-
-                                st.markdown("---")
-                                st.markdown("**Exports:**")
-                                # PDF Export
-                                slot_pdf = st.empty()
-                                if slot_pdf.button("Prepare PDF", key=f"btn_prep_pdf_{cid}", width="stretch"):
-                                    with busy_slot(slot_pdf, "Compiling PDF...", key=f"btn_prep_pdf_{cid}", type="secondary"):
-                                        loaded_for_pdf = get_case(cid)
-                                        if loaded_for_pdf:
-                                            st.session_state[f"pdf_bytes_{cid}"] = generate_case_pdf(loaded_for_pdf)
-
-                                if f"pdf_bytes_{cid}" in st.session_state:
-                                    st.download_button(
-                                        "Download PDF",
-                                        data=st.session_state[f"pdf_bytes_{cid}"],
-                                        file_name=f"{cid}_clinical_report.pdf",
-                                        mime="application/pdf",
-                                        width="stretch",
-                                        key=f"dl_pdf_{cid}",
-                                        on_click="ignore",
-                                    )
-
-                                loaded_for_json = get_case(cid)
-                                if loaded_for_json:
-                                    st.download_button(
-                                        "Download JSON",
-                                        data=loaded_for_json.to_json(),
-                                        file_name=f"{cid}_case.json",
-                                        mime="application/json",
-                                        width="stretch",
-                                        key=f"dl_json_{cid}",
-                                        on_click="ignore",
-                                    )
-
-                            st.markdown("---")
-                            # Archive action
-                            is_archived = (c_info.get("status") == "ARCHIVED")
-                            if is_archived:
-                                if st.button("Unarchive Case", key=f"btn_unarchive_{cid}", width="stretch"):
-                                    update_cases_status([cid], "DRAFT")
-                                    st.toast(f"Unarchived {cid}.")
-                                    st.rerun()
-                            else:
-                                if st.button("Archive Case", key=f"btn_archive_{cid}", width="stretch"):
-                                    update_cases_status([cid], "ARCHIVED")
-                                    st.toast(f"Archived {cid}.")
-                                    st.rerun()
-
-                            # Delete action (opens st.dialog confirmation with undo)
-                            if st.button(
-                                "Delete Case",
-                                key=f"btn_del_{cid}",
-                                type="secondary",
-                                width="stretch",
-                                help="Permanently delete this case from the database",
-                            ):
-                                _confirm_delete_case_dialog(cid)
+        render_case_cards_view(
+            page_cases,
+            current_case,
+            on_resume=_load_and_resume_case,
+            on_confirm_delete=_confirm_delete_case_dialog,
+        )

@@ -61,15 +61,16 @@ def render_chat_action_bar(
 
     # 2. Ongoing intake: docked summary bar + Continue to Review button
     filled_count = sum(
-        1 for dim in KENT_DIMENSIONS_ORDERED
+        1
+        for dim in KENT_DIMENSIONS_ORDERED
         if (dim.key in dm.state_machine.filled_slots)
         or bool(dm.extracted_slots.get(dim.key))
         or (active_case is not None and bool(active_case.dimensions.get(dim.key)))
     )
     missing = [
-        dim.label for dim in KENT_DIMENSIONS_ORDERED
-        if not dm.extracted_slots.get(dim.key)
-        and not (active_case is not None and active_case.dimensions.get(dim.key))
+        dim.label
+        for dim in KENT_DIMENSIONS_ORDERED
+        if not dm.extracted_slots.get(dim.key) and not (active_case is not None and active_case.dimensions.get(dim.key))
     ]
 
     col_info, col_btn = st.columns([3, 1.2], vertical_alignment="center")
@@ -79,17 +80,9 @@ def render_chat_action_bar(
             missing_str = ", ".join(missing[:3])
             if len(missing) > 3:
                 missing_str += f" (+{len(missing) - 3} more)"
-            st.html(
-                f"<div class='chat-actions-status'>"
-                f"Still missing: <span>{esc(missing_str)}</span>."
-                f"</div>"
-            )
+            st.html(f"<div class='chat-actions-status'>" f"Still missing: <span>{esc(missing_str)}</span>." f"</div>")
         else:
-            st.html(
-                "<div class='chat-actions-status-done'>"
-                "All 7 symptom totality dimensions captured."
-                "</div>"
-            )
+            st.html("<div class='chat-actions-status-done'>" "All 7 symptom totality dimensions captured." "</div>")
 
     with col_btn:
         can_proceed = filled_count >= 1
@@ -114,10 +107,10 @@ def _proceed_to_review(dm: DialogueManager, active_case: ClinicalCase | None) ->
         if not getattr(active_case, "clinical_summary", "") and active_case.is_ready_for_repertorization:
             try:
                 from src.pipeline.case_summarizer import CaseSummarizer
+
                 active_case.clinical_summary = CaseSummarizer().generate_summary(active_case)
             except Exception as e:
                 logger.info("Auto-summary on review transition: %s", e)
         save_case(active_case)
     st.session_state.workspace_step = 2
     st.rerun(scope="app")
-

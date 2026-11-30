@@ -16,12 +16,12 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from src.chatbot.prompts import (
+from src.config import get_project_root, load_generation_config
+from src.data.bio_tagger import BIOTagger
+from src.data.case_prompts import (
     CASE_GENERATION_SYSTEM_PROMPT,
     build_case_generation_prompt,
 )
-from src.config import get_project_root, load_generation_config
-from src.data.bio_tagger import BIOTagger
 from src.data.kent_db import KentDB, get_remedies, get_rubric_path
 
 logger = logging.getLogger(__name__)
@@ -69,7 +69,7 @@ class CaseGenerator:
         mock_mode: bool = False,
     ) -> None:
         """Initialize generator with configuration parameters.
-        
+
         Args:
             config: Optional pre-loaded configuration dict.
             config_path: Optional path to YAML config file.
@@ -92,14 +92,14 @@ class CaseGenerator:
 
     def _call_ollama_generate(self, prompt: str, seed: Optional[int] = None) -> str:
         """Call Ollama REST API /api/generate with JSON mode.
-        
+
         Args:
             prompt: User prompt containing rubric and instructions.
             seed: Optional dynamic random seed for variation entropy.
-            
+
         Returns:
             Raw response text from LLM.
-            
+
         Raises:
             ConnectionError: If Ollama daemon is unreachable.
             RuntimeError: If Ollama returns non-200 or unparseable response.
@@ -127,8 +127,9 @@ class CaseGenerator:
             method="POST",
         )
 
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with opener.open(req, timeout=120) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 return data.get("response", "")
         except urllib.error.URLError as err:
@@ -137,16 +138,14 @@ class CaseGenerator:
                 f"Ensure Ollama is running (`ollama serve`). Details: {err}"
             ) from err
 
-    def _generate_mock_case(
-        self, rubric_id: int, rubric_path: str, top_remedies: List[str]
-    ) -> Dict[str, Any]:
+    def _generate_mock_case(self, rubric_id: int, rubric_path: str, top_remedies: List[str]) -> Dict[str, Any]:
         """Generate a deterministic synthetic vignette for testing without live LLM.
-        
+
         Args:
             rubric_id: ID of the rubric.
             rubric_path: Path string (e.g. 'MIND > ANXIETY > twilight, at').
             top_remedies: List of top remedies associated with rubric.
-            
+
         Returns:
             Dictionary with 'narrative' and 'entities'.
         """
@@ -179,56 +178,66 @@ class CaseGenerator:
         for term in [parent, leaf, "intense", "anxiety", "overwhelmed", "irritable"]:
             if term in narrative.lower():
                 idx = narrative.lower().find(term)
-                candidate_entities.append({
-                    "text": narrative[idx : idx + len(term)],
-                    "label": "MENT",
-                    "start": idx,
-                    "end": idx + len(term),
-                })
+                candidate_entities.append(
+                    {
+                        "text": narrative[idx : idx + len(term)],
+                        "label": "MENT",
+                        "start": idx,
+                        "end": idx + len(term),
+                    }
+                )
 
         # Sensation entities
         for term in ["throbs painfully", "dull tightness", "burning sensation"]:
             if term in narrative:
                 idx = narrative.find(term)
-                candidate_entities.append({
-                    "text": term,
-                    "label": "SEN",
-                    "start": idx,
-                    "end": idx + len(term),
-                })
+                candidate_entities.append(
+                    {
+                        "text": term,
+                        "label": "SEN",
+                        "start": idx,
+                        "end": idx + len(term),
+                    }
+                )
 
         # Location entities
         for term in ["forehead", "chest", "temples"]:
             if term in narrative:
                 idx = narrative.find(term)
-                candidate_entities.append({
-                    "text": term,
-                    "label": "LOC",
-                    "start": idx,
-                    "end": idx + len(term),
-                })
+                candidate_entities.append(
+                    {
+                        "text": term,
+                        "label": "LOC",
+                        "start": idx,
+                        "end": idx + len(term),
+                    }
+                )
 
         # Temporal / Modalities
         for term in ["in the evening", "at night"]:
             if term in narrative:
                 idx = narrative.find(term)
-                candidate_entities.append({
-                    "text": term,
-                    "label": "TEMP",
-                    "start": idx,
-                    "end": idx + len(term),
-                })
+                candidate_entities.append(
+                    {
+                        "text": term,
+                        "label": "TEMP",
+                        "start": idx,
+                        "end": idx + len(term),
+                    }
+                )
 
         # Concomitant
         for term in ["trembling hands", "restless pacing"]:
             if term in narrative:
                 idx = narrative.find(term)
-                candidate_entities.append({
-                    "text": term,
-                    "label": "CONC",
-                    "start": idx,
-                    "end": idx + len(term),
-                })
+                candidate_entities.append(
+                    {
+                        "text": term,
+                        "label": "CONC",
+                        "start": idx,
+                        "end": idx + len(term),
+                    }
+                )
 
         # De-duplicate candidate entities
         seen_spans = set()
@@ -250,14 +259,14 @@ class CaseGenerator:
         variation_instruction: Optional[str] = None,
     ) -> SyntheticCase:
         """Generate a clinical scenario manifesting the specified rubric.
-        
+
         Args:
             rubric_id: Kent rubric integer ID.
             rubric_path: Optional hierarchical path string.
             top_remedies: Optional list of remedy abbreviation strings.
             case_idx: Case variation index for multi-case generation.
             variation_instruction: Archetype/persona prompt guidance for variation diversity.
-            
+
         Returns:
             SyntheticCase instance complete with tokens and BIO tags.
         """
@@ -269,9 +278,7 @@ class CaseGenerator:
             top_remedies = [r["abbreviation"] for r in rems[:5] if r.get("abbreviation")]
 
         if self.backend == "mock":
-            parsed_data = self._generate_mock_case(
-                rubric_id + (case_idx * 1000), rubric_path, top_remedies
-            )
+            parsed_data = self._generate_mock_case(rubric_id + (case_idx * 1000), rubric_path, top_remedies)
         else:
             # Deterministic dynamic seed per case index to avoid cache collapse across variations
             dynamic_seed = self.seed + (case_idx * 137)
@@ -313,12 +320,14 @@ class CaseGenerator:
         for ent in raw_entities:
             aligned = self.tagger.align_entity_offsets(narrative, ent)
             if aligned:
-                clean_entities.append({
-                    "text": aligned.text,
-                    "label": aligned.label,
-                    "start": aligned.start,
-                    "end": aligned.end,
-                })
+                clean_entities.append(
+                    {
+                        "text": aligned.text,
+                        "label": aligned.label,
+                        "start": aligned.start,
+                        "end": aligned.end,
+                    }
+                )
 
         case_id = f"case_{rubric_id}_{case_idx}_{uuid.uuid4().hex[:6]}"
         metadata = {
@@ -347,12 +356,12 @@ class CaseGenerator:
         on_case_callback: Optional[Callable[[SyntheticCase], None]] = None,
     ) -> List[SyntheticCase]:
         """Generate cases for multiple rubrics with optional real-time callback.
-        
+
         Args:
             rubric_ids: List of rubric IDs to process.
             cases_per_rubric: Number of distinct variations per rubric.
             on_case_callback: Callback invoked after each case is generated.
-            
+
         Returns:
             List of all generated SyntheticCase objects.
         """

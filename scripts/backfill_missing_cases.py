@@ -114,7 +114,9 @@ def run_backfill(
                     time.sleep(1.5 * attempt)
 
             if not success:
-                logger.error("  -> [FAILED] Could not generate Rubric %d Var %d after %d attempts.", r_id, c_idx, max_retries)
+                logger.error(
+                    "  -> [FAILED] Could not generate Rubric %d Var %d after %d attempts.", r_id, c_idx, max_retries
+                )
 
     logger.info("Backfill generation phase complete. Successfully added %d cases.", newly_generated)
 
@@ -151,4 +153,3 @@ def run_backfill(
 
 if __name__ == "__main__":
     sys.exit(run_backfill())
-

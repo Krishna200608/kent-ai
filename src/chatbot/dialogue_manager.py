@@ -8,7 +8,7 @@ and offline templates to fallbacks.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Generator, List, Optional, Tuple
 
 from src.chatbot.prompts import (
     CHATBOT_PRACTITIONER_SYSTEM_PROMPT,
@@ -261,6 +261,7 @@ class DialogueManager:
 
     @staticmethod
     def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]]:
+        """Delegate slot sanitization to remove stopwords and resolve cross-dimension conflicts."""
         return sanitize_extracted_slots(slots)
 
     # Delegated Ollama HTTP Client Methods
@@ -290,7 +291,7 @@ class DialogueManager:
             self.last_call_failed = True
             return self._mock_response_for_state()
 
-    def stream_reply(self, turn_prompt: str):
+    def stream_reply(self, turn_prompt: str) -> Generator[str, None, None]:
         """Expose a generator yielding reply pieces from Ollama or fallback template."""
         current_state = self.state_machine.current_state
         if self.mock_mode or current_state == IntakeState.DONE or not turn_prompt:
@@ -309,10 +310,12 @@ class DialogueManager:
                 yield self._mock_response_for_state()
 
     @staticmethod
-    def visible_only(chunks, sink: list):
+    def visible_only(chunks: Any, sink: list) -> Generator[str, None, None]:
+        """Stream only patient-visible text chunks while collecting full chunks in sink."""
         return visible_only(chunks, sink)
 
     def is_ollama_online(self) -> bool:
+        """Return True if the configured local Ollama daemon is reachable."""
         return is_ollama_online(self.api_base)
 
     def _mock_response_for_state(self) -> str:
@@ -326,6 +329,7 @@ class DialogueManager:
     # Sanitization & Parsing Methods
     @staticmethod
     def clean_message_text(text: str) -> str:
+        """Strip control tags, leaked JSON, and markdown fences from assistant text."""
         return clean_message_text(text)
 
     def _parse_and_strip_quick_replies(self, text: str) -> Tuple[str, List[str]]:
@@ -336,6 +340,7 @@ class DialogueManager:
 
     # Dynamic Suggestions
     def generate_dynamic_suggestions(self, bot_message: str) -> List[str]:
+        """Generate contextual quick-reply suggestions tailored to the current dialogue state."""
         return generate_dynamic_suggestions(
             bot_message,
             extracted_slots=self.extracted_slots,
@@ -362,11 +367,13 @@ class DialogueManager:
         # 1. Non-blocking safety screening
         flags = screen_red_flags(user_utterance)
         if flags:
-            self.history.append({
-                "role": "assistant",
-                "content": SAFETY_RESPONSE_TEXT,
-                "origin": "safety",
-            })
+            self.history.append(
+                {
+                    "role": "assistant",
+                    "content": SAFETY_RESPONSE_TEXT,
+                    "origin": "safety",
+                }
+            )
             if self.case is not None and isinstance(self.case.extraction_meta, dict):
                 rf_list = self.case.extraction_meta.setdefault("red_flags", [])
                 for fl in flags:
@@ -377,12 +384,14 @@ class DialogueManager:
         if cleaned_input == "skip":
             self.state_machine.turn_count += 1
             self.state_machine.skip_current_slot()
-            self.history.append({
-                "role": "user",
-                "content": "Skip",
-                "turn_id": turn_id,
-                "captured": {},
-            })
+            self.history.append(
+                {
+                    "role": "user",
+                    "content": "Skip",
+                    "turn_id": turn_id,
+                    "captured": {},
+                }
+            )
             self.sync_to_case()
             return ""
 
@@ -407,12 +416,14 @@ class DialogueManager:
                         negated.append(dim_key)
 
             self.state_machine.skip_current_slot()
-            self.history.append({
-                "role": "user",
-                "content": "None of these",
-                "turn_id": turn_id,
-                "captured": {},
-            })
+            self.history.append(
+                {
+                    "role": "user",
+                    "content": "None of these",
+                    "turn_id": turn_id,
+                    "captured": {},
+                }
+            )
             self.sync_to_case()
             return ""
 
@@ -428,25 +439,29 @@ class DialogueManager:
             if new_items:
                 captured_diff[k] = new_items
 
-        self.history.append({
-            "role": "user",
-            "content": user_utterance,
-            "turn_id": turn_id,
-            "captured": captured_diff,
-        })
+        self.history.append(
+            {
+                "role": "user",
+                "content": user_utterance,
+                "turn_id": turn_id,
+                "captured": captured_diff,
+            }
+        )
 
         if self.case is not None and captured_diff and isinstance(self.case.extraction_meta, dict):
             meta_items = self.case.extraction_meta.setdefault("items", {})
             for dim_k, items_list in captured_diff.items():
                 dim_meta = meta_items.setdefault(dim_k, [])
                 for it in items_list:
-                    dim_meta.append({
-                        "text": it,
-                        "confidence": 1.0,
-                        "start": None,
-                        "end": None,
-                        "origin": "chat",
-                    })
+                    dim_meta.append(
+                        {
+                            "text": it,
+                            "confidence": 1.0,
+                            "start": None,
+                            "end": None,
+                            "origin": "chat",
+                        }
+                    )
 
         # Advance state machine
         self.state_machine.next_state(user_utterance, extracted_slots=new_slots)
@@ -472,7 +487,11 @@ class DialogueManager:
         if current_state == IntakeState.DONE:
             clean_reply = self._mock_response_for_state()
             self.history.append({"role": "assistant", "content": clean_reply, "origin": "scripted"})
-            self.current_suggestions = ["Everything looks accurate", "I'd like to check my answers", "No other symptoms"]
+            self.current_suggestions = [
+                "Everything looks accurate",
+                "I'd like to check my answers",
+                "No other symptoms",
+            ]
             return clean_reply
 
         clean_text, direct_options = self._parse_and_strip_quick_replies(raw_reply)

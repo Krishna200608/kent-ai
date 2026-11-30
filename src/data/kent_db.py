@@ -7,124 +7,18 @@ Repertory rubrics, hierarchical trees, and remedy associations.
 from __future__ import annotations
 
 import contextlib
-import os
 import re
 import sqlite3
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional, Union
 
-
-def get_db_path(explicit_path: Optional[Union[str, Path]] = None) -> Path:
-    """Resolve the path to the Kent repertory SQLite database file.
-    
-    Search order:
-    1. Explicit path parameter (if provided)
-    2. KENT_DB_PATH environment variable
-    3. data/raw/repertory.sqlite (relative to repository root)
-    4. kent_public_edition/repertory.sqlite (relative to repository root)
-    
-    Returns:
-        Absolute Path to existing repertory.sqlite database.
-        
-    Raises:
-        FileNotFoundError: If the database cannot be located in standard paths.
-    """
-    if explicit_path:
-        path = Path(explicit_path).resolve()
-        if path.is_file():
-            return path
-        raise FileNotFoundError(f"Specified database file not found: {path}")
-
-    env_path = os.environ.get("KENT_DB_PATH")
-    if env_path:
-        path = Path(env_path).resolve()
-        if path.is_file():
-            return path
-        raise FileNotFoundError(f"Database from KENT_DB_PATH not found: {path}")
-
-    current = Path(__file__).resolve().parent
-    # Traverse upwards to find repo root
-    search_dirs = [current] + list(current.parents)
-    for directory in search_dirs:
-        candidate_raw = directory / "data" / "raw" / "repertory.sqlite"
-        if candidate_raw.is_file():
-            return candidate_raw.resolve()
-        candidate_raw_bundle = directory / "data" / "raw" / "kent_public_edition" / "repertory.sqlite"
-        if candidate_raw_bundle.is_file():
-            return candidate_raw_bundle.resolve()
-        candidate_public = directory / "kent_public_edition" / "repertory.sqlite"
-        if candidate_public.is_file():
-            return candidate_public.resolve()
-
-    raise FileNotFoundError(
-        "Could not find repertory.sqlite in data/raw/ or kent_public_edition/. "
-        "Set KENT_DB_PATH environment variable or initialize the data layer."
-    )
-
-
-@contextlib.contextmanager
-def get_connection(
-    db_path: Optional[Union[str, Path]] = None,
-) -> Generator[sqlite3.Connection, None, None]:
-    """Provide a read-only SQLite database connection context.
-    
-    Args:
-        db_path: Optional path override for repertory.sqlite.
-        
-    Yields:
-        Read-only sqlite3.Connection with Row row_factory and query_only mode.
-    """
-    resolved_path = get_db_path(db_path)
-    uri_path = resolved_path.as_uri() + "?mode=ro"
-    conn = sqlite3.connect(uri_path, uri=True, timeout=30.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA query_only = ON")
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
-@dataclass(frozen=True)
-class Section:
-    """Represents a major anatomical/symptom chapter section in Kent's Repertory."""
-    id: int
-    name: str
-    printed_start: Optional[int]
-    printed_end: Optional[int]
-    pdf_start: Optional[int]
-    pdf_end: Optional[int]
-    group_name: Optional[str]
-    rubric_count: int
-
-
-@dataclass(frozen=True)
-class Rubric:
-    """Represents an individual clinical rubric in the repertory tree."""
-    id: int
-    parent_id: Optional[int]
-    section_id: int
-    depth: int
-    label: str
-    path: str
-    text: Optional[str]
-    start_pdf_page: Optional[int]
-    end_pdf_page: Optional[int]
-    order_index: Optional[int]
-
-
-@dataclass(frozen=True)
-class RemedyEntry:
-    """Represents a homeopathic remedy associated with a rubric."""
-    remedy_id: Optional[int]
-    rubric_id: int
-    abbreviation: Optional[str]
-    full_name: Optional[str]
-    normalized: Optional[str]
-    grade: int  # 3 = Bold/Caps, 2 = Italic, 1 = Plain/Roman
-    grade_basis: Optional[str]
-    confidence: Optional[float]
+from src.data.kent_models import (
+    RemedyEntry,
+    Rubric,
+    Section,
+    get_connection,
+    get_db_path,
+)
 
 
 class KentDB:
@@ -139,11 +33,11 @@ class KentDB:
         if not self.db_path.exists():
             return
         try:
-            with sqlite3.connect(self.db_path, timeout=10.0) as conn:
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_rubric_remedies_remedy_id ON rubric_remedies(remedy_id)"
-                )
-                conn.commit()
+            with contextlib.closing(sqlite3.connect(self.db_path, timeout=10.0)) as conn:
+                with conn:
+                    conn.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_rubric_remedies_remedy_id ON rubric_remedies(remedy_id)"
+                    )
         except sqlite3.OperationalError:
             pass  # Read-only filesystem or locked db
 
@@ -195,9 +89,7 @@ class KentDB:
             rank_by_specificity=rank_by_specificity,
         )
 
-    def get_mind_rubrics(
-        self, limit: Optional[int] = None, offset: int = 0
-    ) -> List[Dict[str, Any]]:
+    def get_mind_rubrics(self, limit: Optional[int] = None, offset: int = 0) -> List[Dict[str, Any]]:
         """Retrieve rubrics belonging to Section 1 (MIND)."""
         return get_mind_rubrics(limit, offset, self.db_path)
 
@@ -219,10 +111,10 @@ def get_sections(
     db_path: Optional[Union[str, Path]] = None,
 ) -> List[Dict[str, Any]]:
     """Return all 37 sections of Kent's Repertory with rubric counts.
-    
+
     Args:
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         List of dictionaries with section details and rubric counts.
     """
@@ -247,7 +139,7 @@ def get_rubrics(
     db_path: Optional[Union[str, Path]] = None,
 ) -> List[Dict[str, Any]]:
     """Fetch rubrics belonging to a given section with optional parent filtering.
-    
+
     Args:
         section_id: Section ID (1 = MIND, 2 = VERTIGO, etc.)
         parent_id: If provided, return only direct children of this rubric ID.
@@ -255,7 +147,7 @@ def get_rubrics(
         limit: Maximum rubrics to return. None returns all.
         offset: Row offset for pagination.
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         List of rubric dictionaries.
     """
@@ -287,11 +179,11 @@ def get_rubric_by_id(
     db_path: Optional[Union[str, Path]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Retrieve a single rubric record by its primary key.
-    
+
     Args:
         rubric_id: Rubric primary key ID.
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         Rubric dictionary, or None if not found.
     """
@@ -308,17 +200,17 @@ def get_rubric_path(
     db_path: Optional[Union[str, Path]] = None,
 ) -> str:
     """Retrieve the full hierarchical path string for a given rubric.
-    
+
     If the database row contains a pre-populated 'path' column, that is used;
     otherwise, the path is traversed recursively to the root.
-    
+
     Args:
         rubric_id: Rubric primary key ID.
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         Path string in the format "SECTION > PARENT > CHILD".
-        
+
     Raises:
         KeyError: If the rubric_id does not exist.
     """
@@ -328,7 +220,7 @@ def get_rubric_path(
         row = cursor.fetchone()
         if not row:
             raise KeyError(f"Rubric ID {rubric_id} not found in database.")
-        
+
         if row["path"]:
             return str(row["path"])
 
@@ -354,16 +246,16 @@ def get_remedies(
     db_path: Optional[Union[str, Path]] = None,
 ) -> List[Dict[str, Any]]:
     """Retrieve all homeopathic remedies associated with a given rubric.
-    
+
     Remedy grades are mapped according to classical Kent Repertory conventions:
     - Grade 3: Bold / Capitals (highest prominence / clinically confirmed)
     - Grade 2: Italics (moderately verified)
     - Grade 1: Roman / Plain text (clinical observation)
-    
+
     Args:
         rubric_id: Rubric primary key ID.
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         List of dictionaries with remedy details and assigned grades.
     """
@@ -402,7 +294,7 @@ def get_remedy_rubrics(
     rank_by_specificity: bool = False,
 ) -> List[Dict[str, Any]]:
     """Fetch top repertory rubrics containing this remedy.
-    
+
     Args:
         remedy_id: Remedy primary key ID.
         min_grade: Optional minimum grade filter (e.g., 3 for bold keynotes only).
@@ -410,7 +302,7 @@ def get_remedy_rubrics(
         db_path: Optional path to SQLite database.
         prioritize_mind: If True, MIND chapter rubrics are retrieved first.
         rank_by_specificity: If True, narrower characteristic rubrics (fewer remedies) appear first.
-        
+
     Returns:
         List of dictionaries with rubric details, remedy count, and remedy grade.
     """
@@ -444,7 +336,7 @@ def get_remedy_rubrics(
 
     sql += f" ORDER BY {', '.join(order_clauses)} LIMIT ?"
     params.append(int(limit))
-    
+
     with get_connection(db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(sql, params)
@@ -457,15 +349,15 @@ def get_mind_rubrics(
     db_path: Optional[Union[str, Path]] = None,
 ) -> List[Dict[str, Any]]:
     """Retrieve all rubrics under Section 1 (MIND).
-    
+
     In Kent's Repertory, Section 1 corresponds to mental and emotional symptoms,
     comprising exactly 4,933 rubrics in the digitized reference edition.
-    
+
     Args:
         limit: Optional maximum number of rubrics to return.
         offset: Offset index for pagination.
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         List of rubric dictionaries belonging to MIND.
     """
@@ -480,17 +372,17 @@ def search_rubrics(
     db_path: Optional[Union[str, Path]] = None,
 ) -> List[Dict[str, Any]]:
     """Search repertory rubrics by path and description.
-    
+
     Leverages SQLite FTS5 index (rubric_search) for fast prefix token matching,
     with automatic fallback to LIKE pattern matching.
-    
+
     Args:
         query: User search string (e.g., 'fear dark', 'anxiety evening').
         section_id: Optional section ID filter.
         limit: Maximum results to return (capped at 500).
         offset: Pagination offset.
         db_path: Optional path to SQLite database.
-        
+
     Returns:
         List of matching rubric dictionaries.
     """

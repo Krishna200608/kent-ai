@@ -21,18 +21,18 @@ from src.data.kent_db import KentDB
 
 def render_materia_medica_view(db: KentDB) -> None:
     """Render Tab 4: Materia Medica Index & Differential Remedy Comparison."""
-    st.html(
-        """
+    st.html("""
         <h2 class="kent-page-title">Materia Medica</h2>
         <div class="kent-subtitle">Browse cataloged remedies, Latin nomenclature, characteristic Grade 3 keynotes, and side-by-side differentials.</div>
         <div class="kent-spacer-md"></div>
-        """
-    )
+        """)
     tab_mm_browse, tab_mm_diff = st.tabs(["Materia Medica Index", "Differential Remedy Comparison"])
 
     with tab_mm_browse:
         with st.container(border=True):
-            st.html("<div class='kent-card-title'>Homeopathic Remedy Index &amp; MIND Keynotes</div><div class='kent-spacer-sm'></div>")
+            st.html(
+                "<div class='kent-card-title'>Homeopathic Remedy Index &amp; MIND Keynotes</div><div class='kent-spacer-sm'></div>"
+            )
 
             def _clear_rem_filter() -> None:
                 st.session_state.rem_filter_text = ""
@@ -79,7 +79,9 @@ def render_materia_medica_view(db: KentDB) -> None:
                 remedy_rows = cur.fetchall()
 
             if remedy_rows:
-                st.markdown(f"Found **{len(remedy_rows)}** cataloged {pluralize(len(remedy_rows), 'remedy', 'remedies', include_count=False)}:")
+                st.markdown(
+                    f"Found **{len(remedy_rows)}** cataloged {pluralize(len(remedy_rows), 'remedy', 'remedies', include_count=False)}:"
+                )
                 for row in remedy_rows:
                     r_id, abbr, name = row["id"], row["abbreviation"], row["full_name"]
                     total_count, mind_count = row["total_rubrics"], row["mind_rubrics"]
@@ -90,8 +92,7 @@ def render_materia_medica_view(db: KentDB) -> None:
                     with exp_rem:
                         col_reminfo, col_remact = st.columns([4, 2], vertical_alignment="center")
                         with col_reminfo:
-                            st.html(
-                                f"""
+                            st.html(f"""
                                 <div class="remedy-header-row">
                                     <span class="remedy-name-lg">{esc(disp_name)}</span>
                                     <span class="remedy-abbr-chip">{esc(abbr)}</span>
@@ -100,12 +101,16 @@ def render_materia_medica_view(db: KentDB) -> None:
                                         <span class="status-pill"><strong>{total_count:,}</strong> across chapters</span>
                                     </div>
                                 </div>
-                                """
-                            )
+                                """)
                         with col_remact:
                             c_dlg_btn, c_tray_btn = st.columns(2)
                             with c_dlg_btn:
-                                if st.button("Inspect Details", key=f"btn_mm_insp_{r_id}", width="stretch", help="Open Materia Medica dialog"):
+                                if st.button(
+                                    "Inspect Details",
+                                    key=f"btn_mm_insp_{r_id}",
+                                    width="stretch",
+                                    help="Open Materia Medica dialog",
+                                ):
                                     show_remedy_dialog(r_id, db)
                             with c_tray_btn:
                                 tray = st.session_state.get("case_tray", {"rubrics": [], "remedies": []})
@@ -115,21 +120,27 @@ def render_materia_medica_view(db: KentDB) -> None:
                                     st.button("Added", key=rem_btn_key, disabled=True, width="stretch")
                                 else:
                                     if st.button("+ Add to tray", key=rem_btn_key, width="stretch", type="primary"):
-                                        tray["remedies"].append({
-                                            "id": r_id,
-                                            "abbreviation": abbr,
-                                            "full_name": name or abbr,
-                                            "mind_rubrics": mind_count,
-                                            "total_rubrics": total_count,
-                                        })
+                                        tray["remedies"].append(
+                                            {
+                                                "id": r_id,
+                                                "abbreviation": abbr,
+                                                "full_name": name or abbr,
+                                                "mind_rubrics": mind_count,
+                                                "total_rubrics": total_count,
+                                            }
+                                        )
                                         st.toast(f"Added {abbr} to case tray.")
                                         st.rerun()
 
-                        keynotes = db.get_remedy_rubrics(r_id, min_grade=3, limit=14, prioritize_mind=prioritize_mind, rank_by_specificity=True)
+                        keynotes = db.get_remedy_rubrics(
+                            r_id, min_grade=3, limit=14, prioritize_mind=prioritize_mind, rank_by_specificity=True
+                        )
                         if not keynotes:
                             st.write("No Grade 3 keynote rubrics cataloged for this remedy.")
                         else:
-                            st.markdown(f"**Characteristic Grade 3 Keynotes ({pluralize(len(keynotes), 'keynote', 'keynotes')}):**")
+                            st.markdown(
+                                f"**Characteristic Grade 3 Keynotes ({pluralize(len(keynotes), 'keynote', 'keynotes')}):**"
+                            )
                             for kn in keynotes:
                                 kn_id = kn.get("rubric_id")
                                 is_mind_kn = kn.get("section_name") == "MIND" or str(kn["path"]).startswith("MIND")
@@ -149,9 +160,13 @@ def render_materia_medica_view(db: KentDB) -> None:
                                     f"</div>"
                                 )
             else:
-                st.html("<div class='kent-empty-state'>No remedies matched your filter. Try a Latin name or abbreviation such as Ars, Puls, or Lach.</div>")
+                st.html(
+                    "<div class='kent-empty-state'>No remedies matched your filter. Try a Latin name or abbreviation such as Ars, Puls, or Lach.</div>"
+                )
         else:
-            st.html("<div class='kent-empty-state'>Enter a remedy abbreviation or botanical name above to browse its MIND keynotes.</div>")
+            st.html(
+                "<div class='kent-empty-state'>Enter a remedy abbreviation or botanical name above to browse its MIND keynotes.</div>"
+            )
 
     with tab_mm_diff:
         render_remedy_comparison(db)

@@ -30,6 +30,7 @@ def test_render_slot_badges_empty_and_filled(monkeypatch):
 
     # Mock st.markdown and st.html
     import streamlit as st
+
     monkeypatch.setattr(st, "markdown", lambda text, **kw: rendered_markdown.append(text))
     if hasattr(st, "html"):
         monkeypatch.setattr(st, "html", lambda text, **kw: rendered_markdown.append(text))
@@ -65,9 +66,7 @@ def test_patient_report_markdown_and_json_exports():
         patient_id="TEST_CLINICAL_01",
         transcript="Severe throbbing headache worse from sun",
         dimensions={"location": ["head"], "sensation": ["throbbing"]},
-        matched_rubrics=[
-            {"rubric_id": 2797, "path": "HEAD > PAIN > sun, from", "similarity": 0.91}
-        ],
+        matched_rubrics=[{"rubric_id": 2797, "path": "HEAD > PAIN > sun, from", "similarity": 0.91}],
         ranked_remedies=[
             {
                 "remedy_id": 1,
@@ -92,13 +91,20 @@ def test_patient_report_markdown_and_json_exports():
 def test_render_rubric_card_mind_badge(monkeypatch):
     """Verify that render_rubric_card displays an explicit MIND chapter badge for MIND rubrics."""
     import streamlit as st
+
     html_rendered = []
     monkeypatch.setattr(st, "html", lambda text, **kw: html_rendered.append(text))
+
     # Mock expander
     class DummyExpander:
         open = True
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
     monkeypatch.setattr(st, "expander", lambda *args, **kw: DummyExpander())
 
     db = KentDB()
@@ -131,6 +137,7 @@ def test_render_rubric_card_mind_badge(monkeypatch):
 def test_render_rubric_card_safe_id_handling(monkeypatch):
     """Verify render_rubric_card handles None, string prefix, and invalid IDs without crashing."""
     import streamlit as st
+
     html_rendered = []
     writes = []
     monkeypatch.setattr(st, "html", lambda text, **kw: html_rendered.append(text))
@@ -138,15 +145,22 @@ def test_render_rubric_card_safe_id_handling(monkeypatch):
     monkeypatch.setattr(st, "markdown", lambda text, **kw: None)
 
     class DummyColumns:
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
 
     monkeypatch.setattr(st, "columns", lambda n: [DummyColumns() for _ in range(n)])
 
     class DummyExpander:
         open = True
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
 
     monkeypatch.setattr(st, "expander", lambda *args, **kw: DummyExpander())
 
@@ -166,6 +180,7 @@ def test_render_rubric_card_safe_id_handling(monkeypatch):
     writes.clear()
     render_rubric_card({"id": "corrupted_id", "path": "MIND > UNKNOWN"}, db)
     assert any("No remedies cataloged" in w for w in writes)
+
 
 def test_format_chat_transcript():
     """Verify format_chat_transcript compiles clean, structured debug output."""
@@ -225,8 +240,12 @@ def test_check_ollama_online_and_caching(monkeypatch):
 
     class DummyResponse:
         status = 200
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
 
     class DummyOpener:
         def open(self, req, timeout=None):
@@ -235,6 +254,7 @@ def test_check_ollama_online_and_caching(monkeypatch):
     monkeypatch.setattr("urllib.request.build_opener", lambda *args: DummyOpener())
     # Clear cache to verify fresh call
     import streamlit as st
+
     st.cache_data.clear()
     assert check_ollama_online("http://127.0.0.1:11434") is True
 
@@ -300,5 +320,3 @@ def test_render_header_dynamic(monkeypatch):
 
     assert len(html_captured) == 1
     assert "Offline Fallback (ollama serve)" in html_captured[0]
-
-

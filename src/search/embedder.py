@@ -29,7 +29,7 @@ class RubricEmbedder:
         mock_mode: bool = False,
     ) -> None:
         """Initialize embedder with model and device configuration.
-        
+
         Args:
             model_name: HuggingFace model identifier. Defaults to all-MiniLM-L6-v2.
             device: 'cpu', 'cuda', or 'auto'.
@@ -47,7 +47,7 @@ class RubricEmbedder:
         self._model = None
 
     @property
-    def model(self):
+    def model(self) -> Optional[Any]:
         """Lazy loader for SentenceTransformer model."""
         if self._model is None and not self.mock_mode:
             try:
@@ -95,12 +95,12 @@ class RubricEmbedder:
         show_progress_bar: bool = False,
     ) -> np.ndarray:
         """Generate normalized vector embeddings for a list of strings.
-        
+
         Args:
             texts: List of text strings to embed.
             batch_size: Encoding batch size.
             show_progress_bar: If True, display tqdm progress bar.
-            
+
         Returns:
             np.ndarray of shape (len(texts), EMBEDDING_DIM).
         """
@@ -121,10 +121,10 @@ class RubricEmbedder:
 
     def embed_query(self, query: str) -> np.ndarray:
         """Embed a single query string for semantic vector search.
-        
+
         Args:
             query: User symptom query or narrative phrase.
-            
+
         Returns:
             1D numpy array of shape (EMBEDDING_DIM,).
         """

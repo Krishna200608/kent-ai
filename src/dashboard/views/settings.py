@@ -35,13 +35,11 @@ from src.models.case import ClinicalCase
 
 def render_settings_view(is_tab_open: bool = True) -> None:
     """Render Tab 6: Appearance, Consultation Preferences, Data Management, and Developer Controls."""
-    st.html(
-        """
+    st.html("""
         <h2 class="kent-page-title">Settings</h2>
         <div class="kent-subtitle">Manage appearance, consultation defaults, local backups, and developer options.</div>
         <div class="kent-spacer-md"></div>
-        """
-    )
+        """)
 
     c_left, c_right = st.columns(2)
 
@@ -102,11 +100,7 @@ def render_settings_view(is_tab_open: bool = True) -> None:
             ack_status = st.session_state.get("has_acknowledged_disclaimer", False)
             c_ack_label, c_ack_btn = st.columns(2)
             with c_ack_label:
-                st.caption(
-                    "Clinical Notice: **Acknowledged**"
-                    if ack_status
-                    else "Clinical Notice: **Pending**"
-                )
+                st.caption("Clinical Notice: **Acknowledged**" if ack_status else "Clinical Notice: **Pending**")
             with c_ack_btn:
                 if ack_status and st.button("Reset Notice", key="btn_reset_disclaimer", width="stretch"):
                     st.session_state["has_acknowledged_disclaimer"] = False
@@ -187,9 +181,7 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                     check_ollama_online.clear()
                     get_ollama_latency.clear()
                     test_ok, test_lat = get_ollama_latency()
-                    st.toast(
-                        f"Ollama Online - {test_lat:.0f}ms" if test_ok else "Ollama Offline"
-                    )
+                    st.toast(f"Ollama Online - {test_lat:.0f}ms" if test_ok else "Ollama Offline")
                     st.rerun()
 
     # 3. Data Management & Backups
@@ -197,13 +189,21 @@ def render_settings_view(is_tab_open: bool = True) -> None:
         if not is_tab_open:
             return
         with st.container(border=True):
-            st.html('<div class="kent-card-title">Data Management &amp; Backups</div><div class="kent-spacer-sm"></div>')
+            st.html(
+                '<div class="kent-card-title">Data Management &amp; Backups</div><div class="kent-spacer-sm"></div>'
+            )
             all_cases_meta = list_cases(limit=1000)
             total_cases = len(all_cases_meta)
             act_cnt = sum(1 for c in all_cases_meta if c.get("status") not in ("ARCHIVED", "DRAFT_EMPTY"))
             arc_cnt = sum(1 for c in all_cases_meta if c.get("status") == "ARCHIVED")
-            drf_cnt = sum(1 for c in all_cases_meta if c.get("status") == "DRAFT_EMPTY" or (c.get("status") == "DRAFT" and c.get("total_symptoms", 0) == 0))
-            st.markdown(f"Local consultation storage holds **{total_cases}** cases ({act_cnt} active &middot; {arc_cnt} archived &middot; {drf_cnt} empty drafts).")
+            drf_cnt = sum(
+                1
+                for c in all_cases_meta
+                if c.get("status") == "DRAFT_EMPTY" or (c.get("status") == "DRAFT" and c.get("total_symptoms", 0) == 0)
+            )
+            st.markdown(
+                f"Local consultation storage holds **{total_cases}** cases ({act_cnt} active &middot; {arc_cnt} archived &middot; {drf_cnt} empty drafts)."
+            )
 
             # Export All Cases Backup (On-Demand)
             backup_key = "settings_backup_cache"
@@ -255,11 +255,20 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                     cases_to_import = import_data.get("cases", [])
                     if isinstance(cases_to_import, list) and cases_to_import:
                         existing_ids = {m["case_id"] for m in all_cases_meta}
-                        dup_count = sum(1 for c in cases_to_import if isinstance(c, dict) and c.get("case_id") in existing_ids)
-                        st.info(f"Backup file contains **{len(cases_to_import)}** cases ({dup_count} duplicate IDs will be updated).")
+                        dup_count = sum(
+                            1 for c in cases_to_import if isinstance(c, dict) and c.get("case_id") in existing_ids
+                        )
+                        st.info(
+                            f"Backup file contains **{len(cases_to_import)}** cases ({dup_count} duplicate IDs will be updated)."
+                        )
 
                         slot_imp = st.empty()
-                        if slot_imp.button(f"Confirm Import of {len(cases_to_import)} Cases", type="primary", width="stretch", key="btn_confirm_import"):
+                        if slot_imp.button(
+                            f"Confirm Import of {len(cases_to_import)} Cases",
+                            type="primary",
+                            width="stretch",
+                            key="btn_confirm_import",
+                        ):
                             with busy_slot(slot_imp, "Importing...", key="btn_confirm_import", type="primary"):
                                 with st.spinner("Writing cases to SQLite...", show_time=True):
                                     imported_count = 0
@@ -285,7 +294,7 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                     key="settings_delete_confirm_text",
                     placeholder="DELETE ALL",
                 )
-                can_delete = (confirm_typed.strip() == "DELETE ALL")
+                can_delete = confirm_typed.strip() == "DELETE ALL"
                 slot_purge = st.empty()
                 if slot_purge.button(
                     "Permanently Delete All Cases",
@@ -304,8 +313,7 @@ def render_settings_view(is_tab_open: bool = True) -> None:
 
         # 4. About & System Information
         with st.container(border=True):
-            st.html(
-                f"""
+            st.html(f"""
                 <div class="kent-card-title">About Kent-AI</div>
                 <div class="kent-spacer-sm"></div>
                 <div class="settings-about-list">
@@ -315,5 +323,4 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                     <div><strong>Repertory Database:</strong> 74,513 rubrics (<code>data/raw/repertory.sqlite</code>)</div>
                     <div><strong>Privacy Guarantee:</strong> 100% On-Device Processing &middot; Zero Network Egress</div>
                 </div>
-                """
-            )
+                """)

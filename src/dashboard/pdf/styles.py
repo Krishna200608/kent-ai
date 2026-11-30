@@ -11,19 +11,19 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 # ---------------------------------------------------------------------------
 # Design System & Color Palette (Modern Executive Clinical)
 # ---------------------------------------------------------------------------
-PRIMARY_DARK = colors.HexColor("#0F172A")    # Deep Midnight Slate (Header / Banners)
-BRAND_EMERALD = colors.HexColor("#065F46")   # Rich Kent Emerald (Primary Brand)
+PRIMARY_DARK = colors.HexColor("#0F172A")  # Deep Midnight Slate (Header / Banners)
+BRAND_EMERALD = colors.HexColor("#065F46")  # Rich Kent Emerald (Primary Brand)
 ACCENT_EMERALD = colors.HexColor("#059669")  # Vibrant Mint Emerald (Accents, Rules)
-LIGHT_EMERALD = colors.HexColor("#ECFDF5")   # Soft Mint Tint (Simillimum Highlight)
+LIGHT_EMERALD = colors.HexColor("#ECFDF5")  # Soft Mint Tint (Simillimum Highlight)
 BORDER_EMERALD = colors.HexColor("#10B981")  # Active Emerald Border
-GOLD_AMBER = colors.HexColor("#B45309")      # Deep Amber / Gold (Badges)
-LIGHT_AMBER = colors.HexColor("#FEF3C7")     # Light Amber Pill
-SLATE_HEADER = colors.HexColor("#1E293B")    # Table Column Headers
-SLATE_TEXT = colors.HexColor("#1F2937")      # Primary Readable Body Text
-SLATE_MUTED = colors.HexColor("#64748B")     # Secondary Labels & Meta
-CARD_BG = colors.HexColor("#F8FAFC")         # Polished Card Background
-CARD_ALT_ROW = colors.HexColor("#F1F5F9")    # Subtle Alternating Row
-BORDER_SUBTLE = colors.HexColor("#E2E8F0")   # Crisp Dividing Rules
+GOLD_AMBER = colors.HexColor("#B45309")  # Deep Amber / Gold (Badges)
+LIGHT_AMBER = colors.HexColor("#FEF3C7")  # Light Amber Pill
+SLATE_HEADER = colors.HexColor("#1E293B")  # Table Column Headers
+SLATE_TEXT = colors.HexColor("#1F2937")  # Primary Readable Body Text
+SLATE_MUTED = colors.HexColor("#64748B")  # Secondary Labels & Meta
+CARD_BG = colors.HexColor("#F8FAFC")  # Polished Card Background
+CARD_ALT_ROW = colors.HexColor("#F1F5F9")  # Subtle Alternating Row
+BORDER_SUBTLE = colors.HexColor("#E2E8F0")  # Crisp Dividing Rules
 
 # Backwards-compatible aliases
 _PRIMARY_DARK = PRIMARY_DARK

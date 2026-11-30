@@ -73,7 +73,7 @@ class PipelineEvaluator:
         self.tagger = BIOTagger(categories=self.DIMENSIONS)
         self.ner = SymptomNER(model_path=model_path, mock_mode=mock_mode, device=device)
         self.resolver = SymptomResolver(mock_mode=mock_mode)
-        
+
         embedder = RubricEmbedder(mock_mode=mock_mode)
         self.vector_store = RubricVectorStore(embedder=embedder)
         self.ranker = RemedyRanker()
@@ -86,13 +86,13 @@ class PipelineEvaluator:
         show_progress: bool = True,
     ) -> Dict[str, Any]:
         """Run full evaluation suite on test dataset.
-        
+
         Args:
             test_file: Path to test.jsonl.
             limit: Optional sample limit.
             batch_size: Evaluation batch size.
             show_progress: Whether to log periodic progress.
-            
+
         Returns:
             Dictionary containing metrics, confusion breakdown, and metadata.
         """
@@ -194,9 +194,7 @@ class PipelineEvaluator:
             cand_dict: Dict[int, Dict[str, Any]] = {}
             for q in search_queries[:5]:
                 try:
-                    cands = self.vector_store.query(
-                        clean_repertory_ocr_text(q), top_k=20, section_id=1
-                    )
+                    cands = self.vector_store.query(clean_repertory_ocr_text(q), top_k=20, section_id=1)
                     for cand in cands:
                         r_id = cand["rubric_id"]
                         if r_id not in cand_dict or cand["similarity"] > cand_dict[r_id]["similarity"]:
@@ -237,9 +235,7 @@ class PipelineEvaluator:
 
                 ranked_remedies = self.ranker.rank(ranked_cands[:20], top_n=10)
                 pred_rems_norm = [
-                    normalize_remedy_name(r["abbreviation"])
-                    for r in ranked_remedies
-                    if r.get("abbreviation")
+                    normalize_remedy_name(r["abbreviation"]) for r in ranked_remedies if r.get("abbreviation")
                 ]
 
                 # Check top-1, top-3, top-5 hits
@@ -291,20 +287,10 @@ class PipelineEvaluator:
         rem_acc_3 = (float(remedy_hits_3) / remedy_eval_cases) if remedy_eval_cases > 0 else 0.0
         rem_acc_5 = (float(remedy_hits_5) / remedy_eval_cases) if remedy_eval_cases > 0 else 0.0
 
-        set_precision = (
-            set_tp_total / (set_tp_total + set_fp_total)
-            if (set_tp_total + set_fp_total) > 0
-            else 0.0
-        )
-        set_recall = (
-            set_tp_total / (set_tp_total + set_fn_total)
-            if (set_tp_total + set_fn_total) > 0
-            else 0.0
-        )
+        set_precision = set_tp_total / (set_tp_total + set_fp_total) if (set_tp_total + set_fp_total) > 0 else 0.0
+        set_recall = set_tp_total / (set_tp_total + set_fn_total) if (set_tp_total + set_fn_total) > 0 else 0.0
         set_micro_f1 = (
-            (2 * set_precision * set_recall) / (set_precision + set_recall)
-            if (set_precision + set_recall) > 0
-            else 0.0
+            (2 * set_precision * set_recall) / (set_precision + set_recall) if (set_precision + set_recall) > 0 else 0.0
         )
 
         results: Dict[str, Any] = {
@@ -406,50 +392,50 @@ class PipelineEvaluator:
                     f"| `{dim}` | {desc} | {d['precision'] * 100:.1f}% | {d['recall'] * 100:.1f}% | **{d['f1'] * 100:.1f}%** | {d['support']:,} |"
                 )
 
-        md.extend([
-            "",
-            "---",
-            "",
-            "## 3. Stage 2: Dense Semantic Rubric Retrieval",
-            "",
-            "Dense semantic vectors (`all-MiniLM-L6-v2`, 384 dimensions) query ChromaDB persistent index over 74,513 rubrics:",
-            "",
-            "| Metric | Formula | Achieved Score |",
-            "| :--- | :--- | :--- |",
-            f"| **Recall@1** | $\\mathbb{{I}}(\\text{{target}} = \\text{{rank}}_1)$ | **{m['top1_rubric_recall'] * 100:.2f}%** |",
-            f"| **Recall@5** | $\\mathbb{{I}}(\\text{{target}} \\in \\text{{Top-5}})$ | **{m['top5_rubric_recall'] * 100:.2f}%** |",
-            f"| **Recall@10** | $\\mathbb{{I}}(\\text{{target}} \\in \\text{{Top-10}})$ | **{m['top10_rubric_recall'] * 100:.2f}%** |",
-            f"| **Recall@20** | $\\mathbb{{I}}(\\text{{target}} \\in \\text{{Top-20}})$ | **{m['top20_rubric_recall'] * 100:.2f}%** |",
-            f"| **MRR** | $\\frac{{1}}{{|D|}} \\sum_{{i=1}}^{{|D|}} \\frac{{1}}{{\\text{{rank}}_i}}$ | **{m['mean_reciprocal_rank']:.4f}** |",
-            "",
-            "---",
-            "",
-            "## 4. Stage 3: Homeopathic Remedy Indication Accuracy",
-            "",
-            f"Evaluated on {m.get('remedy_eval_cases', 0):,} cases with documented remedy ground truth:",
-            "",
-            "| Evaluation Cutoff | Target Simillimum Capture Rate |",
-            "| :--- | :--- |",
-            f"| **Top-1 Remedy Accuracy** | **{m['simillimum_acc_top1'] * 100:.2f}%** |",
-            f"| **Top-3 Remedy Accuracy** | **{m['simillimum_acc_top3'] * 100:.2f}%** |",
-            f"| **Top-5 Remedy Accuracy** | **{m['simillimum_acc_top5'] * 100:.2f}%** |",
-            "",
-            "---",
-            "",
-            "## 5. Verification Command",
-            "",
-            "```powershell",
-            f".venv\\Scripts\\python.exe scripts/evaluate.py --test-file {results.get('dataset', 'data/processed/test.jsonl')}",
-            "```",
-        ])
+        md.extend(
+            [
+                "",
+                "---",
+                "",
+                "## 3. Stage 2: Dense Semantic Rubric Retrieval",
+                "",
+                "Dense semantic vectors (`all-MiniLM-L6-v2`, 384 dimensions) query ChromaDB persistent index over 74,513 rubrics:",
+                "",
+                "| Metric | Formula | Achieved Score |",
+                "| :--- | :--- | :--- |",
+                f"| **Recall@1** | $\\mathbb{{I}}(\\text{{target}} = \\text{{rank}}_1)$ | **{m['top1_rubric_recall'] * 100:.2f}%** |",
+                f"| **Recall@5** | $\\mathbb{{I}}(\\text{{target}} \\in \\text{{Top-5}})$ | **{m['top5_rubric_recall'] * 100:.2f}%** |",
+                f"| **Recall@10** | $\\mathbb{{I}}(\\text{{target}} \\in \\text{{Top-10}})$ | **{m['top10_rubric_recall'] * 100:.2f}%** |",
+                f"| **Recall@20** | $\\mathbb{{I}}(\\text{{target}} \\in \\text{{Top-20}})$ | **{m['top20_rubric_recall'] * 100:.2f}%** |",
+                f"| **MRR** | $\\frac{{1}}{{|D|}} \\sum_{{i=1}}^{{|D|}} \\frac{{1}}{{\\text{{rank}}_i}}$ | **{m['mean_reciprocal_rank']:.4f}** |",
+                "",
+                "---",
+                "",
+                "## 4. Stage 3: Homeopathic Remedy Indication Accuracy",
+                "",
+                f"Evaluated on {m.get('remedy_eval_cases', 0):,} cases with documented remedy ground truth:",
+                "",
+                "| Evaluation Cutoff | Target Simillimum Capture Rate |",
+                "| :--- | :--- |",
+                f"| **Top-1 Remedy Accuracy** | **{m['simillimum_acc_top1'] * 100:.2f}%** |",
+                f"| **Top-3 Remedy Accuracy** | **{m['simillimum_acc_top3'] * 100:.2f}%** |",
+                f"| **Top-5 Remedy Accuracy** | **{m['simillimum_acc_top5'] * 100:.2f}%** |",
+                "",
+                "---",
+                "",
+                "## 5. Verification Command",
+                "",
+                "```powershell",
+                f".venv\\Scripts\\python.exe scripts/evaluate.py --test-file {results.get('dataset', 'data/processed/test.jsonl')}",
+                "```",
+            ]
+        )
 
         return "\n".join(md)
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(
-        description="Comprehensive Academic Evaluation Suite for Kent-AI Pipeline."
-    )
+    parser = argparse.ArgumentParser(description="Comprehensive Academic Evaluation Suite for Kent-AI Pipeline.")
     parser.add_argument(
         "--test-file",
         type=str,

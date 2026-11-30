@@ -190,8 +190,6 @@ class TestSpeechTranscriberAndPipelineIntegration:
         assert "Voice dictation" in ctrl.options
         ctrl.set_value("Voice dictation").run()
         assert not at.exception
-        transcribe_btn = next(
-            (b for b in at.button if "Transcribe" in b.label), None
-        )
+        transcribe_btn = next((b for b in at.button if "Transcribe" in b.label), None)
         assert transcribe_btn is not None
         assert transcribe_btn.disabled is True

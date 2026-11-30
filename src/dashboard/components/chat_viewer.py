@@ -33,9 +33,7 @@ logger = logging.getLogger("chat_viewer")
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 _ASSISTANT_SVG = _ASSETS_DIR / "assistant_avatar.svg"
 _USER_SVG = _ASSETS_DIR / "user_avatar.svg"
-ASSISTANT_AVATAR = (
-    str(_ASSISTANT_SVG.resolve()) if _ASSISTANT_SVG.is_file() else "assistant"
-)
+ASSISTANT_AVATAR = str(_ASSISTANT_SVG.resolve()) if _ASSISTANT_SVG.is_file() else "assistant"
 USER_AVATAR = str(_USER_SVG.resolve()) if _USER_SVG.is_file() else "user"
 
 # Re-exports for 100% backward compatibility
@@ -60,9 +58,7 @@ def render_chat_interface(dm: DialogueManager) -> None:
     active_case = st.session_state.get("current_case")
 
     # 1. Dialogue Console Header Row
-    is_llm_online = check_ollama_online(
-        getattr(dm, "api_base", "http://127.0.0.1:11434")
-    )
+    is_llm_online = check_ollama_online(getattr(dm, "api_base", "http://127.0.0.1:11434"))
     if is_llm_online and hasattr(dm, "api_base"):
         dm.api_base = "http://127.0.0.1:11434"
 
@@ -165,14 +161,9 @@ def render_chat_interface(dm: DialogueManager) -> None:
                 st.markdown(input_to_process)
 
             with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
-                st.html(
-                    "<div class='chat-msg-header'>"
-                    "<span class='chat-author-assistant'>Kent-AI</span>"
-                    "</div>"
-                )
+                st.html("<div class='chat-msg-header'>" "<span class='chat-author-assistant'>Kent-AI</span>" "</div>")
                 thinking_box = st.empty()
-                thinking_box.html(
-                    f"""
+                thinking_box.html(f"""
                     <div class="skeleton-thinking-bubble">
                         <div class="skeleton-thinking-title">
                             <span class="status-dot"></span>
@@ -183,8 +174,7 @@ def render_chat_interface(dm: DialogueManager) -> None:
                         <div class="skeleton-shimmer-line line-2"></div>
                         <div class="skeleton-shimmer-line line-3"></div>
                     </div>
-                    """
-                )
+                    """)
 
                 prompt = dm.prepare_turn(input_to_process)
 
@@ -202,11 +192,7 @@ def render_chat_interface(dm: DialogueManager) -> None:
 
                 st.session_state.chat_is_streaming = True
                 try:
-                    st.write_stream(
-                        _stream_with_thinking(
-                            dm.visible_only(dm.stream_reply(prompt), raw)
-                        )
-                    )
+                    st.write_stream(_stream_with_thinking(dm.visible_only(dm.stream_reply(prompt), raw)))
                 except Exception as err:
                     logger.warning("Error streaming assistant reply: %s", err)
                     dm.last_call_failed = True

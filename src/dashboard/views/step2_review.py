@@ -9,6 +9,7 @@ Provides:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from typing import Any, Dict, List
 import streamlit as st
@@ -50,9 +51,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
     missing_dims: List[str] = []
     if not current_case.dimensions.get("mental"):
         missing_dims.append("Mental & Emotional Generals")
-    if not current_case.dimensions.get(
-        "modality_agg"
-    ) and not current_case.dimensions.get("modality_amel"):
+    if not current_case.dimensions.get("modality_agg") and not current_case.dimensions.get("modality_amel"):
         missing_dims.append("Modalities (Aggravation / Amelioration)")
 
     if missing_dims:
@@ -67,9 +66,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
         try:
             from src.pipeline.case_summarizer import CaseSummarizer
 
-            current_case.clinical_summary = CaseSummarizer().generate_summary(
-                current_case
-            )
+            current_case.clinical_summary = CaseSummarizer().generate_summary(current_case)
             save_case(current_case)
             case_sum = current_case.clinical_summary
         except Exception as err:
@@ -77,13 +74,9 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
 
     if case_sum:
         with st.container(border=True):
-            col_sum_title, col_sum_acts = st.columns(
-                [4, 2], vertical_alignment="center"
-            )
+            col_sum_title, col_sum_acts = st.columns([4, 2], vertical_alignment="center")
             with col_sum_title:
-                st.html(
-                    "<div class='kent-card-title'>Patient Clinical Case Summary</div>"
-                )
+                st.html("<div class='kent-card-title'>Patient Clinical Case Summary</div>")
             with col_sum_acts:
                 slot_regen = st.empty()
                 if slot_regen.button(
@@ -98,15 +91,11 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                         key="btn_regen_summary_step2",
                         type="secondary",
                     ):
-                        with st.spinner(
-                            "Synthesizing patient summary...", show_time=True
-                        ):
+                        with st.spinner("Synthesizing patient summary...", show_time=True):
                             from src.pipeline.case_summarizer import CaseSummarizer
 
-                            current_case.clinical_summary = (
-                                CaseSummarizer().generate_summary(
-                                    current_case, use_llm=True
-                                )
+                            current_case.clinical_summary = CaseSummarizer().generate_summary(
+                                current_case, use_llm=True
                             )
                             save_case(current_case)
                             st.toast("Regenerated clinical summary.")
@@ -117,23 +106,17 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                     <div class="narrative-box">{esc(getattr(current_case, "clinical_summary", ""))}</div>
                 </div>
                 """)
-            with st.expander(
-                "Edit Clinical Summary (Physician Adjustments)", expanded=False
-            ):
+            with st.expander("Edit Clinical Summary (Physician Adjustments)", expanded=False):
                 edited_sum = st.text_area(
                     "Adjust case summary for medical records:",
                     value=getattr(current_case, "clinical_summary", ""),
                     height=90,
                     key="ta_edit_sum_step2",
                 )
-                col_save_btn, col_save_cap = st.columns(
-                    [1.5, 2], vertical_alignment="center"
-                )
+                col_save_btn, col_save_cap = st.columns([1.5, 2], vertical_alignment="center")
                 with col_save_btn:
                     slot_save_sum = st.empty()
-                    if slot_save_sum.button(
-                        "Save Edited Summary", key="btn_save_sum_step2", type="primary"
-                    ):
+                    if slot_save_sum.button("Save Edited Summary", key="btn_save_sum_step2", type="primary"):
                         with busy_slot(
                             slot_save_sum,
                             "Saving...",
@@ -166,9 +149,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
     for idx, dim in enumerate(canonical_dims):
         target_col = cols[idx % 4]
         internal_k = dim.internal_key
-        placeholder_txt = dim_placeholders.get(
-            internal_k, f"e.g. add {dim.label.lower()}..."
-        )
+        placeholder_txt = dim_placeholders.get(internal_k, f"e.g. add {dim.label.lower()}...")
 
         badge_cls = {
             "location": "badge-loc",
@@ -184,13 +165,9 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
             with st.container(border=True):
                 star_text = ""
                 if dim.is_paramount:
-                    star_text = (
-                        " &middot; <span class='dim-flag-paramount'>Paramount</span>"
-                    )
+                    star_text = " &middot; <span class='dim-flag-paramount'>Paramount</span>"
                 elif dim.is_recommended:
-                    star_text = (
-                        " &middot; <span class='dim-flag-rec'>Recommended</span>"
-                    )
+                    star_text = " &middot; <span class='dim-flag-rec'>Recommended</span>"
 
                 st.html(f"""
                     <div class="dim-card-header">
@@ -205,17 +182,16 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                     st.caption("None recorded")
                 else:
                     for s_idx, s_val in enumerate(items):
-                        c_txt, c_del = st.columns(
-                            [3.8, 1.2], vertical_alignment="center"
-                        )
+                        c_txt, c_del = st.columns([3.8, 1.2], vertical_alignment="center")
                         with c_txt:
                             st.html(
                                 f'<span class="badge badge-trunc {badge_cls}" title="{esc(s_val)}">{esc(s_val)}</span>'
                             )
                         with c_del:
+                            val_digest = hashlib.sha1(s_val.encode("utf-8")).hexdigest()[:8]
                             if st.button(
                                 "Remove",
-                                key=f"del_{internal_k}_{s_idx}_{abs(hash(s_val)) % 10000}",
+                                key=f"del_{internal_k}_{s_idx}_{val_digest}",
                                 help=f"Remove '{s_val}'",
                             ):
                                 current_case.remove_symptom(internal_k, s_val)
@@ -230,9 +206,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                     placeholder=placeholder_txt,
                     label_visibility="collapsed",
                 )
-                if st.button(
-                    f"+ Add to {dim.code}", key=f"btn_add_{internal_k}", width="stretch"
-                ):
+                if st.button(f"+ Add to {dim.code}", key=f"btn_add_{internal_k}", width="stretch"):
                     if new_item.strip():
                         current_case.add_symptom(internal_k, new_item.strip())
                         save_case(current_case)
@@ -259,9 +233,7 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                 shortcut="Ctrl+Enter",
                 help="Search Kent's Repertory and compute classical totality ranking",
             ):
-                with busy_slot(
-                    slot_rep, "Analyzing rubrics...", key="btn_run_rep", type="primary"
-                ):
+                with busy_slot(slot_rep, "Analyzing rubrics...", key="btn_run_rep", type="primary"):
                     with st.spinner(
                         "Searching Kent's Repertory and computing totality scores...",
                         show_time=True,
@@ -279,6 +251,4 @@ def render_step2_review(current_case: ClinicalCase, pipeline: Any) -> None:
                         st.session_state.workspace_step = 3
                         st.rerun()
             if not can_repertorize:
-                st.caption(
-                    "Add at least one symptom dimension above to enable analysis."
-                )
+                st.caption("Add at least one symptom dimension above to enable analysis.")

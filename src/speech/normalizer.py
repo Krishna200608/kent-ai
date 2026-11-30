@@ -20,11 +20,7 @@ _HOUR_WORDS: Dict[str, int] = {
     "twelve": 12,
 }
 
-_HOUR_PATTERN = (
-    r"(?:"
-    + "|".join(sorted(_HOUR_WORDS.keys(), key=len, reverse=True))
-    + r"|1[0-2]|[1-9])"
-)
+_HOUR_PATTERN = r"(?:" + "|".join(sorted(_HOUR_WORDS.keys(), key=len, reverse=True)) + r"|1[0-2]|[1-9])"
 
 _CLINICIAN_LINE_RE = re.compile(
     r"^\s*(?:doctor|dr\.?|clinician|practitioner|interviewer|nurse|q)\s*:\s*.*$",
@@ -77,9 +73,7 @@ class SpeechNormalizer:
     def strip_clinician_prompts(self, text: str) -> str:
         """Drop labeled clinician/doctor question lines and strip patient label prefixes."""
         lines = text.splitlines()
-        if len(lines) == 1 and not (
-            re.search(r"\b(?:doctor|clinician|patient|pt)\s*:", text, re.IGNORECASE)
-        ):
+        if len(lines) == 1 and not (re.search(r"\b(?:doctor|clinician|patient|pt)\s*:", text, re.IGNORECASE)):
             return text
         kept: list[str] = []
         for line in lines:

@@ -54,9 +54,7 @@ def render_case_snapshot(
         """)
 
     active_highlight = st.session_state.get("highlight_span") or {}
-    highlighted_dim = (
-        active_highlight.get("dim") if isinstance(active_highlight, dict) else None
-    )
+    highlighted_dim = active_highlight.get("dim") if isinstance(active_highlight, dict) else None
 
     # Compact 7-row canonical checklist
     for dim in canonical_dims:
@@ -85,9 +83,7 @@ def render_case_snapshot(
             span_offsets = [
                 (it.get("start"), it.get("end"))
                 for it in raw_dim_items
-                if isinstance(it, dict)
-                and it.get("start") is not None
-                and it.get("end") is not None
+                if isinstance(it, dict) and it.get("start") is not None and it.get("end") is not None
             ]
 
             if is_edited:
@@ -101,9 +97,7 @@ def render_case_snapshot(
                 row_cls = "state-captured"
 
             prov_list = provenance_map.get(dim.internal_key, [])
-            prov_title = (
-                f"Source: {prov_list[0]}" if prov_list else f"Captured {dim.label}"
-            )
+            prov_title = f"Source: {prov_list[0]}" if prov_list else f"Captured {dim.label}"
 
             col_row, col_act = st.columns([4.2, 1.8], vertical_alignment="center")
             with col_row:
@@ -120,9 +114,7 @@ def render_case_snapshot(
                     </div>
                     """)
             with col_act:
-                with st.popover(
-                    "Edit", help=f"Edit {dim.label} or highlight source in transcript"
-                ):
+                with st.popover("Edit", help=f"Edit {dim.label} or highlight source in transcript"):
                     st.markdown(f"##### {dim.label}")
                     if prov_list:
                         st.caption(f'Source: "{esc(prov_list[0])}"')
@@ -172,9 +164,7 @@ def render_case_snapshot(
                             key=f"snap_save_btn_{dim.key}",
                             type="primary",
                         ):
-                            new_items = [
-                                s.strip() for s in edit_val.split(",") if s.strip()
-                            ]
+                            new_items = [s.strip() for s in edit_val.split(",") if s.strip()]
                             case.dimensions[dim.internal_key] = new_items
                             if dm:
                                 dm.extracted_slots[dim.internal_key] = new_items
@@ -235,10 +225,7 @@ def render_case_snapshot(
         d.label
         for d in canonical_dims
         if d.is_recommended
-        and not (
-            case.dimensions.get(d.internal_key)
-            or (dm and dm.extracted_slots.get(d.internal_key))
-        )
+        and not (case.dimensions.get(d.internal_key) or (dm and dm.extracted_slots.get(d.internal_key)))
     ]
     if not is_ready:
         helper_msg = "Capture at least 1 symptom dimension to continue."
@@ -253,9 +240,7 @@ def render_case_snapshot(
 
     # Secondary case actions overflow
     st.html("<div class='kent-spacer-sm'></div>")
-    with st.popover(
-        "Case Actions", width="stretch", help="Export transcript or reset case"
-    ):
+    with st.popover("Case Actions", width="stretch", help="Export transcript or reset case"):
         st.markdown("##### Consultation Actions")
         if dm:
             from src.dashboard.components.chat_header import format_chat_transcript_md

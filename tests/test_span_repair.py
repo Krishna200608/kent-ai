@@ -30,23 +30,15 @@ class TestWP2SpanRepair:
         assert "memory is poor for recent events" in texts
         assert "fear that something bad will happen to my family" in texts
 
-        afraid_item = next(
-            sp for sp in repaired if sp["text"] == "afraid of failing at work"
-        )
+        afraid_item = next(sp for sp in repaired if sp["text"] == "afraid of failing at work")
         assert afraid_item["repaired"] is True
         assert afraid_item["raw_text"] == "afraid of"
 
-        check_item = next(
-            sp
-            for sp in repaired
-            if sp["text"] == "check the door lock three or four times"
-        )
+        check_item = next(sp for sp in repaired if sp["text"] == "check the door lock three or four times")
         assert check_item["repaired"] is True
         assert check_item["raw_text"] == "check the"
 
-        poor_item = next(
-            sp for sp in repaired if sp["text"] == "memory is poor for recent events"
-        )
+        poor_item = next(sp for sp in repaired if sp["text"] == "memory is poor for recent events")
         assert poor_item["repaired"] is True
         assert poor_item["raw_text"] == "poor"
 
@@ -68,9 +60,7 @@ class TestWP2SpanRepair:
                 "confidence": 0.70,
             },
         ]
-        repaired = repair_spans(
-            text, raw, get_inference_config().get("span_repair", {})
-        )
+        repaired = repair_spans(text, raw, get_inference_config().get("span_repair", {}))
         assert len(repaired) == 1
         assert repaired[0]["text"] == "afraid of dark"
         assert text[repaired[0]["start"] : repaired[0]["end"]] == "afraid of dark"

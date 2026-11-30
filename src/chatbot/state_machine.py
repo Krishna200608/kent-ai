@@ -151,11 +151,11 @@ class ConversationStateMachine:
         extracted_slots: Optional[Dict[str, Any]] = None,
     ) -> IntakeState:
         """Evaluate patient response, update slots, and transition to next state.
-        
+
         Args:
             user_response: What the patient said in the latest turn.
             extracted_slots: Optional dictionary of newly discovered slots.
-            
+
         Returns:
             The updated IntakeState.
         """

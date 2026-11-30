@@ -135,9 +135,7 @@ class TestWP3ConfidenceFloorsAndContestedSpans:
 
         assert "restlessness" in [m.lower() for m in profile.mental]
         assert "palpitations" in [c.lower() for c in profile.concomitant]
-        contested_flags = {
-            e["text"].lower(): e.get("contested") for e in profile.raw_entities
-        }
+        contested_flags = {e["text"].lower(): e.get("contested") for e in profile.raw_entities}
         assert contested_flags["restlessness"] is False
         assert contested_flags["palpitations"] is True
 

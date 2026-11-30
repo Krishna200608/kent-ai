@@ -29,6 +29,7 @@ class MockVectorCollection:
         self.metadatas: List[Dict[str, Any]] = []
 
     def count(self) -> int:
+        """Return total number of stored vectors in the mock collection."""
         return len(self.ids)
 
     def upsert(
@@ -38,6 +39,7 @@ class MockVectorCollection:
         embeddings: List[List[float] | np.ndarray],
         metadatas: List[Dict[str, Any]],
     ) -> None:
+        """Insert or update vectors and metadata in the in-memory mock store."""
         for idx, doc, emb, meta in zip(ids, documents, embeddings, metadatas):
             if idx in self.ids:
                 pos = self.ids.index(idx)
@@ -56,6 +58,7 @@ class MockVectorCollection:
         n_results: int = 20,
         where: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        """Query nearest cosine-similarity neighbors from the mock collection."""
         if not self.ids:
             return {"ids": [[]], "distances": [[]], "metadatas": [[]], "documents": [[]]}
 
@@ -104,7 +107,7 @@ class RubricVectorStore:
         in_memory: bool = False,
     ) -> None:
         """Initialize ChromaDB client and collection.
-        
+
         Args:
             persist_dir: Directory where ChromaDB index is persisted.
             collection_name: Name of ChromaDB collection.
@@ -170,13 +173,13 @@ class RubricVectorStore:
         show_progress: bool = False,
     ) -> int:
         """Index a list of rubric records into ChromaDB.
-        
+
         Args:
             rubrics: List of rubric dicts (keys: 'id', 'path', 'label', 'section_id', etc.).
             embeddings: Optional precomputed embeddings array of shape (len(rubrics), 384).
             batch_size: Upsert batch size.
             show_progress: If True, display progress.
-            
+
         Returns:
             Number of successfully added/updated rubrics.
         """
@@ -195,15 +198,17 @@ class RubricVectorStore:
             doc_text = f"{path} - {label}".strip(" -")
             documents.append(doc_text)
             ids.append(f"rubric_{r_id}")
-            metadatas.append({
-                "rubric_id": int(r_id),
-                "section_id": int(r.get("section_id", 0)),
-                "section_name": str(r.get("section_name", "")),
-                "depth": int(r.get("depth", 0)),
-                "path": str(path),
-                "label": str(label),
-                "remedy_count": int(r.get("remedy_count", 0)),
-            })
+            metadatas.append(
+                {
+                    "rubric_id": int(r_id),
+                    "section_id": int(r.get("section_id", 0)),
+                    "section_name": str(r.get("section_name", "")),
+                    "depth": int(r.get("depth", 0)),
+                    "path": str(path),
+                    "label": str(label),
+                    "remedy_count": int(r.get("remedy_count", 0)),
+                }
+            )
 
         # Compute embeddings if not provided
         if embeddings is None:
@@ -239,13 +244,13 @@ class RubricVectorStore:
         score_threshold: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """Query top-K semantically relevant rubrics for a patient complaint.
-        
+
         Args:
             query_text: Natural language symptom (e.g. 'splitting headache from sun exposure').
             top_k: Number of candidate rubrics to retrieve.
             section_id: Optional filter to restrict search to a specific Kent chapter.
             score_threshold: Minimum cosine similarity score [0.0, 1.0].
-            
+
         Returns:
             List of result dicts sorted by similarity descending.
         """
@@ -273,17 +278,19 @@ class RubricVectorStore:
             if score_threshold is not None and similarity < score_threshold:
                 continue
 
-            candidates.append({
-                "rubric_id": meta.get("rubric_id"),
-                "path": meta.get("path") or doc,
-                "label": meta.get("label"),
-                "section_id": meta.get("section_id"),
-                "section_name": meta.get("section_name"),
-                "depth": meta.get("depth"),
-                "remedy_count": meta.get("remedy_count", 0),
-                "similarity": similarity,
-                "distance": round(float(dist), 4),
-            })
+            candidates.append(
+                {
+                    "rubric_id": meta.get("rubric_id"),
+                    "path": meta.get("path") or doc,
+                    "label": meta.get("label"),
+                    "section_id": meta.get("section_id"),
+                    "section_name": meta.get("section_name"),
+                    "depth": meta.get("depth"),
+                    "remedy_count": meta.get("remedy_count", 0),
+                    "similarity": similarity,
+                    "distance": round(float(dist), 4),
+                }
+            )
 
         # Sort by similarity descending
         candidates.sort(key=lambda x: x["similarity"], reverse=True)

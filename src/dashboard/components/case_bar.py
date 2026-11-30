@@ -36,15 +36,13 @@ def render_case_bar(case: ClinicalCase) -> None:
     col_case_meta, col_case_actions = st.columns([6.2, 3.8], vertical_alignment="center")
 
     with col_case_meta:
-        st.html(
-            f"""
+        st.html(f"""
             <div class="case-bar-meta">
                 <span class="case-bar-id" title="Clinical Case Identifier">{esc(case.case_id)}</span>
                 <span class="case-bar-patient">{esc(case.patient_name)}{demo_html}</span>
                 {saved_indicator}
             </div>
-            """
-        )
+            """)
 
     with col_case_actions:
         c_pt, c_save = st.columns([1.3, 0.9], vertical_alignment="center")
@@ -95,18 +93,22 @@ def render_case_bar(case: ClinicalCase) -> None:
             "Analysis",
             "Rank remedies",
             ready_for_analysis,
-            "Repertorization analysis and rubric curation"
-            if ready_for_analysis
-            else "Capture at least 1 symptom dimension to unlock Analysis",
+            (
+                "Repertorization analysis and rubric curation"
+                if ready_for_analysis
+                else "Capture at least 1 symptom dimension to unlock Analysis"
+            ),
         ),
         (
             4,
             "Report",
             "Export report",
             has_report,
-            "Comprehensive clinical decision-support report"
-            if has_report
-            else "Run repertorization analysis to generate report",
+            (
+                "Comprehensive clinical decision-support report"
+                if has_report
+                else "Run repertorization analysis to generate report"
+            ),
         ),
     ]
 

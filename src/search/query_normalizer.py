@@ -32,9 +32,7 @@ def is_valid_query_span(
         return False
 
     rules = cfg if cfg is not None else load_rubric_phrase_map()
-    func_words: Set[str] = {
-        str(w).lower() for w in rules.get("function_words", [])
-    } or {
+    func_words: Set[str] = {str(w).lower() for w in rules.get("function_words", [])} or {
         "of",
         "to",
         "the",
@@ -54,9 +52,7 @@ def is_valid_query_span(
         "their",
         "because",
     }
-    skip_single: Set[str] = {
-        str(w).lower() for w in rules.get("skip_single_tokens", [])
-    } or {
+    skip_single: Set[str] = {str(w).lower() for w in rules.get("skip_single_tokens", [])} or {
         "poor",
         "weak",
         "bad",
@@ -77,11 +73,7 @@ def is_valid_query_span(
     content_toks = [t for t in toks if t not in func_words]
     if not content_toks:
         return False
-    if (
-        len(toks) > 1
-        and len(content_toks) < 2
-        and cleaned.lower() not in (rules.get("phrase_map", {}) or {})
-    ):
+    if len(toks) > 1 and len(content_toks) < 2 and cleaned.lower() not in (rules.get("phrase_map", {}) or {}):
         # Allow two-word phrases containing one clinical noun + preposition only if mapped
         # Exception: clean single clinical concepts preceded by 'very'/'intense' etc. still pass as >=2 words if not filler
         if all(t in func_words or t in skip_single for t in toks):
@@ -109,8 +101,7 @@ def normalize_query_phrase(
 
     rules = cfg if cfg is not None else load_rubric_phrase_map()
     phrase_map: Dict[str, str] = {
-        str(k).strip().lower(): str(v).strip()
-        for k, v in (rules.get("phrase_map", {}) or {}).items()
+        str(k).strip().lower(): str(v).strip() for k, v in (rules.get("phrase_map", {}) or {}).items()
     }
     low = raw.lower()
     if low in phrase_map:
@@ -127,10 +118,7 @@ def normalize_query_phrase(
         return phrase_map[stripped]
 
     aux_words = {str(w).lower() for w in (rules.get("aux_verbs", []) or [])}
-    lemmas = {
-        str(k).lower(): str(v).lower()
-        for k, v in (rules.get("lemmas", {}) or {}).items()
-    }
+    lemmas = {str(k).lower(): str(v).lower() for k, v in (rules.get("lemmas", {}) or {}).items()}
     func_words = {str(w).lower() for w in (rules.get("function_words", []) or [])}
 
     toks = _clean_tokens(stripped)

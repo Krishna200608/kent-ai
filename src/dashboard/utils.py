@@ -23,5 +23,3 @@ def safe_rerun_fragment() -> None:
         st.rerun(scope="fragment")
     except Exception:
         st.rerun()
-
-

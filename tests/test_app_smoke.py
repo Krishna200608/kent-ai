@@ -295,4 +295,3 @@ def test_source_guards_no_emoji_in_toasts_and_no_x_buttons():
         content = p.read_text(encoding="utf-8")
         match = btn_re.search(content)
         assert match is None, f"Prohibited button with label 'x' found in {p.name}"
-

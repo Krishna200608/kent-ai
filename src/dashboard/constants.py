@@ -11,11 +11,15 @@ Holds:
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import re
 import subprocess
 from typing import Any, Dict, List, Optional
-import yaml
+
+from src.config import get_chatbot_config
+
+logger = logging.getLogger("dashboard.constants")
 
 # -----------------------------------------------------------------------------
 # App Version & Git Short SHA
@@ -46,17 +50,12 @@ GIT_SHA = _get_git_sha()
 # -----------------------------------------------------------------------------
 def _load_model_display_name() -> str:
     """Derive clean human-readable model name from configured chatbot.yaml."""
-    cfg_path = (
-        Path(__file__).resolve().parent.parent.parent / "configs" / "chatbot.yaml"
-    )
     model_raw = "llama3:8b"
-    if cfg_path.is_file():
-        try:
-            with open(cfg_path, "r", encoding="utf-8") as f:
-                data = yaml.safe_load(f) or {}
-                model_raw = data.get("chatbot", {}).get("model", model_raw)
-        except Exception:
-            pass
+    try:
+        data = get_chatbot_config() or {}
+        model_raw = data.get("chatbot", {}).get("model", model_raw)
+    except Exception as err:
+        logger.warning("Failed to load chatbot.yaml for model display name: %s", err)
 
     # Normalize e.g. "llama3:8b" -> "Llama 3 8B", "llama3.1:8b" -> "Llama 3.1 8B"
     if "llama3.1" in model_raw.lower():
@@ -240,15 +239,9 @@ CANONICAL_DIMENSIONS_ORDERED: List[CanonicalDimension] = [
 ]
 
 # Quick key-to-dimension mapping
-CANONICAL_DIMENSION_MAP: Dict[str, CanonicalDimension] = {
-    d.key: d for d in CANONICAL_DIMENSIONS_ORDERED
-}
-INTERNAL_TO_CANONICAL: Dict[str, str] = {
-    d.internal_key: d.key for d in CANONICAL_DIMENSIONS_ORDERED
-}
-CANONICAL_TO_INTERNAL: Dict[str, str] = {
-    d.key: d.internal_key for d in CANONICAL_DIMENSIONS_ORDERED
-}
+CANONICAL_DIMENSION_MAP: Dict[str, CanonicalDimension] = {d.key: d for d in CANONICAL_DIMENSIONS_ORDERED}
+INTERNAL_TO_CANONICAL: Dict[str, str] = {d.internal_key: d.key for d in CANONICAL_DIMENSIONS_ORDERED}
+CANONICAL_TO_INTERNAL: Dict[str, str] = {d.key: d.internal_key for d in CANONICAL_DIMENSIONS_ORDERED}
 # Map legacy/internal database keys to canonical dimensions
 for d in CANONICAL_DIMENSIONS_ORDERED:
     CANONICAL_DIMENSION_MAP[d.internal_key] = d
@@ -282,9 +275,7 @@ def get_canonical_dimensions(scope: str = SCOPE_MIND) -> List[CanonicalDimension
 # Rubric Hierarchy Path Formatter
 # Resolves breadcrumbs with ' › ' and repairs dropped trailing dot (e.g. '4 a.m' -> '4 a.m.')
 # -----------------------------------------------------------------------------
-_TIME_ABBR_RE = re.compile(
-    r"\b([0-9]{1,2}(?::[0-9]{2})?\s*(?:a\.m|p\.m))\b(?!\.)", re.IGNORECASE
-)
+_TIME_ABBR_RE = re.compile(r"\b([0-9]{1,2}(?::[0-9]{2})?\s*(?:a\.m|p\.m))\b(?!\.)", re.IGNORECASE)
 
 
 def format_rubric_path(path: str) -> str:

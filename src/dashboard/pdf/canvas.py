@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List
 
 from reportlab.pdfgen import canvas
 from src.dashboard.pdf.styles import (
@@ -28,10 +28,12 @@ class NumberedCanvas(canvas.Canvas):
         self._date_str = kwargs.pop("date_str", "")
 
     def showPage(self) -> None:
+        """Capture current page state and begin the next page in two-pass rendering."""
         self._saved_page_states.append(dict(self.__dict__))
         self._startPage()
 
     def save(self) -> None:
+        """Finalize headers, footers, and total page counts before saving PDF."""
         num_pages = len(self._saved_page_states)
         for state in self._saved_page_states:
             self.__dict__.update(state)
@@ -83,7 +85,7 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-def make_canvas_factory(case_id: str, date_str: str):
+def make_canvas_factory(case_id: str, date_str: str) -> Callable[..., NumberedCanvas]:
     """Return a canvas factory bound to the active case metadata."""
 
     def _factory(*args: Any, **kwargs: Any) -> NumberedCanvas:

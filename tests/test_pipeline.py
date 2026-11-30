@@ -166,15 +166,19 @@ def test_pipeline_real_ner_inference_if_available():
         embedder=embedder,
         in_memory=True,
     )
-    vector_store.add_rubrics([{
-        "id": 1,
-        "section_id": 1,
-        "section_name": "MIND",
-        "depth": 0,
-        "label": "ANXIETY",
-        "path": "MIND > ANXIETY",
-        "remedy_count": 10,
-    }])
+    vector_store.add_rubrics(
+        [
+            {
+                "id": 1,
+                "section_id": 1,
+                "section_name": "MIND",
+                "depth": 0,
+                "label": "ANXIETY",
+                "path": "MIND > ANXIETY",
+                "remedy_count": 10,
+            }
+        ]
+    )
 
     ner = SymptomNER(mock_mode=False)
     resolver = SymptomResolver(mock_mode=True)
@@ -227,4 +231,3 @@ def test_extract_profile_matches_first_stage_and_never_touches_vector_store(mock
 
 # Explicit alias name matching WP4 specification
 test_extract_profile_no_vector_access = test_extract_profile_matches_first_stage_and_never_touches_vector_store
-

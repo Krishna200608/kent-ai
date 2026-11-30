@@ -64,7 +64,7 @@ st.set_page_config(
 )
 
 
-def main():
+def main() -> None:
     """Main application orchestrator delegating to modular views."""
     # Inject central calm theme system once and bind optional dark marker
     inject_custom_css()
@@ -79,8 +79,8 @@ def main():
             st.session_state["disclaimer_dialog_shown"] = True
             try:
                 show_first_run_disclaimer_dialog()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed to show first-run disclaimer dialog: %s", exc)
 
     db = get_db()
     pipeline = st.session_state.pipeline
@@ -150,13 +150,11 @@ def main():
     inject_busy_runtime()
 
     # Footer Disclaimer (subtle muted footnote, no box clutter)
-    st.html(
-        """
+    st.html("""
         <footer class="persistent-clinical-disclaimer">
             Clinical Research Notice: Kent-AI is an investigational decision-support tool. It does not provide medical diagnoses or prescriptions. Always verify repertory findings against primary homeopathic literature.
         </footer>
-        """
-    )
+        """)
 
 
 # Re-exports for backward compatibility

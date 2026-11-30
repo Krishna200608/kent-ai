@@ -20,17 +20,19 @@ def mock_dialogue_manager():
         embedder=embedder,
         in_memory=True,
     )
-    vector_store.add_rubrics([
-        {
-            "id": 1,
-            "section_id": 1,
-            "section_name": "MIND",
-            "depth": 0,
-            "label": "ABANDONED",
-            "path": "MIND > ABANDONED",
-            "remedy_count": 5,
-        }
-    ])
+    vector_store.add_rubrics(
+        [
+            {
+                "id": 1,
+                "section_id": 1,
+                "section_name": "MIND",
+                "depth": 0,
+                "label": "ABANDONED",
+                "path": "MIND > ABANDONED",
+                "remedy_count": 5,
+            }
+        ]
+    )
     resolver = SymptomResolver(mock_mode=True)
     ranker = RemedyRanker()
     orchestrator = PipelineOrchestrator(
@@ -172,7 +174,10 @@ def test_clean_message_text_strips_dangling_brackets_and_metadata():
     """Verify that clean_message_text completely removes lone brackets and leaked metadata."""
     # 1. Lone trailing bracket on newline (from screenshot bug)
     dirty_text_1 = "Noted — that sounds quite intense. Where in your body do you feel this?\n\n["
-    assert DialogueManager.clean_message_text(dirty_text_1) == "Noted — that sounds quite intense. Where in your body do you feel this?"
+    assert (
+        DialogueManager.clean_message_text(dirty_text_1)
+        == "Noted — that sounds quite intense. Where in your body do you feel this?"
+    )
 
     # 2. Text with bracketed QUICK_REPLIES
     dirty_text_2 = (
@@ -204,7 +209,10 @@ def test_clean_message_text_strips_dangling_brackets_and_metadata():
         "QUICK_REPLIES: Worst after exercise, Better when sitting"
     )
     clean_text_4, options_4 = dm._parse_and_strip_quick_replies(dirty_text_4)
-    assert clean_text_4 == "I understand. What makes the pulsating, throbbing sensation in the chest worse or brings relief?"
+    assert (
+        clean_text_4
+        == "I understand. What makes the pulsating, throbbing sensation in the chest worse or brings relief?"
+    )
     assert options_4 == ["Worst after exercise", "Better when sitting"]
     assert DialogueManager.clean_message_text(dirty_text_4) == clean_text_4
 
@@ -213,11 +221,14 @@ def test_clean_message_text_strips_dangling_brackets_and_metadata():
         "I understand. ",
         "What makes the pulsating, throbbing sensation in the chest worse or brings relief?\n\n",
         "QUICK_REPLIES: Worst after exercise, ",
-        "Better when sitting"
+        "Better when sitting",
     ]
     sink = []
     visible = list(DialogueManager.visible_only(chunks, sink))
-    assert "".join(visible).strip() == "I understand. What makes the pulsating, throbbing sensation in the chest worse or brings relief?"
+    assert (
+        "".join(visible).strip()
+        == "I understand. What makes the pulsating, throbbing sensation in the chest worse or brings relief?"
+    )
     assert "".join(sink) == "".join(chunks)
 
 
@@ -355,7 +366,7 @@ def test_dialogue_manager_streaming_and_visible_only(mock_dialogue_manager):
     test_stream = [
         "I understand your discomfort. ",
         "Can you describe when it worsens? ",
-        "[QUICK_REPLIES: [\"Morning\", \"Afternoon\"]]",
+        '[QUICK_REPLIES: ["Morning", "Afternoon"]]',
     ]
     raw_sink = []
     visible_chunks = list(dm.visible_only(test_stream, raw_sink))
@@ -417,7 +428,7 @@ def test_intake_mode_toggle_and_practitioner_features(mock_dialogue_manager):
     assert cleaned == "Joint pain recorded."
 
     # 8. Patient emotional phrases are rejected from practitioner quick replies
-    raw_replies = "QUICK_REPLIES: [\"Knees and ankles\", \"Makes me feel helpless\", \"Stiffness on waking\"]"
+    raw_replies = 'QUICK_REPLIES: ["Knees and ankles", "Makes me feel helpless", "Stiffness on waking"]'
     _, parsed_chips = dm._parse_and_strip_quick_replies(raw_replies)
     assert "Makes me feel helpless" not in parsed_chips
     assert "Knees and ankles" in parsed_chips
@@ -459,7 +470,6 @@ def test_resume_from_fresh_case_starts_at_greeting(mock_dialogue_manager):
     # Header step label must be Step 1 of 10: Greeting
     step_label = get_current_step_label(dm)
     assert step_label == "Step 1 of 10: Greeting"
-
 
 
 def test_resume_from_case_idempotent(mock_dialogue_manager):
@@ -532,6 +542,7 @@ def test_get_action_options_in_done_state_no_reply_leak(mock_dialogue_manager):
 def test_done_branch_never_calls_process_transcript(mock_dialogue_manager):
     """finalize_turn in DONE state does not synchronously execute process_transcript."""
     from unittest.mock import MagicMock
+
     dm = mock_dialogue_manager
     mock_orch = MagicMock()
     dm.orchestrator = mock_orch
@@ -564,9 +575,3 @@ def test_red_flag_appends_safety_message_and_negation_does_not(mock_dialogue_man
     dm.prepare_turn("I have mild nausea but no chest pain and no shortness of breath")
     safety_neg = next((t for t in dm.history if t.get("origin") == "safety"), None)
     assert safety_neg is None
-
-
-
-
-
-

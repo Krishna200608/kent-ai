@@ -18,7 +18,9 @@ def render_slot_badges_html(slots: Dict[str, List[str]], dm: Optional[DialogueMa
 
     for dim in KENT_DIMENSIONS_ORDERED:
         items = slots.get(dim.key, [])
-        is_filled = bool(items) or (dm is not None and (dim.key in dm.state_machine.filled_slots or dm.detected_dimensions.get(dim.key, False)))
+        is_filled = bool(items) or (
+            dm is not None and (dim.key in dm.state_machine.filled_slots or dm.detected_dimensions.get(dim.key, False))
+        )
         if is_filled:
             val_str = ", ".join(esc(it) for it in items) if items else "Recorded"
             title_text = esc(f"{dim.label} ({dim.code}): {dim.captures}\nCaptured: {', '.join(items)}")
@@ -26,7 +28,7 @@ def render_slot_badges_html(slots: Dict[str, List[str]], dm: Optional[DialogueMa
                 f'<div class="hud-segment hud-segment-filled {dim.badge_class}" tabindex="0" aria-label="{title_text}" data-tip="{title_text}" title="{title_text}" data-code="{dim.code}">'
                 f'<div class="hud-dim-title"><span class="status-dot"></span> {esc(dim.label)}</div>'
                 f'<div class="hud-dim-sub">{val_str}</div>'
-                f'</div>'
+                f"</div>"
             )
         else:
             rec_tag = " <span class='dim-flag-rec'>(Recommended)</span>" if dim.is_recommended else ""
@@ -35,7 +37,7 @@ def render_slot_badges_html(slots: Dict[str, List[str]], dm: Optional[DialogueMa
                 f'<div class="hud-segment hud-segment-unfilled" tabindex="0" aria-label="{title_text}" data-tip="{title_text}" title="{title_text}" data-code="{dim.code}">'
                 f'<div class="hud-dim-title">{esc(dim.label)}{rec_tag}</div>'
                 f'<div class="hud-dim-sub">Not recorded yet</div>'
-                f'</div>'
+                f"</div>"
             )
 
     return f'<div class="hud-segments-grid">{ "".join(segments_html) }</div>'

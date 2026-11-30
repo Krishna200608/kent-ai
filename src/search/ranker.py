@@ -32,9 +32,7 @@ class RemedyRanker:
         self.grade_weights = grade_weights or {3: 3.0, 2: 2.0, 1: 1.0}
         self.apply_specificity = apply_specificity
 
-    def _fetch_rubrics_remedies_batch(
-        self, rubric_ids: List[int]
-    ) -> Dict[int, List[Dict[str, Any]]]:
+    def _fetch_rubrics_remedies_batch(self, rubric_ids: List[int]) -> Dict[int, List[Dict[str, Any]]]:
         """Fetch all remedies and their grades for a batch of rubric IDs."""
         if not rubric_ids:
             return {}
@@ -63,15 +61,17 @@ class RemedyRanker:
 
             for row in rows:
                 r_id = row["rubric_id"]
-                rubric_to_remedies[r_id].append({
-                    "rubric_id": r_id,
-                    "remedy_id": row["remedy_id"],
-                    "normalized": row["normalized"],
-                    "raw_token": row["raw_token"],
-                    "grade": int(row["grade"]),
-                    "abbreviation": row["abbreviation"] or row["normalized"] or row["raw_token"],
-                    "full_name": row["full_name"] or row["normalized"] or row["raw_token"],
-                })
+                rubric_to_remedies[r_id].append(
+                    {
+                        "rubric_id": r_id,
+                        "remedy_id": row["remedy_id"],
+                        "normalized": row["normalized"],
+                        "raw_token": row["raw_token"],
+                        "grade": int(row["grade"]),
+                        "abbreviation": row["abbreviation"] or row["normalized"] or row["raw_token"],
+                        "full_name": row["full_name"] or row["normalized"] or row["raw_token"],
+                    }
+                )
 
         return rubric_to_remedies
 
@@ -84,14 +84,14 @@ class RemedyRanker:
         eliminatory_rubric_ids: Optional[List[int]] = None,
     ) -> List[Dict[str, Any]]:
         """Compute intersection and weighted total scores for candidate remedies.
-        
+
         Args:
             rubric_matches: List of rubric IDs or candidate dicts (e.g. from RubricVectorStore.query).
             top_n: Maximum number of ranked remedies to return.
             min_coverage: Minimum number of rubrics a remedy must cover to be included.
             ranking_mode: Sort mode ('totality': hits then score [default], 'score': score then hits, 'coverage': hits only).
             eliminatory_rubric_ids: Optional list of rubric IDs that must be covered by candidate remedies.
-            
+
         Returns:
             List of ranked remedy dictionaries sorted according to ranking_mode.
         """
@@ -102,19 +102,23 @@ class RemedyRanker:
         standardized_rubrics: List[Dict[str, Any]] = []
         for item in rubric_matches:
             if isinstance(item, int):
-                standardized_rubrics.append({
-                    "rubric_id": item,
-                    "similarity": 1.0,
-                    "path": f"Rubric #{item}",
-                })
+                standardized_rubrics.append(
+                    {
+                        "rubric_id": item,
+                        "similarity": 1.0,
+                        "path": f"Rubric #{item}",
+                    }
+                )
             elif isinstance(item, dict):
                 r_id = item.get("rubric_id") or item.get("id")
                 if r_id is not None:
-                    standardized_rubrics.append({
-                        "rubric_id": int(r_id),
-                        "similarity": float(item.get("similarity", 1.0)),
-                        "path": str(item.get("path") or f"Rubric #{r_id}"),
-                    })
+                    standardized_rubrics.append(
+                        {
+                            "rubric_id": int(r_id),
+                            "similarity": float(item.get("similarity", 1.0)),
+                            "path": str(item.get("path") or f"Rubric #{r_id}"),
+                        }
+                    )
 
         total_rubrics_count = len(standardized_rubrics)
         if total_rubrics_count == 0:
@@ -163,40 +167,34 @@ class RemedyRanker:
 
                 remedy_stats[abbr]["score"] += contribution
                 remedy_stats[abbr]["rubric_count"] += 1
-                remedy_stats[abbr]["rubrics_covered"].append({
-                    "rubric_id": r_id,
-                    "path": path,
-                    "grade": grade,
-                    "similarity": round(sim, 3),
-                    "contribution": round(contribution, 3),
-                })
+                remedy_stats[abbr]["rubrics_covered"].append(
+                    {
+                        "rubric_id": r_id,
+                        "path": path,
+                        "grade": grade,
+                        "similarity": round(sim, 3),
+                        "contribution": round(contribution, 3),
+                    }
+                )
 
         # Filter by minimum coverage
-        candidates = [
-            rem for rem in remedy_stats.values()
-            if rem["rubric_count"] >= min_coverage
-        ]
+        candidates = [rem for rem in remedy_stats.values() if rem["rubric_count"] >= min_coverage]
 
         # Apply eliminatory rubric filter (Homeorep / classical method)
         if eliminatory_rubric_ids:
             elim_set = set(eliminatory_rubric_ids)
-            candidates = [
-                c for c in candidates
-                if elim_set.issubset({rc["rubric_id"] for rc in c["rubrics_covered"]})
-            ]
+            candidates = [c for c in candidates if elim_set.issubset({rc["rubric_id"] for rc in c["rubrics_covered"]})]
 
         # Compute coverage ratio and round score
         for c in candidates:
             c["coverage_ratio"] = round(c["rubric_count"] / float(total_rubrics_count), 3)
             c["score"] = round(c["score"], 3)
 
-        # Sort according to selected ranking_mode
+        # Sort according to selected ranking_mode ("score" vs totality/coverage)
         if ranking_mode == "score":
             candidates.sort(key=lambda x: (x["score"], x["rubric_count"]), reverse=True)
-        elif ranking_mode == "coverage":
-            candidates.sort(key=lambda x: (x["rubric_count"], x["score"]), reverse=True)
         else:
-            # Default "totality": primary key rubric_count DESC, secondary score DESC
+            # Default "totality" / "coverage": primary key rubric_count DESC, secondary score DESC
             candidates.sort(key=lambda x: (x["rubric_count"], x["score"]), reverse=True)
 
         # Add ranks and margin to next candidate
@@ -216,16 +214,16 @@ class RemedyRanker:
         top_remedies: int = 10,
     ) -> Dict[str, Any]:
         """Produce full clinical repertorization report for a set of symptom rubrics.
-        
+
         Args:
             query_rubrics: Matched candidate rubrics from retrieval.
             top_remedies: Top N remedies to present.
-            
+
         Returns:
             Dictionary containing totality summary, ranked remedies, and rubric breakdown.
         """
         ranked = self.rank(query_rubrics, top_n=top_remedies)
-        
+
         return {
             "total_rubrics_analyzed": len(query_rubrics),
             "rubrics": query_rubrics,

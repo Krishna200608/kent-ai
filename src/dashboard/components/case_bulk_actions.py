@@ -45,19 +45,21 @@ def export_cases_to_csv(cases: List[ClinicalCase]) -> str:
     writer = csv.writer(output)
 
     # Header row
-    writer.writerow([
-        "Case ID",
-        "Patient Name",
-        "Age",
-        "Sex",
-        "Status",
-        "Chief Complaint",
-        "Dimensions Captured",
-        "Total Symptoms",
-        "Leading Remedy",
-        "Created At",
-        "Updated At",
-    ])
+    writer.writerow(
+        [
+            "Case ID",
+            "Patient Name",
+            "Age",
+            "Sex",
+            "Status",
+            "Chief Complaint",
+            "Dimensions Captured",
+            "Total Symptoms",
+            "Leading Remedy",
+            "Created At",
+            "Updated At",
+        ]
+    )
 
     for c in cases:
         dims = c.dimensions or {}
@@ -70,19 +72,21 @@ def export_cases_to_csv(cases: List[ClinicalCase]) -> str:
             if rems and isinstance(rems, list):
                 top_remedy = f"{rems[0].get('abbreviation')} ({rems[0].get('score', 0):.2f})"
 
-        writer.writerow([
-            c.case_id,
-            c.patient_name,
-            c.patient_age or "",
-            c.patient_sex or "",
-            c.status,
-            c.chief_complaint or "",
-            dim_count,
-            total_symptoms,
-            top_remedy,
-            c.created_at,
-            c.updated_at,
-        ])
+        writer.writerow(
+            [
+                c.case_id,
+                c.patient_name,
+                c.patient_age or "",
+                c.patient_sex or "",
+                c.status,
+                c.chief_complaint or "",
+                dim_count,
+                total_symptoms,
+                top_remedy,
+                c.created_at,
+                c.updated_at,
+            ]
+        )
 
     return output.getvalue()
 
@@ -145,8 +149,7 @@ def render_bulk_action_bar(
     count = len(selected_ids)
     now_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    st.html(
-        f"""
+    st.html(f"""
         <div class="bulk-actions-bar">
             <div class="bulk-actions-title">
                 <strong>Bulk Actions:</strong> {count} Case{'s' if count > 1 else ''} Selected
@@ -155,8 +158,7 @@ def render_bulk_action_bar(
                 Apply an operation below to all {count} selected consultations
             </div>
         </div>
-        """
-    )
+        """)
 
     col_del, col_exp_json, col_exp_csv, col_exp_md, col_status, col_clear = st.columns(
         [1.3, 1.3, 1.3, 1.3, 1.3, 1.1],
@@ -285,4 +287,3 @@ __all__ = [
     "export_cases_to_markdown",
     "render_bulk_action_bar",
 ]
-

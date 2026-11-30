@@ -42,12 +42,8 @@ def show_patient_info_dialog(case: ClinicalCase) -> None:
         )
     with c_sex:
         sex_opts = ["Unspecified", "Female", "Male", "Other"]
-        curr_idx = (
-            sex_opts.index(case.patient_sex) if case.patient_sex in sex_opts else 0
-        )
-        new_sex = st.selectbox(
-            "Biological Sex:", sex_opts, index=curr_idx, key="dlg_pt_sex"
-        )
+        curr_idx = sex_opts.index(case.patient_sex) if case.patient_sex in sex_opts else 0
+        new_sex = st.selectbox("Biological Sex:", sex_opts, index=curr_idx, key="dlg_pt_sex")
 
     new_chief = st.text_area(
         "Chief Complaint / Reason for Encounter:",
@@ -60,9 +56,7 @@ def show_patient_info_dialog(case: ClinicalCase) -> None:
     c_save, c_cancel = st.columns([1.2, 1])
     with c_save:
         slot_save = st.empty()
-        if slot_save.button(
-            "Save Demographics", type="primary", width="stretch", key="dlg_btn_save"
-        ):
+        if slot_save.button("Save Demographics", type="primary", width="stretch", key="dlg_btn_save"):
             with busy_slot(slot_save, "Saving...", key="dlg_btn_save", type="primary"):
                 case.patient_name = new_name.strip() or "Anonymous Patient"
                 case.patient_age = int(new_age) if new_age else None
@@ -79,8 +73,7 @@ def show_patient_info_dialog(case: ClinicalCase) -> None:
 @st.dialog("Clinical Decision Support Notice")
 def show_first_run_disclaimer_dialog() -> None:
     """Non-blocking first-run acknowledgement dialog for clinical research tool."""
-    st.html(
-        """
+    st.html("""
         <div class="kent-card-title">Investigational Clinical Decision Support</div>
         <div class="kent-spacer-sm"></div>
         <div class="dialog-body-text">
@@ -92,8 +85,7 @@ def show_first_run_disclaimer_dialog() -> None:
                 <li>All case data remains stored locally on this machine.</li>
             </ul>
         </div>
-        """
-    )
+        """)
 
     dont_show = st.checkbox(
         "Remember my acknowledgement on this machine",
@@ -153,9 +145,7 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
             rem = dict(row)
 
     if not rem:
-        st.error(
-            f"Remedy '{esc(str(remedy_id_or_abbr))}' was not found in Kent's Repertory."
-        )
+        st.error(f"Remedy '{esc(str(remedy_id_or_abbr))}' was not found in Kent's Repertory.")
         return
 
     rem_id = rem["id"]
@@ -164,9 +154,7 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
 
     with db.connect() as conn:
         cur = conn.cursor()
-        cur.execute(
-            "SELECT COUNT(*) FROM rubric_remedies WHERE remedy_id = ?", (rem_id,)
-        )
+        cur.execute("SELECT COUNT(*) FROM rubric_remedies WHERE remedy_id = ?", (rem_id,))
         total_count = cur.fetchone()[0]
         cur.execute(
             "SELECT COUNT(*) FROM rubric_remedies rr JOIN rubrics r ON rr.rubric_id = r.id WHERE rr.remedy_id = ? AND r.section_id = 1",
@@ -174,8 +162,7 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
         )
         mind_count = cur.fetchone()[0]
 
-    st.html(
-        f"""
+    st.html(f"""
         <div class="dialog-remedy-head">
             <div>
                 <span class="remedy-name-lg">{esc(name)}</span>
@@ -186,8 +173,7 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
                 <strong>{mind_count:,} in MIND</strong>
             </div>
         </div>
-        """
-    )
+        """)
 
     st.markdown("##### Characteristic Keynotes (Grade 3 Confirmed Symptoms)")
     try:
@@ -218,25 +204,15 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
                     f"<span class='kent-muted'>({r_count} remedies)</span></div>"
                 )
             with c_btn:
-                tray = st.session_state.get(
-                    "case_tray", {"rubrics": [], "remedies": []}
-                )
-                in_tray = any(
-                    item.get("id") == kn_id for item in tray.get("rubrics", [])
-                )
+                tray = st.session_state.get("case_tray", {"rubrics": [], "remedies": []})
+                in_tray = any(item.get("id") == kn_id for item in tray.get("rubrics", []))
                 if in_tray:
                     st.caption("Added")
                 else:
-                    if st.button(
-                        "+ Add", key=f"dlg_add_kn_{rem_id}_{kn_id}", width="stretch"
-                    ):
+                    if st.button("+ Add", key=f"dlg_add_kn_{rem_id}_{kn_id}", width="stretch"):
                         if "case_tray" not in st.session_state:
                             st.session_state.case_tray = {"rubrics": [], "remedies": []}
-                        leaf = (
-                            disp_path.split(" › ")[-1]
-                            if " › " in disp_path
-                            else disp_path
-                        )
+                        leaf = disp_path.split(" › ")[-1] if " › " in disp_path else disp_path
                         st.session_state.case_tray["rubrics"].append(
                             {
                                 "id": kn_id,

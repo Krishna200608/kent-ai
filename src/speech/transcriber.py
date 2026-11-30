@@ -140,11 +140,7 @@ class SpeechTranscriber:
                     ext = Path(str(audio_input.name)).suffix
                     if ext:
                         suffix = ext
-                raw_bytes = (
-                    bytes(audio_input)
-                    if isinstance(audio_input, (bytes, bytearray))
-                    else audio_input.read()
-                )
+                raw_bytes = bytes(audio_input) if isinstance(audio_input, (bytes, bytearray)) else audio_input.read()
                 if not raw_bytes:
                     raise ValueError("Audio input buffer is empty.")
                 if hasattr(audio_input, "seek"):
@@ -199,11 +195,7 @@ class SpeechTranscriber:
 
             raw_text = " ".join(text_chunks).strip()
             normalized_text = self.normalizer.normalize(raw_text)
-            avg_conf = (
-                float(sum(w.probability for w in word_tokens) / len(word_tokens))
-                if word_tokens
-                else 1.0
-            )
+            avg_conf = float(sum(w.probability for w in word_tokens) / len(word_tokens)) if word_tokens else 1.0
             return TranscriptionResult(
                 raw_text=raw_text,
                 normalized_text=normalized_text,

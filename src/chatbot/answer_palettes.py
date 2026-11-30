@@ -75,4 +75,3 @@ PALETTES: Dict[IntakeState, List[str]] = {
 def get_palette_for_state(state: IntakeState) -> List[str]:
     """Retrieve structured vocabulary palette for an intake state."""
     return list(PALETTES.get(state, []))
-

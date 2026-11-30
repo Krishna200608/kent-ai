@@ -55,14 +55,12 @@ def _sync_tray_to_case(case: Optional[ClinicalCase]) -> None:
 def render_sidebar_active_case_card(case: Optional[ClinicalCase]) -> None:
     """Render compact active case card, status indicator, totality ring, and New Case action."""
     if not case or case.is_blank:
-        st.html(
-            """
+        st.html("""
             <div class="sidebar-case-card empty">
                 <div class="sidebar-case-empty-title">No Active Case</div>
                 <div class="sidebar-case-step">Start a consultation to capture symptoms.</div>
             </div>
-            """
-        )
+            """)
         if st.button("+ New Case", key="sidebar_empty_new_case_btn", type="primary", width="stretch"):
             fresh_case = ClinicalCase()
             st.session_state.current_case = fresh_case
@@ -100,8 +98,7 @@ def render_sidebar_active_case_card(case: Optional[ClinicalCase]) -> None:
 
     ring_svg = render_totality_ring(case, size=30)
 
-    st.html(
-        f"""
+    st.html(f"""
         <div class="sidebar-case-card">
             <div class="sidebar-case-header">
                 <span class="sidebar-case-id" title="Clinical Case Identifier">{esc(case.case_id)}</span>
@@ -117,8 +114,7 @@ def render_sidebar_active_case_card(case: Optional[ClinicalCase]) -> None:
                 </div>
             </div>
         </div>
-        """
-    )
+        """)
 
     if st.button("+ New Case", key="sidebar_new_case_btn", type="primary", width="stretch"):
         fresh_case = ClinicalCase()
@@ -150,8 +146,7 @@ def render_sidebar_case_tray() -> None:
     total_items = len(rubrics) + len(remedies)
     current_case: Optional[ClinicalCase] = st.session_state.get("current_case")
 
-    st.html(
-        f"""
+    st.html(f"""
         <div class="sidebar-tray-header">
             <div class="sidebar-tray-title">
                 {get_icon('briefcase', size=15)}
@@ -159,17 +154,14 @@ def render_sidebar_case_tray() -> None:
             </div>
             <span class="step-counter-badge">{total_items}</span>
         </div>
-        """
-    )
+        """)
 
     if total_items == 0:
-        st.html(
-            """
+        st.html("""
             <div class="kent-empty-state">
                 No items collected yet. Add rubrics or remedies from Explorer or Materia Medica.
             </div>
-            """
-        )
+            """)
         if st.button("Open Rubric Explorer", key="sidebar_tray_open_explorer", width="stretch"):
             st.session_state.main_tabs = "Rubric Explorer"
             st.toast("Switched to Rubric Explorer.")
@@ -264,8 +256,7 @@ def render_sidebar_scope_control(case: Optional[ClinicalCase]) -> None:
         except Exception:
             pass
 
-    st.html(
-        f"""
+    st.html(f"""
         <div class="sidebar-section-label">Repertory Scope</div>
         <div class="sidebar-scope-active" tabindex="0" aria-label="Repertory Scope: MIND focus (Active, {SCOPE_MIND_COUNT:,} rubrics)" title="Chapter 1: MIND focus ({SCOPE_MIND_COUNT:,} rubrics) - Validated">
             <span class="status-dot"></span>
@@ -274,8 +265,7 @@ def render_sidebar_scope_control(case: Optional[ClinicalCase]) -> None:
         <div class="sidebar-scope-locked" title="All 37 chapters indexing planned for v2.0">
             All 37 chapters ({SCOPE_ALL_COUNT:,}), coming soon
         </div>
-        """
-    )
+        """)
 
 
 def render_sidebar_engine_row() -> None:
@@ -296,13 +286,11 @@ def render_sidebar_engine_row() -> None:
         st.markdown("**Temperature:** `0.1`")
 
         if not is_online:
-            st.html(
-                """
+            st.html("""
                 <div class="sidebar-engine-offline">
                     Ollama daemon is offline. Start it in terminal: <code>ollama serve</code>
                 </div>
-                """
-            )
+                """)
             if st.button("Retry Connection", key="sidebar_retry_ollama_btn", width="stretch"):
                 check_ollama_online.clear()
                 get_ollama_latency.clear()
@@ -321,16 +309,14 @@ def render_sidebar_engine_row() -> None:
 
 def render_sidebar_footer() -> None:
     """Render muted sidebar footer with version and disclaimer notice trigger."""
-    st.html(
-        f"""
+    st.html(f"""
         <div class="sidebar-footer">
             <div class="sidebar-footer-version">Kent-AI v{APP_VERSION} ({GIT_SHA})</div>
             <div class="sidebar-footer-disclaimer">
                 Investigational clinical decision-support tool.
             </div>
         </div>
-        """
-    )
+        """)
     if st.button("Clinical notice", key="sidebar_disclaimer_link_btn", width="stretch"):
         show_first_run_disclaimer_dialog()
 
@@ -338,14 +324,12 @@ def render_sidebar_footer() -> None:
 def render_sidebar() -> None:
     """Render calm, minimal clinical sidebar."""
     with st.sidebar:
-        st.html(
-            f"""
+        st.html(f"""
             <div class="sidebar-brand-row">
                 {get_icon('local_florist', size=20)}
                 <span class="sidebar-brand-wordmark">Kent-AI</span>
             </div>
-            """
-        )
+            """)
 
         case: Optional[ClinicalCase] = st.session_state.get("current_case")
 

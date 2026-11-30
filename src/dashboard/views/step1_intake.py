@@ -30,22 +30,22 @@ def render_step1_intake(dm: DialogueManager, current_case: ClinicalCase, pipelin
         st.html('<h2 class="kent-page-title">Clinical Intake</h2>')
 
         mode_options = ["Guided conversation", "Paste notes", "Voice dictation", "Enter manually"]
-        if (
-            "intake_mode_select" not in st.session_state
-            or st.session_state.intake_mode_select not in mode_options
-        ):
+        if "intake_mode_select" not in st.session_state or st.session_state.intake_mode_select not in mode_options:
             curr_val = st.session_state.get("intake_mode_select")
             if curr_val == "Paste Clinical Narrative (Text)":
                 st.session_state.intake_mode_select = "Paste notes"
             else:
                 st.session_state.intake_mode_select = "Guided conversation"
 
-        selected_mode = st.segmented_control(
-            "Intake method:",
-            mode_options,
-            key="intake_mode_select",
-            label_visibility="collapsed",
-        ) or "Guided conversation"
+        selected_mode = (
+            st.segmented_control(
+                "Intake method:",
+                mode_options,
+                key="intake_mode_select",
+                label_visibility="collapsed",
+            )
+            or "Guided conversation"
+        )
 
         st.html('<div class="kent-spacer-sm"></div>')
 

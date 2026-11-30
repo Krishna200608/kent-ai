@@ -69,9 +69,7 @@ def format_chat_transcript_md(dm: DialogueManager) -> str:
             role = turn.get("role", "unknown")
             content = turn.get("content", "").strip()
             speaker = (
-                "Kent-AI (Assistant)"
-                if role == "assistant"
-                else ("Practitioner" if is_practitioner else "Patient")
+                "Kent-AI (Assistant)" if role == "assistant" else ("Practitioner" if is_practitioner else "Patient")
             )
             lines.append(f"### Turn {idx}: [{speaker}]\n{content}\n")
 

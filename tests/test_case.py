@@ -249,6 +249,7 @@ def test_generate_case_id_delete_then_create_no_collision(tmp_path):
     init_case_db(db_path)
 
     import datetime
+
     year = datetime.date.today().year
 
     # Create cases 1, 2, 3
@@ -349,13 +350,13 @@ def test_rescore_report_excludes_muted_from_ranking_but_keeps_in_matched():
 def test_html_escaping():
     """Verify esc() helper safely escapes malicious HTML/XSS payloads and handles edge cases."""
     from src.dashboard.utils import esc
+
     assert esc("<script>alert('xss')</script>") == "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;"
     assert esc('"hello" & "world"') == "&quot;hello&quot; &amp; &quot;world&quot;"
     assert esc("<b>bold</b>") == "&lt;b&gt;bold&lt;/b&gt;"
     assert esc(None) == ""
     assert esc("") == ""
     assert esc(12345) == "12345"
-
 
 
 def test_case_summarizer(tmp_path: Path):
@@ -468,8 +469,7 @@ def test_legacy_schema_migration_loads_empty_extraction_meta(tmp_path):
     db_path = tmp_path / "legacy_v1.sqlite"
     # Create legacy table without extraction_meta_json
     with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """
+        conn.execute("""
             CREATE TABLE clinical_cases (
                 case_id TEXT PRIMARY KEY,
                 patient_name TEXT NOT NULL,
@@ -491,15 +491,12 @@ def test_legacy_schema_migration_loads_empty_extraction_meta(tmp_path):
                 clinical_notes TEXT,
                 clinical_summary TEXT
             )
-            """
-        )
-        conn.execute(
-            """
+            """)
+        conn.execute("""
             INSERT INTO clinical_cases (
                 case_id, patient_name, status, created_at, updated_at, dimensions_json
             ) VALUES ('LEGACY-001', 'Old Patient', 'intake', '2026-01-01', '2026-01-01', '{}')
-            """
-        )
+            """)
         conn.commit()
 
     # Loading legacy case triggers automatic migration
@@ -695,8 +692,3 @@ def test_app_settings_persistence(tmp_path):
     # Overwrite setting
     set_app_setting("has_acknowledged_disclaimer", False, db_path=db_file)
     assert get_app_setting("has_acknowledged_disclaimer", db_path=db_file) is False
-
-
-
-
-

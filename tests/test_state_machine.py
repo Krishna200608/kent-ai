@@ -13,7 +13,7 @@ def test_state_machine_initial_state():
 
 def test_state_machine_basic_transition():
     fsm = ConversationStateMachine()
-    
+
     # 1. Greeting -> Chief complaint
     state = fsm.next_state("Hello, I am not feeling well.")
     assert state == IntakeState.CHIEF_COMPLAINT
@@ -46,7 +46,7 @@ def test_state_machine_adaptive_slot_skipping():
 def test_state_machine_review_and_done():
     fsm = ConversationStateMachine()
     fsm.current_state = IntakeState.REVIEW
-    
+
     # User confirms
     next_s = fsm.next_state("Yes, that sounds exactly right, thank you.")
     assert next_s == IntakeState.DONE
@@ -77,7 +77,7 @@ def test_state_machine_max_turns_termination():
 def test_state_machine_temporal_intake_flow():
     """Verify that IntakeState.TEMPORAL is systematically visited before MENTAL and REVIEW."""
     fsm = ConversationStateMachine()
-    
+
     # 1. Greeting -> Chief complaint
     assert fsm.next_state("Hello") == IntakeState.CHIEF_COMPLAINT
 
@@ -88,10 +88,18 @@ def test_state_machine_temporal_intake_flow():
     assert fsm.next_state("In the center of my chest", extracted_slots={"location": ["chest"]}) == IntakeState.SENSATION
 
     # 4. Sensation -> Modalities
-    assert fsm.next_state("Heavy pressing dull ache", extracted_slots={"sensation": ["heavy", "pressing"]}) == IntakeState.MODALITY
+    assert (
+        fsm.next_state("Heavy pressing dull ache", extracted_slots={"sensation": ["heavy", "pressing"]})
+        == IntakeState.MODALITY
+    )
 
     # 5. Modalities -> Concomitants
-    assert fsm.next_state("Worse walking, better resting", extracted_slots={"modality_agg": ["walking"], "modality_amel": ["resting"]}) == IntakeState.CONCOMITANT
+    assert (
+        fsm.next_state(
+            "Worse walking, better resting", extracted_slots={"modality_agg": ["walking"], "modality_amel": ["resting"]}
+        )
+        == IntakeState.CONCOMITANT
+    )
 
     # 6. Concomitants -> TEMPORAL (Time pattern MUST be asked!)
     assert fsm.next_state("Bloating in stomach", extracted_slots={"concomitant": ["bloating"]}) == IntakeState.TEMPORAL
@@ -126,4 +134,3 @@ def test_state_machine_clinical_stage_flow():
         IntakeState.REVIEW,
         IntakeState.DONE,
     ]
-

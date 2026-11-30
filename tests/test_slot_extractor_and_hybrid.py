@@ -24,10 +24,7 @@ class TestClauseNegationAndModalitySeparation:
     """Verify Tier 1 & unified extraction handle negations and mixed modalities per clause."""
 
     def test_tier1_ignores_negated_symptoms_without_dropping_positive_ones(self):
-        utterance = (
-            "Doctor, I feel severe anxiety every morning, "
-            "but no nausea, no fever, and no headache."
-        )
+        utterance = "Doctor, I feel severe anxiety every morning, " "but no nausea, no fever, and no headache."
         slots = extract_slots_heuristic(utterance, current_state=IntakeState.MENTAL)
 
         assert "anxiety" in slots.get("mental", [])
@@ -237,8 +234,12 @@ class TestResolverCooldownAndPromptAndHybridArbitration:
         from src.models.text_rules import is_span_negated
 
         text = "My headache is better with cold, and I have no nausea at 3 a.m."
-        assert is_span_negated(text, "nausea", span_start=text.index("nausea"), span_end=text.index("nausea") + 6) is True
-        assert is_span_negated(text, "3 a.m.", span_start=text.index("3 a.m."), span_end=text.index("3 a.m.") + 6) is False
+        assert (
+            is_span_negated(text, "nausea", span_start=text.index("nausea"), span_end=text.index("nausea") + 6) is True
+        )
+        assert (
+            is_span_negated(text, "3 a.m.", span_start=text.index("3 a.m."), span_end=text.index("3 a.m.") + 6) is False
+        )
 
         sanitized = sanitize_extracted_slots(
             {"modality_agg": ["worse with heat", "better with cold"], "modality_amel": ["cold"]}

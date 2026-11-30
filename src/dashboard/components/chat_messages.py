@@ -24,7 +24,7 @@ def _format_highlighted_html(text: str, span_query: str) -> str:
     last = 0
     for match in pattern.finditer(text):
         if match.start() > last:
-            parts.append(esc(text[last:match.start()]))
+            parts.append(esc(text[last : match.start()]))
         parts.append(f'<mark class="span-highlight">{esc(match.group(0))}</mark>')
         last = match.end()
     if last < len(text):
@@ -121,7 +121,9 @@ def render_chat_messages(
                     f"</div>"
                 )
                 if active_span and active_span.lower() in clean_text.lower():
-                    st.html(f"<div class='chat-msg-highlighted'>{_format_highlighted_html(clean_text, active_span)}</div>")
+                    st.html(
+                        f"<div class='chat-msg-highlighted'>{_format_highlighted_html(clean_text, active_span)}</div>"
+                    )
                 else:
                     st.markdown(clean_text)
 
@@ -158,6 +160,4 @@ def render_chat_messages(
 
     # Screen reader live region
     if latest_assistant_text:
-        st.html(
-            f'<div role="status" aria-live="polite" class="sr-only">{esc(latest_assistant_text)}</div>'
-        )
+        st.html(f'<div role="status" aria-live="polite" class="sr-only">{esc(latest_assistant_text)}</div>')

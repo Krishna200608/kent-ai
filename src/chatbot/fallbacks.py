@@ -81,9 +81,7 @@ def get_mock_response_for_state(
             "I understand — thank you for sharing that. "
             "Could you tell me a bit more about what you've been experiencing?"
         ),
-        IntakeState.LOCATION: (
-            "Noted. Where in your body do you feel this most intensely?"
-        ),
+        IntakeState.LOCATION: ("Noted. Where in your body do you feel this most intensely?"),
         IntakeState.SENSATION: (
             "Thank you. How would you describe the sensation — "
             "is it throbbing, burning, heavy, tight, or something else?"
@@ -93,8 +91,7 @@ def get_mock_response_for_state(
             "And what brings you any relief?"
         ),
         IntakeState.CONCOMITANT: (
-            "Noted. Does anything else occur alongside this — "
-            "such as nausea, dizziness, chills, or sweating?"
+            "Noted. Does anything else occur alongside this — " "such as nausea, dizziness, chills, or sweating?"
         ),
         IntakeState.TEMPORAL: (
             "Thank you. Have you noticed any specific time of day or night when this is worse or better — "
@@ -110,4 +107,3 @@ def get_mock_response_for_state(
         ),
     }
     return templates.get(state, "Please tell me more about that.")
-

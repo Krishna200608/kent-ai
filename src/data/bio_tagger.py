@@ -83,9 +83,7 @@ class BIOTagger:
             )
         return tokens
 
-    def align_entity_offsets(
-        self, text: str, entity: Dict[str, Any]
-    ) -> Optional[EntitySpan]:
+    def align_entity_offsets(self, text: str, entity: Dict[str, Any]) -> Optional[EntitySpan]:
         """Verify and repair character offsets if LLM generation drifted slightly.
 
         Args:
@@ -168,11 +166,7 @@ class BIOTagger:
             ci_hits.append(hit)
             pos = hit + 1
         if ci_hits:
-            chosen = (
-                min(ci_hits, key=lambda idx: abs(idx - int(hint_pos)))
-                if isinstance(hint_pos, int)
-                else ci_hits[0]
-            )
+            chosen = min(ci_hits, key=lambda idx: abs(idx - int(hint_pos))) if isinstance(hint_pos, int) else ci_hits[0]
             actual_text = text[chosen : chosen + len(ent_text)]
             return EntitySpan(
                 text=actual_text,
@@ -183,9 +177,7 @@ class BIOTagger:
 
         return None
 
-    def tag_tokens(
-        self, text: str, entities: List[Dict[str, Any]]
-    ) -> Tuple[List[str], List[str]]:
+    def tag_tokens(self, text: str, entities: List[Dict[str, Any]]) -> Tuple[List[str], List[str]]:
         """Tokenize text and generate parallel BIO label sequence.
 
         Args:
@@ -229,11 +221,7 @@ class BIOTagger:
                 # If this token is the beginning of the entity, use B-, else I-
                 # Beginning condition: token start <= entity start, or previous token was not part of this entity
                 is_first_token = tok.start <= matched_ent.start or (
-                    len(bio_tags) > 0
-                    and (
-                        bio_tags[-1] == "O"
-                        or not bio_tags[-1].endswith(f"-{matched_ent.label}")
-                    )
+                    len(bio_tags) > 0 and (bio_tags[-1] == "O" or not bio_tags[-1].endswith(f"-{matched_ent.label}"))
                 )
 
                 prefix = "B" if is_first_token else "I"
@@ -241,9 +229,7 @@ class BIOTagger:
 
         return tokens, bio_tags
 
-    def extract_spans_from_bio(
-        self, tokens: List[str], bio_tags: List[str]
-    ) -> List[Dict[str, Any]]:
+    def extract_spans_from_bio(self, tokens: List[str], bio_tags: List[str]) -> List[Dict[str, Any]]:
         """Reconstruct entity spans from parallel tokens and BIO tags.
 
         Args:

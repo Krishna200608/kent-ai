@@ -7,7 +7,7 @@ import logging
 import re
 import urllib.error
 import urllib.request
-from typing import Generator, List, Tuple
+from typing import Callable, Generator, List, Optional, Tuple, Union
 
 logger = logging.getLogger("ollama_client")
 
@@ -98,11 +98,11 @@ def call_ollama_chat(
     api_base: str = "http://127.0.0.1:11434",
     model_name: str = "llama3:8b",
     system_prompt: str = "",
-    history: List[dict] = None,
+    history: Optional[List[dict]] = None,
     temperature: float = 0.5,
     stream: bool = False,
-    fallback_fn=None,
-):
+    fallback_fn: Optional[Callable[[], str]] = None,
+) -> Union[str, Generator[str, None, None]]:
     """Call Ollama /api/chat synchronously or as stream."""
     if stream:
         return call_ollama_chat_stream(

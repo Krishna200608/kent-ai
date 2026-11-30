@@ -125,13 +125,11 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
     st.session_state.scope = SCOPE_MIND
 
     # 1. Search Card Header
-    st.html(
-        """
+    st.html("""
         <h2 class="kent-page-title">Rubric Explorer</h2>
         <div class="kent-subtitle">Search Dr. Kent's Repertory using dense semantic vectors or exact lexical matching.</div>
         <div class="kent-spacer-sm"></div>
-        """
-    )
+        """)
 
     # 2. Single-Row Search Form
     with st.form(key="rubric_search_form", clear_on_submit=False):
@@ -147,22 +145,28 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
             )
 
         with c_mode:
-            search_mode = st.segmented_control(
-                "Search mode:",
-                options=["Meaning", "Exact", "Hybrid"],
-                default="Meaning",
-                key="explorer_search_mode",
-                help="Meaning: BioLinkBERT dense vector search · Exact: Exact word match · Hybrid: Blended lexical + semantic score",
-            ) or "Meaning"
+            search_mode = (
+                st.segmented_control(
+                    "Search mode:",
+                    options=["Meaning", "Exact", "Hybrid"],
+                    default="Meaning",
+                    key="explorer_search_mode",
+                    help="Meaning: BioLinkBERT dense vector search · Exact: Exact word match · Hybrid: Blended lexical + semantic score",
+                )
+                or "Meaning"
+            )
 
         with c_limit:
-            limit = st.segmented_control(
-                "Results:",
-                options=[10, 15, 25, 50],
-                default=15,
-                key="explorer_limit",
-                help="Maximum number of rubrics to return",
-            ) or 15
+            limit = (
+                st.segmented_control(
+                    "Results:",
+                    options=[10, 15, 25, 50],
+                    default=15,
+                    key="explorer_limit",
+                    help="Maximum number of rubrics to return",
+                )
+                or 15
+            )
 
         with c_btn:
             search_submitted = st.form_submit_button(
@@ -173,8 +177,7 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
 
     # 3. Scope Caption & Coming Soon Indicator
     chosen_sec_id: Optional[int] = 1
-    st.html(
-        f"""
+    st.html(f"""
         <div class="explorer-scope-row">
             <span class="sidebar-scope-active">
                 <span class="status-dot"></span>
@@ -184,8 +187,7 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
                 All 37 chapters ({SCOPE_ALL_COUNT:,}), coming soon
             </span>
         </div>
-        """
-    )
+        """)
 
     # 4. Advanced Filters Expander
     with st.expander("Advanced filters", expanded=False):
@@ -288,7 +290,7 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
         else:
             filtered_results.sort(key=lambda r: r.get("similarity", 0.0) or 0.0, reverse=True)
 
-        display_results = filtered_results[:int(limit)]
+        display_results = filtered_results[: int(limit)]
         skel_exp.empty()
         st.session_state["explorer_results"] = display_results
         st.session_state["explorer_query_display"] = query_clean
@@ -303,13 +305,11 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
     display_results = _display or []
 
     if display_results:
-        st.html(
-            f"""
+        st.html(f"""
             <div class="explorer-results-meta">
                 Found <strong>{len(display_results)}</strong> matching {pluralize(len(display_results), 'rubric', 'rubrics', include_count=False)}
             </div>
-            """
-        )
+            """)
 
         # Render rubric cards with multi-select support
         selected_rubrics_in_view: List[Dict[str, Any]] = []
@@ -328,13 +328,11 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
         if selected_rubrics_in_view:
             c_sel_text, c_sel_btn = st.columns([3, 1.5], vertical_alignment="center")
             with c_sel_text:
-                st.html(
-                    f"""
+                st.html(f"""
                     <div class="sticky-explorer-bar">
                         <span class="kent-card-title">{len(selected_rubrics_in_view)} rubrics selected</span>
                     </div>
-                    """
-                )
+                    """)
             with c_sel_btn:
                 if st.button(
                     f"Add {len(selected_rubrics_in_view)} to Case Tray",
@@ -354,18 +352,22 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
                         except (ValueError, TypeError):
                             continue
 
-                        in_tray = any(item.get("id") == sel_id for item in st.session_state.case_tray.get("rubrics", []))
+                        in_tray = any(
+                            item.get("id") == sel_id for item in st.session_state.case_tray.get("rubrics", [])
+                        )
                         if not in_tray:
                             path_val = sel_r.get("path", f"Rubric #{sel_id}")
                             leaf_val = path_val.split(" › ")[-1] if " › " in path_val else path_val
-                            st.session_state.case_tray["rubrics"].append({
-                                "id": sel_id,
-                                "rubric_id": sel_id,
-                                "path": path_val,
-                                "name": leaf_val,
-                                "similarity": sel_r.get("similarity", 1.0),
-                                "remedy_count": sel_r.get("remedy_count", 0),
-                            })
+                            st.session_state.case_tray["rubrics"].append(
+                                {
+                                    "id": sel_id,
+                                    "rubric_id": sel_id,
+                                    "path": path_val,
+                                    "name": leaf_val,
+                                    "similarity": sel_r.get("similarity", 1.0),
+                                    "remedy_count": sel_r.get("remedy_count", 0),
+                                }
+                            )
                             if cur_c is not None and sel_id not in cur_c.selected_rubric_ids:
                                 cur_c.selected_rubric_ids.append(sel_id)
                             added_count += 1
@@ -381,9 +383,13 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
 
     else:
         if st.session_state.get("explorer_results") is None and not search_submitted:
-            st.html("<div class='kent-empty-state'>Enter a symptom phrase above and select Search to browse Kent's MIND rubrics.</div>")
+            st.html(
+                "<div class='kent-empty-state'>Enter a symptom phrase above and select Search to browse Kent's MIND rubrics.</div>"
+            )
         else:
-            st.html("<div class='kent-empty-state'>No rubrics matched your search query. Try one of the clinical examples below.</div>")
+            st.html(
+                "<div class='kent-empty-state'>No rubrics matched your search query. Try one of the clinical examples below.</div>"
+            )
             sug_cols = st.columns(4)
             suggestions = [
                 ("Anxiety in evening", "anxiety evening"),

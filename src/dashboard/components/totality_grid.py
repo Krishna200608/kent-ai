@@ -65,11 +65,7 @@ def render_classical_totality_matrix(
             "Visible Matrix Remedies:",
             options=col_options,
             index=default_idx,
-            format_func=lambda n: (
-                f"Top {n} Candidates"
-                if n != total_candidates
-                else f"All {n} Candidates"
-            ),
+            format_func=lambda n: (f"Top {n} Candidates" if n != total_candidates else f"All {n} Candidates"),
             key=f"sel_matrix_cols_{report.patient_id}",
             help="Choose how many candidate remedies to display as columns in the totality matrix.",
         )
@@ -88,15 +84,12 @@ def render_classical_totality_matrix(
             continue
         entries = db.get_remedies(r_id)
         rubric_remedy_map[r_id] = {
-            (e.get("abbreviation") or "").rstrip(".").lower(): e.get("grade", 1)
-            for e in entries
+            (e.get("abbreviation") or "").rstrip(".").lower(): e.get("grade", 1) for e in entries
         }
 
     # Optional interactive mute / eliminate toggles
     if allow_toggles and case is not None:
-        with st.expander(
-            "Filter & Weight Rubrics (Mute / Eliminatory)", expanded=False
-        ):
+        with st.expander("Filter & Weight Rubrics (Mute / Eliminatory)", expanded=False):
             st.html(
                 "<div class='matrix-meta-note'>"
                 "<strong>Mute:</strong> Exclude symptom from scoring without deleting it. &middot; "
@@ -125,9 +118,7 @@ def render_classical_totality_matrix(
                     with cols[0]:
                         st.html(f"<div class='filter-rubric-name'>{esc(r_path)}</div>")
                     with cols[1]:
-                        m_val = st.checkbox(
-                            "Mute", value=is_muted, key=f"mute_chk_{r_id}"
-                        )
+                        m_val = st.checkbox("Mute", value=is_muted, key=f"mute_chk_{r_id}")
                         if m_val:
                             new_muted.append(r_id)
                     with cols[2]:
@@ -140,15 +131,11 @@ def render_classical_totality_matrix(
                         if e_val and not m_val:
                             new_elim.append(r_id)
 
-                apply_btn = st.form_submit_button(
-                    "Apply filters", type="primary", width="stretch"
-                )
+                apply_btn = st.form_submit_button("Apply filters", type="primary", width="stretch")
                 if apply_btn:
                     case.muted_rubric_ids = new_muted
                     case.eliminatory_rubric_ids = new_elim
-                    st.session_state.current_report = rescore_report(
-                        st.session_state.pipeline.ranker, report, case
-                    )
+                    st.session_state.current_report = rescore_report(st.session_state.pipeline.ranker, report, case)
                     save_case(case)
                     st.toast("Filters applied and scores recomputed.")
                     st.rerun()
@@ -198,10 +185,7 @@ def render_classical_totality_matrix(
 
         page_html = f'<span class="page-ref">{esc(page_label)}</span>' if page_label else ""
         meta_line = (
-            f'<div class="rubric-meta-line">'
-            f'<code class="rubric-code">#{r_id}</code>'
-            f'{page_html}'
-            f'</div>'
+            f'<div class="rubric-meta-line">' f'<code class="rubric-code">#{r_id}</code>' f"{page_html}" f"</div>"
         )
 
         # Status Badges
@@ -215,10 +199,10 @@ def render_classical_totality_matrix(
         row_tds = [
             f'<th scope="row" class="sticky-col">'
             f'<div class="rubric-card-row">'
-            f'<div>{breadcrumb_html}{meta_line}</div>'
-            f'<div>{badge_str}</div>'
-            f'</div>'
-            f'</th>',
+            f"<div>{breadcrumb_html}{meta_line}</div>"
+            f"<div>{badge_str}</div>"
+            f"</div>"
+            f"</th>",
             f'<td class="mono-code">{sim:.2f}</td>',
         ]
 
@@ -257,12 +241,8 @@ def render_classical_totality_matrix(
 
     active_count = len(rubrics) - len(muted_set)
     for rem in remedies:
-        score_tds.append(
-            f'<td class="grid-score-cell">{rem.get("score", 0):.2f}</td>'
-        )
-        count_tds.append(
-            f'<td class="grid-count-cell">{rem.get("rubric_count", 0)}/{active_count}</td>'
-        )
+        score_tds.append(f'<td class="grid-score-cell">{rem.get("score", 0):.2f}</td>')
+        count_tds.append(f'<td class="grid-count-cell">{rem.get("rubric_count", 0)}/{active_count}</td>')
 
     tfoot_html = f"""
     <tfoot>
@@ -297,9 +277,7 @@ def render_classical_totality_matrix(
     """
     st.html(table_html)
 
-    with st.expander(
-        "Active Matrix Candidates & 679-Remedy Catalog Reference", expanded=False
-    ):
+    with st.expander("Active Matrix Candidates & 679-Remedy Catalog Reference", expanded=False):
         tab_active_rems, tab_all_catalog = st.tabs(
             [
                 f"Active Matrix Candidates ({len(remedies)})",
@@ -319,9 +297,7 @@ def render_classical_totality_matrix(
                     r_abbr = rem.get("abbreviation", "")
                     r_full = rem.get("full_name", r_abbr)
                     r_sc = rem.get("score", 0.0)
-                    st.markdown(
-                        f"**{esc(r_abbr)}** &mdash; {esc(r_full)} (`{r_sc:.2f}`)"
-                    )
+                    st.markdown(f"**{esc(r_abbr)}** &mdash; {esc(r_full)} (`{r_sc:.2f}`)")
 
         with tab_all_catalog:
             st.html(
@@ -358,6 +334,4 @@ def render_classical_totality_matrix(
                 for i_c, row in enumerate(cat_rows):
                     with c_cat_cols[i_c % 4]:
                         st.markdown(f"**{esc(row['abbreviation'])}** &mdash; *{esc(row['full_name'])}*")
-                        st.html(
-                            f"<div class='catalog-rubric-count'>{row['r_count']:,} rubrics in Kent</div>"
-                        )
+                        st.html(f"<div class='catalog-rubric-count'>{row['r_count']:,} rubrics in Kent</div>")

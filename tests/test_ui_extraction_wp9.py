@@ -71,16 +71,13 @@ def test_build_text_extracted_items_no_fake_confidence_and_no_loose_substring():
             "label": "MENT",
             "labels": ["MENT"],
             "start": text.index("fear of failing at work"),
-            "end": text.index("fear of failing at work")
-            + len("fear of failing at work"),
+            "end": text.index("fear of failing at work") + len("fear of failing at work"),
             "confidence": 0.91,
             "origin": "encoder",
         },
     ]
 
-    items = build_text_extracted_items(
-        text, profile, raw_spans=raw_spans, origin="text"
-    )
+    items = build_text_extracted_items(text, profile, raw_spans=raw_spans, origin="text")
 
     ment_items = {it["text"]: it for it in items["mental"]}
     # "fear" must NOT match the longer "fear of failing at work" span via substring

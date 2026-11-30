@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 # Clinical safety triage red-flag patterns accepted for clinical evaluation
 RED_FLAG_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
@@ -71,7 +71,7 @@ class RedFlag:
     category: str
     snippet: str
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> Dict[str, str]:
         """Convert to JSON-serializable dictionary."""
         return {"category": self.category, "snippet": self.snippet}
 

@@ -31,16 +31,12 @@ from src.models.text_rules import clean_repertory_ocr_text, compute_jaccard_set_
 from src.search.embedder import RubricEmbedder
 from src.search.vector_store import RubricVectorStore
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("evaluate_ensemble")
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Evaluate Multi-Model Ensemble on Test Cases."
-    )
+    parser = argparse.ArgumentParser(description="Evaluate Multi-Model Ensemble on Test Cases.")
     parser.add_argument(
         "--test-file",
         type=str,
@@ -81,9 +77,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def calculate_set_overlap(
-    pred_set: Set[str], gold_set: Set[str]
-) -> Tuple[int, int, int]:
+def calculate_set_overlap(pred_set: Set[str], gold_set: Set[str]) -> Tuple[int, int, int]:
     """Calculate true positives, false positives, false negatives with token Jaccard matching."""
     return compute_jaccard_set_overlap(pred_set, gold_set, threshold=0.5)
 
@@ -115,14 +109,10 @@ def main() -> None:
     if not test_path.exists():
         raise FileNotFoundError(f"Test split not found at {test_path}")
 
-    logger.info(
-        "Initializing Multi-Model Ensemble (BioLinkBERT, PubMedBERT, ClinicalBERT)..."
-    )
+    logger.info("Initializing Multi-Model Ensemble (BioLinkBERT, PubMedBERT, ClinicalBERT)...")
     ensemble = EnsembleNER()
     hybrid_orch = (
-        HybridPipelineOrchestrator(ensemble=ensemble)
-        if getattr(args, "pipeline", "ensemble") == "hybrid"
-        else None
+        HybridPipelineOrchestrator(ensemble=ensemble) if getattr(args, "pipeline", "ensemble") == "hybrid" else None
     )
     tagger = BIOTagger()
 
@@ -223,19 +213,12 @@ def main() -> None:
         try:
             results = vector_store.query(query_text, top_k=20)
             retrieved_ids = [r.get("rubric_id") or r.get("id") for r in results]
-            retrieved_paths = [
-                clean_repertory_ocr_text(extract_retrieved_path(r)).lower()
-                for r in results
-            ]
+            retrieved_paths = [clean_repertory_ocr_text(extract_retrieved_path(r)).lower() for r in results]
 
             rank = None
             norm_true_lower = true_rubric_path.lower()
-            for r_idx, (r_id, r_path) in enumerate(
-                zip(retrieved_ids, retrieved_paths), start=1
-            ):
-                if (true_rubric_id and r_id == true_rubric_id) or (
-                    norm_true_lower and r_path == norm_true_lower
-                ):
+            for r_idx, (r_id, r_path) in enumerate(zip(retrieved_ids, retrieved_paths), start=1):
+                if (true_rubric_id and r_id == true_rubric_id) or (norm_true_lower and r_path == norm_true_lower):
                     rank = r_idx
                     break
             retrieval_ranks.append(rank)
@@ -248,12 +231,8 @@ def main() -> None:
     total_fp = sum(m["fp"] for m in dim_metrics.values())
     total_fn = sum(m["fn"] for m in dim_metrics.values())
 
-    micro_precision = (
-        total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
-    )
-    micro_recall = (
-        total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
-    )
+    micro_precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
+    micro_recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
     micro_f1 = (
         (2 * micro_precision * micro_recall) / (micro_precision + micro_recall)
         if (micro_precision + micro_recall) > 0
@@ -276,39 +255,15 @@ def main() -> None:
 
     # Downstream Retrieval Metrics
     total_queries = len(retrieval_ranks)
-    r1 = (
-        sum(1 for r in retrieval_ranks if r is not None and r <= 1) / total_queries
-        if total_queries
-        else 0.0
-    )
-    r5 = (
-        sum(1 for r in retrieval_ranks if r is not None and r <= 5) / total_queries
-        if total_queries
-        else 0.0
-    )
-    r10 = (
-        sum(1 for r in retrieval_ranks if r is not None and r <= 10) / total_queries
-        if total_queries
-        else 0.0
-    )
-    r20 = (
-        sum(1 for r in retrieval_ranks if r is not None and r <= 20) / total_queries
-        if total_queries
-        else 0.0
-    )
-    mrr = (
-        sum(1.0 / r for r in retrieval_ranks if r is not None) / total_queries
-        if total_queries
-        else 0.0
-    )
+    r1 = sum(1 for r in retrieval_ranks if r is not None and r <= 1) / total_queries if total_queries else 0.0
+    r5 = sum(1 for r in retrieval_ranks if r is not None and r <= 5) / total_queries if total_queries else 0.0
+    r10 = sum(1 for r in retrieval_ranks if r is not None and r <= 10) / total_queries if total_queries else 0.0
+    r20 = sum(1 for r in retrieval_ranks if r is not None and r <= 20) / total_queries if total_queries else 0.0
+    mrr = sum(1.0 / r for r in retrieval_ranks if r is not None) / total_queries if total_queries else 0.0
 
     avg_latency_ms = (sum(latencies) / len(latencies)) * 1000.0 if latencies else 0.0
     throughput = len(latencies) / sum(latencies) if sum(latencies) > 0 else 0.0
-    grounding_rate = (
-        (total_grounded / total_entities_extracted * 100.0)
-        if total_entities_extracted
-        else 100.0
-    )
+    grounding_rate = (total_grounded / total_entities_extracted * 100.0) if total_entities_extracted else 100.0
 
     seqeval_bio_f1 = (
         float(seqeval.metrics.f1_score(all_gold_bio, all_pred_bio, zero_division=0))
@@ -331,11 +286,7 @@ def main() -> None:
         "total_test_cases": len(test_cases),
         "total_entities_extracted": total_entities_extracted,
         "unanimous_rate_percent": round(
-            (
-                (total_unanimous / total_entities_extracted * 100.0)
-                if total_entities_extracted
-                else 0.0
-            ),
+            ((total_unanimous / total_entities_extracted * 100.0) if total_entities_extracted else 0.0),
             2,
         ),
         "grounding_rate_percent": round(grounding_rate, 2),
@@ -427,9 +378,7 @@ def main() -> None:
     with open(out_md, "w", encoding="utf-8") as f:
         f.write(report_md)
 
-    logger.info(
-        "Evaluation complete! Report written to %s and JSON to %s", out_md, out_json
-    )
+    logger.info("Evaluation complete! Report written to %s and JSON to %s", out_md, out_json)
 
 
 if __name__ == "__main__":

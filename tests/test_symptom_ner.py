@@ -109,7 +109,6 @@ def test_trainer_prepare_dataset_synthetic(tmp_path):
     assert len(dataset[0]["labels"]) == trainer.max_seq_length
 
 
-
 class TestSymptomNERBoundaryAndChunkingFixes:
     """TDD tests for subword word-boundary snapping, orphan I- repair, and >256-token chunking."""
 
@@ -165,6 +164,7 @@ class TestSymptomNERBoundaryAndChunkingFixes:
             def __call__(self, txt, **kwargs):
                 # Word-level character offsets splitting txt by spaces
                 import re
+
                 matches = list(re.finditer(r"\S+", txt))
                 max_len = kwargs.get("max_length", 256)
                 stride = kwargs.get("stride", 64)

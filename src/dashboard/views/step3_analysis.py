@@ -24,15 +24,13 @@ def render_step3_analysis(
     pipeline: Any,
 ) -> None:
     """Render Step 3: Repertory Rubric Curation, Ranking Table, and Score Breakdown."""
-    st.html(
-        """
+    st.html("""
         <h2 class="kent-section-title">Repertory Analysis &amp; Rubric Curation</h2>
         <div class="kent-subtitle">
             Curate matched Kent rubrics, apply eliminatory or mute constraints, and inspect comparative remedy scores.
         </div>
         <div class="kent-spacer-md"></div>
-        """
-    )
+        """)
 
     if not report:
         st.info("No repertorization analysis performed yet for this case.")
@@ -66,8 +64,7 @@ def render_step3_analysis(
     # 2. Candidate Remedy Ranking Table & Expandable Score Breakdowns
     remedies: List[Dict[str, Any]] = report.ranked_remedies or []
     if remedies:
-        st.html(
-            """
+        st.html("""
             <div class="kent-spacer-lg"></div>
             <h3 class="kent-section-title">Candidate Remedy Ranking</h3>
             <div class="kent-subtitle">
@@ -76,8 +73,7 @@ def render_step3_analysis(
                 Always confirm against Materia Medica keynotes.
             </div>
             <div class="kent-spacer-sm"></div>
-            """
-        )
+            """)
 
         ranking_rows = []
         for rank_idx, rem in enumerate(remedies[:12], start=1):
@@ -113,8 +109,7 @@ def render_step3_analysis(
             with st.expander(card_title, expanded=(rank_idx == 1)):
                 c_head, c_act = st.columns([4, 1.5], vertical_alignment="center")
                 with c_head:
-                    st.html(
-                        f"""
+                    st.html(f"""
                         <div class="remedy-header-row">
                             <span class="remedy-name-lg">{esc(name)}</span>
                             <span class="remedy-abbr-chip">{esc(abbr)}</span>
@@ -123,8 +118,7 @@ def render_step3_analysis(
                                 Rubrics covered: <strong>{cov_count}/{len(active_rubrics)} ({cov_pct})</strong>
                             </div>
                         </div>
-                        """
-                    )
+                        """)
                 with c_act:
                     rem_id = rem.get("id") or rem.get("remedy_id")
                     if st.button("Inspect Materia Medica", key=f"btn_mm_diag_{abbr}_{rank_idx}", width="stretch"):
@@ -133,14 +127,12 @@ def render_step3_analysis(
                 if rank_idx == 1 and len(remedies) > 1:
                     margin_v = score - remedies[1].get("score", 0.0)
                     g3_c = sum(1 for c in covered_list if c.get("grade") == 3)
-                    st.html(
-                        f"""
+                    st.html(f"""
                         <div class="leading-callout">
                             <strong>Leading candidate summary:</strong> Leads candidate #2 ({esc(remedies[1].get('abbreviation'))}) by
                             <span class="mono-code">+{margin_v:.2f}</span> points, covering <strong>{g3_c}</strong> Grade 3 keynote rubrics.
                         </div>
-                        """
-                    )
+                        """)
 
                 st.markdown("**Score breakdown by rubric:**")
                 if not covered_list:
@@ -164,12 +156,17 @@ def render_step3_analysis(
                             crumb_html = f"<span class='rubric-path-leaf'>{esc(cov_disp)}</span>"
 
                         g_cls = "grade-3" if cov_grade == 3 else ("grade-2" if cov_grade == 2 else "grade-1")
-                        g_name = "Bold · Grade 3" if cov_grade == 3 else ("Italic · Grade 2" if cov_grade == 2 else "Regular · Grade 1")
-                        code_html = f"<code class='rubric-code'>#{esc(str(cov_id))}</code>" if cov_id is not None else ""
+                        g_name = (
+                            "Bold · Grade 3"
+                            if cov_grade == 3
+                            else ("Italic · Grade 2" if cov_grade == 2 else "Regular · Grade 1")
+                        )
+                        code_html = (
+                            f"<code class='rubric-code'>#{esc(str(cov_id))}</code>" if cov_id is not None else ""
+                        )
                         page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
 
-                        st.html(
-                            f"""
+                        st.html(f"""
                             <div class="breakdown-row">
                                 <div class="breakdown-left">
                                     <div>
@@ -184,8 +181,7 @@ def render_step3_analysis(
                                 </div>
                                 <div class="breakdown-pts">+{cov_contrib:.2f} pts</div>
                             </div>
-                            """
-                        )
+                            """)
 
     st.markdown("---")
     # 3. Step Navigation Action Bar
@@ -197,7 +193,9 @@ def render_step3_analysis(
                 st.rerun()
         with col_s3_recomp:
             slot_recomp = st.empty()
-            if slot_recomp.button("Recompute Totality Scores", type="secondary", width="stretch", key="btn_recompute_scores"):
+            if slot_recomp.button(
+                "Recompute Totality Scores", type="secondary", width="stretch", key="btn_recompute_scores"
+            ):
                 with busy_slot(slot_recomp, "Recomputing...", key="btn_recompute_scores", type="secondary"):
                     with st.spinner("Re-ranking remedies with active rubric filters...", show_time=True):
                         skel = st.empty()

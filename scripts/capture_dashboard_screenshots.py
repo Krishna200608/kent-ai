@@ -18,9 +18,10 @@ URL = f"http://localhost:{PORT}"
 
 def wait_for_server(url: str, timeout: float = 35.0) -> bool:
     start = time.time()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     while time.time() - start < timeout:
         try:
-            with urllib.request.urlopen(url, timeout=1.0) as resp:
+            with opener.open(url, timeout=1.0) as resp:
                 if resp.status == 200:
                     return True
         except Exception:
@@ -158,9 +159,7 @@ def main():
 
                 shot2 = SCREENSHOTS_DIR / "02_step1_paste_notes.png"
                 page.screenshot(path=str(shot2), full_page=False)
-                print(
-                    f"Saved: {shot2.name} ({shot2.stat().st_size:,} bytes)", flush=True
-                )
+                print(f"Saved: {shot2.name} ({shot2.stat().st_size:,} bytes)", flush=True)
 
             # -----------------------------------------------------------------
             # 3. Load Demo Case to unlock Steps 2, 3, 4
@@ -185,9 +184,7 @@ def main():
                 wait_streamlit_idle(page)
                 shot3 = SCREENSHOTS_DIR / "03_step2_review_cards.png"
                 page.screenshot(path=str(shot3), full_page=False)
-                print(
-                    f"Saved: {shot3.name} ({shot3.stat().st_size:,} bytes)", flush=True
-                )
+                print(f"Saved: {shot3.name} ({shot3.stat().st_size:,} bytes)", flush=True)
 
             # -----------------------------------------------------------------
             # 5. Step 3: Analysis & Totality Matrix
@@ -199,9 +196,7 @@ def main():
                 wait_streamlit_idle(page)
 
                 # Click Run Repertorization Analysis if available
-                run_anal = page.locator(
-                    "button:has-text('Run Repertorization Analysis')"
-                )
+                run_anal = page.locator("button:has-text('Run Repertorization Analysis')")
                 if run_anal.count() > 0 and run_anal.first.is_visible():
                     print("Clicking Run Repertorization Analysis...", flush=True)
                     run_anal.first.click()
@@ -209,9 +204,7 @@ def main():
 
                 shot4 = SCREENSHOTS_DIR / "04_step3_analysis_matrix.png"
                 page.screenshot(path=str(shot4), full_page=False)
-                print(
-                    f"Saved: {shot4.name} ({shot4.stat().st_size:,} bytes)", flush=True
-                )
+                print(f"Saved: {shot4.name} ({shot4.stat().st_size:,} bytes)", flush=True)
 
             # -----------------------------------------------------------------
             # 6. Step 4: Clinical Report View
@@ -223,9 +216,7 @@ def main():
                 wait_streamlit_idle(page)
                 shot5 = SCREENSHOTS_DIR / "05_step4_clinical_report.png"
                 page.screenshot(path=str(shot5), full_page=False)
-                print(
-                    f"Saved: {shot5.name} ({shot5.stat().st_size:,} bytes)", flush=True
-                )
+                print(f"Saved: {shot5.name} ({shot5.stat().st_size:,} bytes)", flush=True)
 
             # -----------------------------------------------------------------
             # 7. Tab 2: Case Library

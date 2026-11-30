@@ -60,7 +60,7 @@ def test_format_case_to_messages(sample_case):
     assert messages[0]["role"] == "system"
     assert messages[1]["role"] == "user"
     assert messages[2]["role"] == "assistant"
-    
+
     # Assistant content must be valid JSON
     parsed = json.loads(messages[2]["content"])
     assert parsed["LOC"] == ["forehead"]
@@ -69,7 +69,9 @@ def test_format_case_to_messages(sample_case):
 
 
 def test_clean_llm_json_response_direct():
-    raw = '{"LOC": ["temples"], "SEN": ["sharp ache"], "MOD_AGG": [], "MOD_AMEL": [], "CONC": [], "TEMP": [], "MENT": []}'
+    raw = (
+        '{"LOC": ["temples"], "SEN": ["sharp ache"], "MOD_AGG": [], "MOD_AMEL": [], "CONC": [], "TEMP": [], "MENT": []}'
+    )
     parsed, is_clean = clean_llm_json_response(raw)
     assert is_clean is True
     assert parsed is not None
@@ -143,4 +145,3 @@ def test_load_instruction_dataset(tmp_path):
     assert len(cases) == 2
     assert cases[0]["case_id"] == "1"
     assert cases[1]["case_id"] == "2"
-

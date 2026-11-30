@@ -68,8 +68,8 @@ def generate_case_pdf(
     story: List[Any] = []
 
     # Format timestamps
-    date_display = (case.updated_at[:10] if case.updated_at else "")
-    time_display = (case.updated_at[11:16] if len(case.updated_at or "") >= 16 else "")
+    date_display = case.updated_at[:10] if case.updated_at else ""
+    time_display = case.updated_at[11:16] if len(case.updated_at or "") >= 16 else ""
     full_timestamp = f"{date_display} {time_display}".strip()
 
     # 1. Header Banner

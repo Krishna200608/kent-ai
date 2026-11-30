@@ -100,8 +100,7 @@ def apply_undo_capture(
         if isinstance(case.extraction_meta, dict) and "items" in case.extraction_meta:
             if dim_key in case.extraction_meta["items"]:
                 case.extraction_meta["items"][dim_key] = [
-                    x for x in case.extraction_meta["items"][dim_key]
-                    if x.get("text") != item
+                    x for x in case.extraction_meta["items"][dim_key] if x.get("text") != item
                 ]
 
 
@@ -134,6 +133,5 @@ def apply_undo_last_turn(
                         if isinstance(case.extraction_meta, dict) and "items" in case.extraction_meta:
                             if dim_key in case.extraction_meta["items"]:
                                 case.extraction_meta["items"][dim_key] = [
-                                    x for x in case.extraction_meta["items"][dim_key]
-                                    if x.get("text") != item
+                                    x for x in case.extraction_meta["items"][dim_key] if x.get("text") != item
                                 ]

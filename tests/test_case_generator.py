@@ -33,7 +33,7 @@ def test_synthetic_case_serialization():
 
 def test_generate_case_for_rubric_mock(mock_generator):
     case = mock_generator.generate_case_for_rubric(rubric_id=4)
-    
+
     assert isinstance(case, SyntheticCase)
     assert case.rubric_id == 4
     assert "MIND" in case.rubric_path
@@ -46,13 +46,13 @@ def test_generate_case_for_rubric_mock(mock_generator):
 def test_generate_batch_mock(mock_generator):
     rubric_ids = [1, 2, 4]
     generated_cases = []
-    
+
     cases = mock_generator.generate_batch(
         rubric_ids=rubric_ids,
         cases_per_rubric=2,
         on_case_callback=lambda c: generated_cases.append(c),
     )
-    
+
     assert len(cases) == 6
     assert len(generated_cases) == 6
     assert {c.rubric_id for c in cases} == {1, 2, 4}

@@ -89,14 +89,8 @@ class EnsembleNER:
         if models is not None:
             self.model_paths = []
             for name, ner in models.items():
-                if (
-                    not mock_mode
-                    and hasattr(ner, "has_finite_weights")
-                    and not ner.has_finite_weights()
-                ):
-                    logger.warning(
-                        "Skipping corrupted/non-finite ensemble model: %s", name
-                    )
+                if not mock_mode and hasattr(ner, "has_finite_weights") and not ner.has_finite_weights():
+                    logger.warning("Skipping corrupted/non-finite ensemble model: %s", name)
                     continue
                 if raw_weights.get(name, 1.0) <= 0.0 and name in raw_weights:
                     logger.info("Skipping disabled model %s (weight <= 0).", name)
@@ -111,9 +105,7 @@ class EnsembleNER:
                 ]
                 self.model_paths = [p for p in default_candidates if p.exists()]
                 if not self.model_paths:
-                    self.model_paths = [
-                        self.root / "data" / "models" / "clinicalbert_homeoNER"
-                    ]
+                    self.model_paths = [self.root / "data" / "models" / "clinicalbert_homeoNER"]
             else:
                 self.model_paths = [Path(p) for p in model_paths]
 
@@ -121,36 +113,22 @@ class EnsembleNER:
             for path in self.model_paths:
                 name = path.name
                 try:
-                    ner = SymptomNER(
-                        model_path=path, mock_mode=mock_mode, device=self.device
-                    )
-                    if getattr(ner, "weights_corrupted", False) or (
-                        not mock_mode and not ner.has_finite_weights()
-                    ):
-                        logger.warning(
-                            "Excluding corrupted model '%s' from ensemble.", name
-                        )
+                    ner = SymptomNER(model_path=path, mock_mode=mock_mode, device=self.device)
+                    if getattr(ner, "weights_corrupted", False) or (not mock_mode and not ner.has_finite_weights()):
+                        logger.warning("Excluding corrupted model '%s' from ensemble.", name)
                         continue
                     loaded_candidates[name] = ner
                 except Exception as err:
                     logger.warning("Failed to initialize model %s: %s", name, err)
 
             # In real mode, drop any missing-weights mock fallback if at least one real model loaded
-            if not mock_mode and any(
-                not getattr(m, "mock_mode", False) for m in loaded_candidates.values()
-            ):
-                self.models = {
-                    n: m
-                    for n, m in loaded_candidates.items()
-                    if not getattr(m, "mock_mode", False)
-                }
+            if not mock_mode and any(not getattr(m, "mock_mode", False) for m in loaded_candidates.values()):
+                self.models = {n: m for n, m in loaded_candidates.items() if not getattr(m, "mock_mode", False)}
             else:
                 self.models = loaded_candidates
 
         if not self.models:
-            logger.warning(
-                "No healthy models loaded; initializing mock ensemble fallback."
-            )
+            logger.warning("No healthy models loaded; initializing mock ensemble fallback.")
             self.models["mock_homeoNER"] = SymptomNER(mock_mode=True, device="cpu")
 
         # Normalize weights over active healthy models so weights always sum to 1.0
@@ -194,9 +172,7 @@ class EnsembleNER:
         dist_map: Dict[str, Dict[str, Any]] = {}
         ref_words: Optional[List[Tuple[str, int, int]]] = None
         for name, model in self.models.items():
-            if not hasattr(model, "predict_word_distributions") or getattr(
-                model, "mock_mode", False
-            ):
+            if not hasattr(model, "predict_word_distributions") or getattr(model, "mock_mode", False):
                 return None
             dist = model.predict_word_distributions(text)
             words = dist.get("words") or []
@@ -244,26 +220,14 @@ class EnsembleNER:
 
         # Count per-model support for each decoded consensus entity
         total_models = len(self.models)
-        b_tag_idx = {
-            tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("B-")
-        }
-        i_tag_idx = {
-            tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("I-")
-        }
+        b_tag_idx = {tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("B-")}
+        i_tag_idx = {tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("I-")}
 
         consensus_entities: List[EnsembleEntity] = []
         for span in decoded_spans:
             s_start, s_end, s_label = span["start"], span["end"], span["label"]
-            matching_word_indices = [
-                i
-                for i, (_, w_s, w_e) in enumerate(ref_words)
-                if w_s < s_end and w_e > s_start
-            ]
-            target_tags = {
-                idx
-                for idx in (b_tag_idx.get(s_label), i_tag_idx.get(s_label))
-                if idx is not None
-            }
+            matching_word_indices = [i for i, (_, w_s, w_e) in enumerate(ref_words) if w_s < s_end and w_e > s_start]
+            target_tags = {idx for idx in (b_tag_idx.get(s_label), i_tag_idx.get(s_label)) if idx is not None}
 
             supporting_models: List[str] = []
             for name, dist in dist_map.items():
@@ -318,13 +282,9 @@ class EnsembleNER:
             return []
 
         inf_cfg = get_inference_config()
-        resolved_min_votes = (
-            int(inf_cfg.get("min_votes", 1)) if min_votes is None else int(min_votes)
-        )
+        resolved_min_votes = int(inf_cfg.get("min_votes", 1)) if min_votes is None else int(min_votes)
         resolved_min_conf = (
-            float(inf_cfg.get("min_confidence", 0.38))
-            if min_confidence is None
-            else float(min_confidence)
+            float(inf_cfg.get("min_confidence", 0.38)) if min_confidence is None else float(min_confidence)
         )
         multi_vote_bypass = int(inf_cfg.get("multi_vote_bypass", 2))
 
@@ -346,12 +306,8 @@ class EnsembleNER:
             for ent in entities:
                 raw_start = int(ent.get("start", 0))
                 raw_end = int(ent.get("end", 0))
-                snap_s, snap_e = SymptomNER._snap_span_to_word_boundaries(
-                    text, raw_start, raw_end
-                )
-                span_text = (
-                    text[snap_s:snap_e] if snap_e > snap_s else ent.get("text", "")
-                )
+                snap_s, snap_e = SymptomNER._snap_span_to_word_boundaries(text, raw_start, raw_end)
+                span_text = text[snap_s:snap_e] if snap_e > snap_s else ent.get("text", "")
                 pool.append(
                     {
                         "text": span_text,
@@ -359,9 +315,7 @@ class EnsembleNER:
                         "start": snap_s if snap_e > snap_s else raw_start,
                         "end": snap_e if snap_e > snap_s else raw_end,
                         "model": model_name,
-                        "weight": self.weights.get(
-                            model_name, 1.0 / max(1, total_models)
-                        ),
+                        "weight": self.weights.get(model_name, 1.0 / max(1, total_models)),
                     }
                 )
 
@@ -378,9 +332,7 @@ class EnsembleNER:
                     inter_start = max(candidate["start"], exemplar["start"])
                     inter_end = min(candidate["end"], exemplar["end"])
                     intersection = max(0, inter_end - inter_start)
-                    union = max(candidate["end"], exemplar["end"]) - min(
-                        candidate["start"], exemplar["start"]
-                    )
+                    union = max(candidate["end"], exemplar["end"]) - min(candidate["start"], exemplar["start"])
                     iou = intersection / union if union > 0 else 0.0
 
                     if iou >= iou_threshold:

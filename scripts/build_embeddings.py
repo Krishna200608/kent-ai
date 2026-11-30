@@ -69,15 +69,17 @@ def fetch_all_rubrics(
 
     rubrics = []
     for row in rows:
-        rubrics.append({
-            "id": row[0],
-            "section_id": row[1],
-            "section_name": row[2],
-            "depth": row[3],
-            "label": row[4],
-            "path": row[5] or f"{row[2]} > {row[4]}",
-            "remedy_count": row[6],
-        })
+        rubrics.append(
+            {
+                "id": row[0],
+                "section_id": row[1],
+                "section_name": row[2],
+                "depth": row[3],
+                "label": row[4],
+                "path": row[5] or f"{row[2]} > {row[4]}",
+                "remedy_count": row[6],
+            }
+        )
 
     logger.info("Loaded %d rubrics for embedding indexing.", len(rubrics))
     return rubrics
@@ -158,9 +160,7 @@ def run_build(
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(
-        description="Build ChromaDB vector index over Kent Repertory rubrics."
-    )
+    parser = argparse.ArgumentParser(description="Build ChromaDB vector index over Kent Repertory rubrics.")
     parser.add_argument(
         "--config",
         type=str,

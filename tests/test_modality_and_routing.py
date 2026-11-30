@@ -43,14 +43,8 @@ class TestWP4ModalityAndRouting:
         assert "worse in the evening around dusk" in profile.modality_agg
 
         ui_items = build_text_extracted_items(text, profile, raw_spans=spans)
-        assert any(
-            it["text"] == "worse in the evening around dusk"
-            for it in ui_items["temporal"]
-        )
-        assert any(
-            it["text"] == "worse in the evening around dusk"
-            for it in ui_items["modality_agg"]
-        )
+        assert any(it["text"] == "worse in the evening around dusk" for it in ui_items["temporal"])
+        assert any(it["text"] == "worse in the evening around dusk" for it in ui_items["modality_agg"])
 
     def test_cant_stand_and_bear_and_clock_times_respect_negation(self):
         text = "I can't stand noise and I can't bear being contradicted. I can't get better with warmth. Cold gives no relief at 3 am."
@@ -130,9 +124,5 @@ class TestWP4ModalityAndRouting:
         temp_spans = [m["text"] for m in merged if "TEMP" in m["labels"]]
         assert temp_spans == ["Worse in the evening around dusk"]
         # MENT 'makes me angrier' AND MOD_AGG 'console me it makes me angrier' BOTH survive cleanly!
-        assert any(
-            m["label"] == "MENT" and m["text"] == "makes me angrier" for m in merged
-        )
-        assert any(
-            m["label"] == "MOD_AGG" and "console me" in m["text"] for m in merged
-        )
+        assert any(m["label"] == "MENT" and m["text"] == "makes me angrier" for m in merged)
+        assert any(m["label"] == "MOD_AGG" and "console me" in m["text"] for m in merged)

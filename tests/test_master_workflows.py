@@ -79,14 +79,10 @@ def mock_orchestrator() -> PipelineOrchestrator:
     ]
     vector_store.add_rubrics(sample_rubrics, batch_size=10, show_progress=False)
     ranker = RemedyRanker()
-    return PipelineOrchestrator(
-        vector_store=vector_store, ranker=ranker, mock_mode=True
-    )
+    return PipelineOrchestrator(vector_store=vector_store, ranker=ranker, mock_mode=True)
 
 
-def test_workflow_a_fresh_consultation_to_report(
-    temp_db_path: Path, mock_orchestrator: PipelineOrchestrator
-):
+def test_workflow_a_fresh_consultation_to_report(temp_db_path: Path, mock_orchestrator: PipelineOrchestrator):
     """Workflow A: Fresh consultation -> Greeting -> Symptom collection -> Review -> Analysis -> Report."""
     # 1. Initialize fresh consultation case
     case = ClinicalCase()
@@ -104,9 +100,7 @@ def test_workflow_a_fresh_consultation_to_report(
     assert dm.state_machine.current_state == IntakeState.GREETING
 
     # 3. Patient provides chief complaint & location
-    resp1 = dm.process_turn(
-        "I have intense fear and anxiety whenever I am left alone, especially in the evening"
-    )
+    resp1 = dm.process_turn("I have intense fear and anxiety whenever I am left alone, especially in the evening")
     assert len(resp1) > 0
     assert len(dm.history) >= 3  # greeting + user turn + assistant reply
     dm.sync_to_case(case)
@@ -123,9 +117,7 @@ def test_workflow_a_fresh_consultation_to_report(
 
     # 5. Move to review and confirmation
     dm.state_machine.current_state = IntakeState.REVIEW
-    dm.process_turn(
-        "Yes, that covers all my symptoms accurately, please proceed to analysis"
-    )
+    dm.process_turn("Yes, that covers all my symptoms accurately, please proceed to analysis")
     assert dm.state_machine.current_state == IntakeState.DONE
 
     # 6. Execute clinical repertorization analysis
@@ -142,18 +134,14 @@ def test_workflow_a_fresh_consultation_to_report(
     assert pdf_bytes.startswith(b"%PDF-")
 
 
-def test_workflow_b_paste_narrative_to_report(
-    temp_db_path: Path, mock_orchestrator: PipelineOrchestrator
-):
+def test_workflow_b_paste_narrative_to_report(temp_db_path: Path, mock_orchestrator: PipelineOrchestrator):
     """Workflow B: Paste clinical narrative -> Extraction -> Preview -> Manual correction -> Analysis -> Report."""
     narrative = (
         "Patient presents with severe chronic anxiety and palpitations in evening. "
         "Intense fear of being alone and restlessness at night. Worse in warm rooms, "
         "relieved by open cool air and gentle walking."
     )
-    case = ClinicalCase(
-        patient_name="Workflow B Patient", patient_age=45, patient_sex="Male"
-    )
+    case = ClinicalCase(patient_name="Workflow B Patient", patient_age=45, patient_sex="Male")
     case.transcript = narrative
 
     # 1. Extract structured 7-dimensional profile from pasted text
@@ -266,15 +254,9 @@ def test_workflow_d_practitioner_mode_manual_entry_repertorization_pdf(
     assert "Practitioner Mode" in greeting
 
     # Manual case entry directly into 7 canonical dimensions
-    case.set_dimension_values(
-        "mental", ["anticipatory anxiety", "fear of public speaking", "restlessness"]
-    )
-    case.set_dimension_values(
-        "modality_agg", ["worse from mental exertion", "worse from coffee"]
-    )
-    case.set_dimension_values(
-        "modality_amel", ["better in open fresh air", "better from motion"]
-    )
+    case.set_dimension_values("mental", ["anticipatory anxiety", "fear of public speaking", "restlessness"])
+    case.set_dimension_values("modality_agg", ["worse from mental exertion", "worse from coffee"])
+    case.set_dimension_values("modality_amel", ["better in open fresh air", "better from motion"])
     case.set_dimension_values("temporal", ["aggravation at 3 AM"])
     case.set_dimension_values("concomitant", ["diarrhea from anxiety"])
 
@@ -299,17 +281,13 @@ def test_workflow_d_practitioner_mode_manual_entry_repertorization_pdf(
     assert pdf_bytes.startswith(b"%PDF-")
 
 
-def test_workflow_e_ollama_unavailable_fallback_recovery(
-    temp_db_path: Path, mock_orchestrator: PipelineOrchestrator
-):
+def test_workflow_e_ollama_unavailable_fallback_recovery(temp_db_path: Path, mock_orchestrator: PipelineOrchestrator):
     """Workflow E: Ollama unavailable -> Fallback behavior -> Recovery without data loss."""
     case = ClinicalCase(patient_name="Offline Fallback Patient", patient_age=24)
     dm = DialogueManager(case=case, mock_mode=False, orchestrator=mock_orchestrator)
 
     # 1. Simulate Ollama daemon offline with ConnectionError
-    with patch.object(
-        dm, "_call_ollama_chat_stream", side_effect=ConnectionError("Daemon offline")
-    ):
+    with patch.object(dm, "_call_ollama_chat_stream", side_effect=ConnectionError("Daemon offline")):
         reply = dm.process_turn("I have severe anxiety and trembling")
         assert reply is not None
         assert len(reply.strip()) > 0

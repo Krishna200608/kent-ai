@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Union
 
 import streamlit as st
 
@@ -39,7 +40,9 @@ def get_db() -> KentDB:
 
 
 @st.cache_resource
-def get_pipeline(engine_name: str = "BioLinkBERT Fast Mode (~18ms)"):
+def get_pipeline(
+    engine_name: str = "BioLinkBERT Fast Mode (~18ms)",
+) -> Union[PipelineOrchestrator, HybridPipelineOrchestrator]:
     """Cache dense vector store, embedder, and pipeline orchestrator for selected engine."""
     mock_mode = os.environ.get("KENT_MOCK_PIPELINE", "0") == "1"
     embedder = RubricEmbedder(mock_mode=mock_mode)
@@ -69,7 +72,7 @@ def get_pipeline(engine_name: str = "BioLinkBERT Fast Mode (~18ms)"):
         return PipelineOrchestrator(ner=ner, vector_store=vector_store, ranker=ranker, mock_mode=False)
 
 
-def initialize_session():
+def initialize_session() -> None:
     """Initialize stateful consultation variables and active ClinicalCase model."""
     if "current_case" not in st.session_state:
         new_cid = generate_case_id()
@@ -139,15 +142,18 @@ def initialize_session():
     if case and getattr(case, "selected_rubric_ids", None) and not st.session_state.case_tray.get("rubrics"):
         try:
             from src.data.kent_db import get_rubric_by_id
+
             for r_id in case.selected_rubric_ids:
                 r_data = get_rubric_by_id(r_id)
                 if r_data:
-                    st.session_state.case_tray["rubrics"].append({
-                        "rubric_id": r_data.get("id", r_id),
-                        "id": r_data.get("id", r_id),
-                        "path": r_data.get("path", f"Rubric #{r_id}"),
-                        "remedy_count": r_data.get("remedy_count", 0),
-                    })
+                    st.session_state.case_tray["rubrics"].append(
+                        {
+                            "rubric_id": r_data.get("id", r_id),
+                            "id": r_data.get("id", r_id),
+                            "path": r_data.get("path", f"Rubric #{r_id}"),
+                            "remedy_count": r_data.get("remedy_count", 0),
+                        }
+                    )
         except Exception as err:
             logger.warning("Failed to hydrate case_tray: %s", err)
     if "show_dev_details" not in st.session_state:
@@ -162,6 +168,4 @@ def initialize_session():
     if "ranking_sort_mode" not in st.session_state:
         st.session_state.ranking_sort_mode = "totality"
     if "has_acknowledged_disclaimer" not in st.session_state:
-        st.session_state.has_acknowledged_disclaimer = bool(
-            get_app_setting("has_acknowledged_disclaimer", False)
-        )
+        st.session_state.has_acknowledged_disclaimer = bool(get_app_setting("has_acknowledged_disclaimer", False))

@@ -1,4 +1,5 @@
 """Busy-state feedback helpers (click feedback runtime and label-swap helper)."""
+
 from __future__ import annotations
 
 from contextlib import contextmanager

@@ -9,6 +9,7 @@ Renders:
 from __future__ import annotations
 
 import html
+import logging
 import re
 from typing import Any, Dict, List, Optional
 import streamlit as st
@@ -23,6 +24,8 @@ from src.dashboard.dimensions import pluralize
 from src.dashboard.utils import esc
 from src.data.case_store import save_case
 from src.data.kent_db import KentDB
+
+logger = logging.getLogger("dashboard.components.rubric_tree")
 
 
 def highlight_query_words(text: str, query: Optional[str]) -> str:
@@ -109,8 +112,10 @@ def render_rubric_card(
     show_dev = st.session_state.get("show_dev_details", False) if hasattr(st, "session_state") else False
     mind_cls = "badge" if show_dev else "badge is-hidden"
     mind_badge = (
-        f"<span class='{mind_cls}' tabindex='0' aria-label='MIND CHAPTER' title='MIND CHAPTER'>MIND CHAPTER</span>"
-    ) if is_mind else ""
+        (f"<span class='{mind_cls}' tabindex='0' aria-label='MIND CHAPTER' title='MIND CHAPTER'>MIND CHAPTER</span>")
+        if is_mind
+        else ""
+    )
 
     code_html = f"<code class='rubric-code'>#{esc(display_id)}</code>"
     page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
@@ -143,8 +148,7 @@ def render_rubric_card(
         col_hdr, col_act = st.columns(2)
 
         with col_hdr:
-            st.html(
-                f"""
+            st.html(f"""
                 <div class="rubric-card-row">
                     <div>
                         <div>{path_hierarchy_html}</div>
@@ -159,36 +163,47 @@ def render_rubric_card(
                         {sim_html}
                     </div>
                 </div>
-                """
-            )
+                """)
 
         with col_act:
             if allow_add_to_case and r_id is not None:
-                tray = st.session_state.get("case_tray", {"rubrics": [], "remedies": []}) if hasattr(st, "session_state") else {"rubrics": []}
+                tray = (
+                    st.session_state.get("case_tray", {"rubrics": [], "remedies": []})
+                    if hasattr(st, "session_state")
+                    else {"rubrics": []}
+                )
                 is_in_tray = any(item.get("id") == r_id for item in tray.get("rubrics", []))
                 card_key = f"tray_add_r_{r_id}"
                 if is_in_tray:
                     st.button("Added", key=card_key, disabled=True, width="stretch")
                 else:
-                    if st.button("+ Add to case", key=card_key, type="primary", width="stretch", help="Add this rubric to case tray"):
+                    if st.button(
+                        "+ Add to case",
+                        key=card_key,
+                        type="primary",
+                        width="stretch",
+                        help="Add this rubric to case tray",
+                    ):
                         if "case_tray" not in st.session_state:
                             st.session_state.case_tray = {"rubrics": [], "remedies": []}
-                        st.session_state.case_tray["rubrics"].append({
-                            "id": r_id,
-                            "rubric_id": r_id,
-                            "path": path,
-                            "name": leaf,
-                            "similarity": sim or 1.0,
-                            "remedy_count": remedy_count,
-                        })
+                        st.session_state.case_tray["rubrics"].append(
+                            {
+                                "id": r_id,
+                                "rubric_id": r_id,
+                                "path": path,
+                                "name": leaf,
+                                "similarity": sim or 1.0,
+                                "remedy_count": remedy_count,
+                            }
+                        )
                         cur_c = st.session_state.get("current_case")
                         if cur_c is not None:
                             if r_id not in cur_c.selected_rubric_ids:
                                 cur_c.selected_rubric_ids.append(r_id)
                             try:
                                 save_case(cur_c)
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.warning("Failed to persist case after adding rubric %s: %s", r_id, exc)
                         st.toast(f"Added '{leaf}' to case tray.")
                         st.rerun()
 
@@ -227,17 +242,16 @@ def render_rubric_card(
                     continue
 
                 grade_name = (
-                    "Grade 3 (Bold · Confirmed)" if grade == 3
+                    "Grade 3 (Bold · Confirmed)"
+                    if grade == 3
                     else ("Grade 2 (Italic · Qualified)" if grade == 2 else "Grade 1 (Regular · Observed)")
                 )
                 grade_cls = f"grade-{grade}"
 
-                st.html(
-                    f"""
+                st.html(f"""
                     <div class="kent-spacer-sm"></div>
                     <div class="{grade_cls}">{grade_name} ({len(grade_rems)})</div>
-                    """
-                )
+                    """)
 
                 num_chips = min(max(len(grade_rems), 1), 6)
                 chip_cols = st.columns(num_chips)
@@ -271,4 +285,3 @@ def render_rubric_card(
                                     show_remedy_dialog(rem_id or abbr, db)
 
     return checked
-

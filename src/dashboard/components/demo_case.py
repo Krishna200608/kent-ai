@@ -40,4 +40,3 @@ def create_demo_case() -> ClinicalCase:
         },
     }
     return case
-

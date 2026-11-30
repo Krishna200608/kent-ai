@@ -23,9 +23,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # Redirect HuggingFace caches to /DATA only when running on cluster node
 if Path("/DATA/narya").exists():
     os.environ["HF_HOME"] = os.environ.get("HF_HOME", "/DATA/narya/cache/huggingface")
-    os.environ["TRANSFORMERS_CACHE"] = os.environ.get(
-        "TRANSFORMERS_CACHE", "/DATA/narya/cache/huggingface"
-    )
+    os.environ["TRANSFORMERS_CACHE"] = os.environ.get("TRANSFORMERS_CACHE", "/DATA/narya/cache/huggingface")
     os.environ["TMPDIR"] = os.environ.get("TMPDIR", "/DATA/narya/tmp")
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 
@@ -110,9 +108,7 @@ def extract_retrieved_rubric_path(item: Dict[str, Any]) -> str:
     return str(item.get("path") or item.get("rubric_path") or item.get("text", "")).strip()
 
 
-def calculate_set_overlap(
-    pred_set: Set[str], gold_set: Set[str]
-) -> Tuple[int, int, int]:
+def calculate_set_overlap(pred_set: Set[str], gold_set: Set[str]) -> Tuple[int, int, int]:
     """Calculate true positives, false positives, false negatives for entity strings.
 
     Uses token-level Jaccard matching (threshold 0.5) to accommodate minor boundary shifts.
@@ -228,9 +224,7 @@ def main():
         # Build prompt using chat template
         messages = format_case_to_messages(case)[:2]  # system + user only
         try:
-            prompt_text = tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True
-            )
+            prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         except Exception:
             # Fallback for models without separate system role (e.g. BioMistral)
             merged_messages = [
@@ -239,9 +233,7 @@ def main():
                     "content": f"{messages[0]['content']}\n\n{messages[1]['content']}",
                 }
             ]
-            prompt_text = tokenizer.apply_chat_template(
-                merged_messages, tokenize=False, add_generation_prompt=True
-            )
+            prompt_text = tokenizer.apply_chat_template(merged_messages, tokenize=False, add_generation_prompt=True)
         inputs = tokenizer(prompt_text, return_tensors="pt").to(model.device)
 
         # Refinement #4: Deterministic Greedy Decoding (temperature=0.0, do_sample=False)
@@ -306,9 +298,7 @@ def main():
                     for r_idx, item in enumerate(ret_results, start=1):
                         r_id = item.get("rubric_id")
                         r_path = clean_repertory_ocr_text(extract_retrieved_rubric_path(item)).lower()
-                        if r_id == true_rubric_id or (
-                            norm_true_path and norm_true_path in r_path
-                        ):
+                        if r_id == true_rubric_id or (norm_true_path and norm_true_path in r_path):
                             if matched_rank is None or r_idx < matched_rank:
                                 matched_rank = r_idx
                 retrieval_ranks.append(matched_rank)
@@ -320,16 +310,10 @@ def main():
             retrieval_ranks.append(None)
 
     # 6. Aggregate Metrics Computation
-    json_validity_rate = (
-        (json_parse_success / total_cases) * 100 if total_cases > 0 else 0.0
-    )
-    clean_syntax_rate = (
-        (clean_syntax_count / total_cases) * 100 if total_cases > 0 else 0.0
-    )
+    json_validity_rate = (json_parse_success / total_cases) * 100 if total_cases > 0 else 0.0
+    clean_syntax_rate = (clean_syntax_count / total_cases) * 100 if total_cases > 0 else 0.0
     grounding_rate = (
-        (total_grounded_entities / total_extracted_entities) * 100
-        if total_extracted_entities > 0
-        else 100.0
+        (total_grounded_entities / total_extracted_entities) * 100 if total_extracted_entities > 0 else 100.0
     )
     hallucination_rate = 100.0 - grounding_rate
 
@@ -363,32 +347,18 @@ def main():
     macro_f1 = sum(f1_list) / len(f1_list) if f1_list else 0.0
     micro_prec = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
     micro_rec = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
-    micro_f1 = (
-        (2 * micro_prec * micro_rec) / (micro_prec + micro_rec)
-        if (micro_prec + micro_rec) > 0
-        else 0.0
-    )
+    micro_f1 = (2 * micro_prec * micro_rec) / (micro_prec + micro_rec) if (micro_prec + micro_rec) > 0 else 0.0
 
     # Downstream Retrieval Metrics
     valid_ranks = [r for r in retrieval_ranks if r is not None]
-    r_at_1 = (
-        sum(1 for r in valid_ranks if r <= 1) / total_cases if total_cases > 0 else 0.0
-    )
-    r_at_5 = (
-        sum(1 for r in valid_ranks if r <= 5) / total_cases if total_cases > 0 else 0.0
-    )
-    r_at_10 = (
-        sum(1 for r in valid_ranks if r <= 10) / total_cases if total_cases > 0 else 0.0
-    )
-    r_at_20 = (
-        sum(1 for r in valid_ranks if r <= 20) / total_cases if total_cases > 0 else 0.0
-    )
+    r_at_1 = sum(1 for r in valid_ranks if r <= 1) / total_cases if total_cases > 0 else 0.0
+    r_at_5 = sum(1 for r in valid_ranks if r <= 5) / total_cases if total_cases > 0 else 0.0
+    r_at_10 = sum(1 for r in valid_ranks if r <= 10) / total_cases if total_cases > 0 else 0.0
+    r_at_20 = sum(1 for r in valid_ranks if r <= 20) / total_cases if total_cases > 0 else 0.0
     mrr = sum(1.0 / r for r in valid_ranks) / total_cases if total_cases > 0 else 0.0
 
     avg_latency_ms = (sum(latencies) / len(latencies)) * 1000 if latencies else 0.0
-    throughput = (
-        len(latencies) / sum(latencies) if (latencies and sum(latencies) > 0) else 0.0
-    )
+    throughput = len(latencies) / sum(latencies) if (latencies and sum(latencies) > 0) else 0.0
 
     # Compile Final Structured JSON
     metrics_summary = {

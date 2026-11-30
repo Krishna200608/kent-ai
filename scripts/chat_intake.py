@@ -48,7 +48,7 @@ def main():
     while not dm.state_machine.can_terminate():
         state = dm.state_machine.current_state.value
         filled_count = len(dm.state_machine.filled_slots)
-        
+
         try:
             prompt_indicator = f"[{state} | Slots: {filled_count}/7] Patient > "
             user_input = input(prompt_indicator).strip()

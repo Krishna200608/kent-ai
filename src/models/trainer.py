@@ -51,7 +51,7 @@ class NERTrainer:
         seed: int = 42,
     ) -> None:
         """Initialize trainer with configuration, label mappings, and seed.
-        
+
         Args:
             config: Model configuration dictionary (defaults to configs/model.yaml).
             model_name: Base Hugging Face model identifier.
@@ -68,28 +68,42 @@ class NERTrainer:
 
         self.model_name = model_name or self.model_cfg.get("name", self.DEFAULT_MODEL_NAME)
         root = get_project_root()
-        self.output_dir = (Path(output_dir) if Path(output_dir).is_absolute() else (root / output_dir)) if output_dir else (root / self.model_cfg.get("output_dir", "data/models/clinicalbert_homeoNER"))
+        self.output_dir = (
+            (Path(output_dir) if Path(output_dir).is_absolute() else (root / output_dir))
+            if output_dir
+            else (root / self.model_cfg.get("output_dir", "data/models/clinicalbert_homeoNER"))
+        )
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self.max_seq_length = int(self.model_cfg.get("max_seq_length", 256))
 
         # Build canonical BIO label mappings (15 tags)
-        self.tags: List[str] = self.labels_cfg.get("tags", [
-            "O",
-            "B-LOC", "I-LOC",
-            "B-SEN", "I-SEN",
-            "B-MOD_AGG", "I-MOD_AGG",
-            "B-MOD_AMEL", "I-MOD_AMEL",
-            "B-CONC", "I-CONC",
-            "B-TEMP", "I-TEMP",
-            "B-MENT", "I-MENT",
-        ])
+        self.tags: List[str] = self.labels_cfg.get(
+            "tags",
+            [
+                "O",
+                "B-LOC",
+                "I-LOC",
+                "B-SEN",
+                "I-SEN",
+                "B-MOD_AGG",
+                "I-MOD_AGG",
+                "B-MOD_AMEL",
+                "I-MOD_AMEL",
+                "B-CONC",
+                "I-CONC",
+                "B-TEMP",
+                "I-TEMP",
+                "B-MENT",
+                "I-MENT",
+            ],
+        )
         self.id2label: Dict[int, str] = {i: tag for i, tag in enumerate(self.tags)}
         self.label2id: Dict[str, int] = {tag: i for i, tag in enumerate(self.tags)}
 
-        self.tagger = BIOTagger(categories=self.labels_cfg.get("categories", [
-            "LOC", "SEN", "MOD_AGG", "MOD_AMEL", "CONC", "TEMP", "MENT"
-        ]))
+        self.tagger = BIOTagger(
+            categories=self.labels_cfg.get("categories", ["LOC", "SEN", "MOD_AGG", "MOD_AMEL", "CONC", "TEMP", "MENT"])
+        )
 
         self.tokenizer: Optional[PreTrainedTokenizerFast] = None
         self.model: Optional[AutoModelForTokenClassification] = None
@@ -110,11 +124,11 @@ class NERTrainer:
         max_samples: Optional[int] = None,
     ) -> Dataset:
         """Load and tokenize JSONL case dataset with subword offset alignment.
-        
+
         Args:
             file_path: Path to jsonl file containing synthetic cases.
             max_samples: Optional limit on number of cases (useful for validation/testing).
-            
+
         Returns:
             Hugging Face Dataset ready for Trainer consumption.
         """
@@ -187,7 +201,7 @@ class NERTrainer:
 
     def compute_metrics(self, p: Any) -> Dict[str, float]:
         """Compute strict token and entity-level BIO metrics via seqeval.
-        
+
         Ignores special token positions (-100).
         """
         predictions, labels = p
@@ -224,14 +238,14 @@ class NERTrainer:
         resume_from_checkpoint: Optional[Union[bool, str]] = None,
     ) -> Dict[str, float]:
         """Execute full training and evaluation loop with early stopping.
-        
+
         Args:
             train_path: Path to train.jsonl.
             val_path: Path to val.jsonl.
             epochs: Optional epoch override.
             batch_size: Optional batch size override.
             learning_rate: Optional learning rate override.
-            
+
         Returns:
             Dictionary of final evaluation metrics.
         """
@@ -318,15 +332,15 @@ class NERTrainer:
         elif isinstance(resume_from_checkpoint, str):
             latest_checkpoint = resume_from_checkpoint
 
-        logger.info("Beginning fine-tuning (%d epochs, batch size %d, fp16=%s)...", num_epochs, per_device_batch_size, use_fp16)
+        logger.info(
+            "Beginning fine-tuning (%d epochs, batch size %d, fp16=%s)...", num_epochs, per_device_batch_size, use_fp16
+        )
         train_result = trainer.train(resume_from_checkpoint=latest_checkpoint)
 
         # Verify model parameters are finite before persisting weights to disk
         for name, param in trainer.model.named_parameters():
             if param.is_floating_point() and not torch.isfinite(param).all():
-                raise RuntimeError(
-                    f"Aborting save: parameter '{name}' contains NaN or Inf values after training."
-                )
+                raise RuntimeError(f"Aborting save: parameter '{name}' contains NaN or Inf values after training.")
 
         # Final evaluation before saving so collapsed checkpoints are caught cleanly
         eval_metrics = trainer.evaluate()

@@ -50,5 +50,3 @@ def check_ollama_online(api_base: str = "http://127.0.0.1:11434") -> bool:
 ollama_online = check_ollama_online
 
 __all__ = ["check_ollama_online", "get_ollama_latency", "ollama_online"]
-
-

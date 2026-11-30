@@ -92,7 +92,11 @@ def render_quick_reply_chips(dm: DialogueManager, in_container: bool = False) ->
     # 3. Fetch suggestions from dialogue manager (intent-first or LLaMA quick replies)
     suggestions = dm.get_current_suggestions()
     if not suggestions:
-        curr_state = dm.state_machine.current_state.value if hasattr(dm.state_machine.current_state, "value") else str(dm.state_machine.current_state)
+        curr_state = (
+            dm.state_machine.current_state.value
+            if hasattr(dm.state_machine.current_state, "value")
+            else str(dm.state_machine.current_state)
+        )
         suggestions = NEUTRAL_STEP_SUGGESTIONS.get(curr_state, [])
 
     if not suggestions:
@@ -101,14 +105,12 @@ def render_quick_reply_chips(dm: DialogueManager, in_container: bool = False) ->
     display_chips = list(suggestions[:5])
 
     header_cls = "chat-chips-header"
-    st.html(
-        f"""
+    st.html(f"""
         <div class="{header_cls}">
             <span>Suggested responses</span>
             <span>Click to reply</span>
         </div>
-        """
-    )
+        """)
 
     hist_len = len(getattr(dm, "history", []))
     turn_cnt = getattr(dm.state_machine, "turn_count", 0)

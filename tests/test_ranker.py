@@ -58,9 +58,7 @@ def test_rank_multi_rubric_totality_coverage(ranker):
 
 
 def test_repertorize_symptoms_report(ranker):
-    matches = [
-        {"rubric_id": 4, "similarity": 0.88, "path": "MIND > ABSENT-MINDED"}
-    ]
+    matches = [{"rubric_id": 4, "similarity": 0.88, "path": "MIND > ABSENT-MINDED"}]
     report = ranker.repertorize_symptoms(matches, top_remedies=3)
     assert report["total_rubrics_analyzed"] == 1
     assert len(report["ranked_remedies"]) <= 3

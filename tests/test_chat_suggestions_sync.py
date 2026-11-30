@@ -43,7 +43,9 @@ def test_chief_complaint_question_synchronization(clean_dm):
     # User expresses general desire to start
     dm.prepare_turn("I have a physical complaint.")
     # Assistant asks for the main health concern (exact user reported screenshot prompt)
-    assistant_q = "I understand. Can you please describe the main health concern or discomfort that brought you in today?"
+    assistant_q = (
+        "I understand. Can you please describe the main health concern or discomfort that brought you in today?"
+    )
     dm.finalize_turn(assistant_q)
 
     suggestions = dm.get_current_suggestions()
@@ -68,7 +70,9 @@ def test_chief_complaint_question_synchronization(clean_dm):
 def test_offline_fallback_experiencing_matches_chief_complaint(clean_dm):
     """Verify that offline template 'tell me a bit more about what you've been experiencing' returns complaints."""
     dm = clean_dm
-    offline_msg = "I understand — thank you for sharing that. Could you tell me a bit more about what you've been experiencing?"
+    offline_msg = (
+        "I understand — thank you for sharing that. Could you tell me a bit more about what you've been experiencing?"
+    )
     suggs = dm.generate_dynamic_suggestions(offline_msg)
 
     sugg_str = " ".join(suggs).lower()
@@ -183,7 +187,18 @@ def test_skip_and_none_of_these_increment_turn_counter(clean_dm):
 
 def test_neutral_step_suggestions_map_coherent():
     """Verify that NEUTRAL_STEP_SUGGESTIONS map has coherent non-empty options for every canonical state."""
-    for state_name in ["GREETING", "CHIEF_COMPLAINT", "LOCATION", "SENSATION", "MODALITY", "CONCOMITANT", "TEMPORAL", "MENTAL", "REVIEW", "DONE"]:
+    for state_name in [
+        "GREETING",
+        "CHIEF_COMPLAINT",
+        "LOCATION",
+        "SENSATION",
+        "MODALITY",
+        "CONCOMITANT",
+        "TEMPORAL",
+        "MENTAL",
+        "REVIEW",
+        "DONE",
+    ]:
         assert state_name in NEUTRAL_STEP_SUGGESTIONS
         opts = NEUTRAL_STEP_SUGGESTIONS[state_name]
         assert len(opts) >= 3
@@ -209,4 +224,3 @@ def test_settings_toggle_suppresses_chips(clean_dm):
     chips = render_quick_reply_chips(dm)
     assert chips is None
     st.session_state["show_suggested_replies"] = True
-

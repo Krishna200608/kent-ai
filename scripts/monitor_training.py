@@ -46,9 +46,7 @@ def main():
 
     # Check GPU process
     try:
-        proc_out = subprocess.check_output(
-            ["pgrep", "-fa", "scripts/train_ner.py"], text=True
-        ).strip()
+        proc_out = subprocess.check_output(["pgrep", "-fa", "scripts/train_ner.py"], text=True).strip()
         print(f"Status: RUNNING (PID: {proc_out.split()[0]})")
     except subprocess.CalledProcessError:
         print("Status: NOT RUNNING / FINISHED")
@@ -93,4 +91,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

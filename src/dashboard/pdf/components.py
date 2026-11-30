@@ -59,13 +59,15 @@ def build_header_banner(
     ]
     t_banner = Table(banner_data, colWidths=[360, 180])
     t_banner.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), PRIMARY_DARK),
-            ("PADDING", (0, 0), (-1, -1), 8),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
-            ("TOPPADDING", (0, 1), (-1, 1), 2),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), PRIMARY_DARK),
+                ("PADDING", (0, 0), (-1, -1), 8),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
+                ("TOPPADDING", (0, 1), (-1, 1), 2),
+            ]
+        )
     )
     divider = HRFlowable(
         width="100%",
@@ -120,13 +122,15 @@ def build_demographics_card(
     ]
     t_meta = Table(meta_grid, colWidths=[180, 200, 160])
     t_meta.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), CARD_BG),
-            ("BOX", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
-            ("INNERGRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
-            ("PADDING", (0, 0), (-1, -1), 5),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), CARD_BG),
+                ("BOX", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
+                ("PADDING", (0, 0), (-1, -1), 5),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]
+        )
     )
     return [t_meta, Spacer(1, 6)]
 
@@ -138,12 +142,11 @@ def build_clinical_summary_box(
 ) -> List[Any]:
     """Clinical Case Summary (Physician Brief) Card."""
     summary_text = (
-        getattr(case, "clinical_summary", "")
-        or (rep_dict.get("clinical_summary", "") if rep_dict else "")
-        or ""
+        getattr(case, "clinical_summary", "") or (rep_dict.get("clinical_summary", "") if rep_dict else "") or ""
     ).strip()
     if not summary_text and case.is_ready_for_repertorization:
         from src.pipeline.case_summarizer import CaseSummarizer
+
         summary_text = CaseSummarizer._generate_extractive_summary(case)
 
     if not summary_text:
@@ -162,14 +165,16 @@ def build_clinical_summary_box(
     ]
     t_summary = Table(summary_box_data, colWidths=[540])
     t_summary.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), CARD_BG),
-            ("BOX", (0, 0), (-1, -1), 0.7, BORDER_EMERALD),
-            ("PADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
-            ("TOPPADDING", (0, 1), (-1, 1), 2),
-            ("BOTTOMPADDING", (0, 1), (-1, 1), 4),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), CARD_BG),
+                ("BOX", (0, 0), (-1, -1), 0.7, BORDER_EMERALD),
+                ("PADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
+                ("TOPPADDING", (0, 1), (-1, 1), 2),
+                ("BOTTOMPADDING", (0, 1), (-1, 1), 4),
+            ]
+        )
     )
     return [t_summary, Spacer(1, 6)]
 
@@ -218,13 +223,15 @@ def build_totality_table(
 
     t_dims = Table(dim_rows, colWidths=[175, 365])
     t_dims.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), BRAND_EMERALD),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CARD_BG]),
-            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
-            ("PADDING", (0, 0), (-1, -1), 4.5),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), BRAND_EMERALD),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CARD_BG]),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
+                ("PADDING", (0, 0), (-1, -1), 4.5),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
     )
     elements.extend([t_dims, Spacer(1, 8)])
     return elements
@@ -294,17 +301,19 @@ def build_primary_simillimum_box(
 
     t_simillimum = Table(simillimum_box_data, colWidths=[380, 160])
     t_simillimum.setStyle(
-        TableStyle([
-            ("SPAN", (0, 2), (1, 2)),
-            ("BACKGROUND", (0, 0), (-1, -1), LIGHT_EMERALD),
-            ("BOX", (0, 0), (-1, -1), 1.2, BORDER_EMERALD),
-            ("PADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
-            ("TOPPADDING", (0, 1), (-1, 1), 1),
-            ("BOTTOMPADDING", (0, 1), (-1, 1), 3),
-            ("TOPPADDING", (0, 2), (-1, 2), 2),
-            ("BOTTOMPADDING", (0, 2), (-1, 2), 4),
-        ])
+        TableStyle(
+            [
+                ("SPAN", (0, 2), (1, 2)),
+                ("BACKGROUND", (0, 0), (-1, -1), LIGHT_EMERALD),
+                ("BOX", (0, 0), (-1, -1), 1.2, BORDER_EMERALD),
+                ("PADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
+                ("TOPPADDING", (0, 1), (-1, 1), 1),
+                ("BOTTOMPADDING", (0, 1), (-1, 1), 3),
+                ("TOPPADDING", (0, 2), (-1, 2), 2),
+                ("BOTTOMPADDING", (0, 2), (-1, 2), 4),
+            ]
+        )
     )
     return [KeepTogether(t_simillimum), Spacer(1, 8)]
 
@@ -361,25 +370,29 @@ def build_ranked_remedies_table(
             rank_p = Paragraph(f"#{idx}", styles.cell_center)
             rem_p = Paragraph(f"<b>{r.get('abbreviation', '')}</b>", styles.body_cell)
 
-        rem_rows.append([
-            rank_p,
-            rem_p,
-            Paragraph(f"<i>{r.get('full_name', '')}</i>", styles.body_cell),
-            Paragraph(grade_str, styles.cell_center),
-            Paragraph(f"<b>{score_val:.2f}</b>", styles.cell_bold_center),
-            Paragraph(cov_str, styles.cell_center),
-        ])
+        rem_rows.append(
+            [
+                rank_p,
+                rem_p,
+                Paragraph(f"<i>{r.get('full_name', '')}</i>", styles.body_cell),
+                Paragraph(grade_str, styles.cell_center),
+                Paragraph(f"<b>{score_val:.2f}</b>", styles.cell_bold_center),
+                Paragraph(cov_str, styles.cell_center),
+            ]
+        )
 
     t_rems = Table(rem_rows, colWidths=[38, 62, 185, 105, 60, 90])
     t_rems.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), SLATE_HEADER),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CARD_BG]),
-            ("BACKGROUND", (0, 1), (-1, 1), LIGHT_EMERALD),
-            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
-            ("PADDING", (0, 0), (-1, -1), 4),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), SLATE_HEADER),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CARD_BG]),
+                ("BACKGROUND", (0, 1), (-1, 1), LIGHT_EMERALD),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
+                ("PADDING", (0, 0), (-1, -1), 4),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]
+        )
     )
     elements.extend([t_rems, Spacer(1, 10)])
     return elements
@@ -425,22 +438,26 @@ def build_supporting_rubrics_table(
 
         remedy_ct = r.get("remedy_count", "—")
 
-        rub_rows.append([
-            Paragraph(f"<b>R{idx}</b>", styles.cell_bold_center),
-            Paragraph(cleaned_path, styles.body_cell),
-            Paragraph(tier_badge, styles.cell_center),
-            Paragraph(str(remedy_ct), styles.cell_center),
-        ])
+        rub_rows.append(
+            [
+                Paragraph(f"<b>R{idx}</b>", styles.cell_bold_center),
+                Paragraph(cleaned_path, styles.body_cell),
+                Paragraph(tier_badge, styles.cell_center),
+                Paragraph(str(remedy_ct), styles.cell_center),
+            ]
+        )
 
     t_rubs = Table(rub_rows, colWidths=[32, 353, 85, 70], repeatRows=1)
     t_rubs.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), SLATE_HEADER),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CARD_BG]),
-            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
-            ("PADDING", (0, 0), (-1, -1), 4),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), SLATE_HEADER),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CARD_BG]),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_SUBTLE),
+                ("PADDING", (0, 0), (-1, -1), 4),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
     )
     elements.extend([t_rubs, Spacer(1, 10)])
     return elements
@@ -465,12 +482,14 @@ def build_disclaimer_card(styles: PDFStylesheet) -> List[Any]:
     ]
     t_disclaimer = Table(disclaimer_box_data, colWidths=[540])
     t_disclaimer.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), CARD_BG),
-            ("BOX", (0, 0), (-1, -1), 0.6, BORDER_SUBTLE),
-            ("PADDING", (0, 0), (-1, -1), 6),
-            ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
-            ("TOPPADDING", (0, 1), (-1, 1), 2),
-        ])
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), CARD_BG),
+                ("BOX", (0, 0), (-1, -1), 0.6, BORDER_SUBTLE),
+                ("PADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
+                ("TOPPADDING", (0, 1), (-1, 1), 2),
+            ]
+        )
     )
     return [KeepTogether(t_disclaimer)]

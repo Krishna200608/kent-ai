@@ -35,9 +35,7 @@ class PatientReport:
     search_queries: List[str] = field(default_factory=list)
     entities: List[Dict[str, Any]] = field(default_factory=list)
     clinical_summary: str = ""
-    timestamp: str = field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
-    )
+    timestamp: str = field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat())
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert report to dictionary."""
@@ -95,15 +93,11 @@ class PipelineOrchestrator:
             try:
                 raw_entities = self.ner.extract_entities(transcript)
             except Exception as err:
-                logger.warning(
-                    "NER extraction failed (%s), proceeding with empty entities.", err
-                )
+                logger.warning("NER extraction failed (%s), proceeding with empty entities.", err)
                 raw_entities = []
 
         pp = postprocess_extraction(transcript, raw_entities, mode="pipeline")
-        profile: SymptomProfile = self.resolver.resolve(
-            transcript, raw_entities=pp.entities
-        )
+        profile: SymptomProfile = self.resolver.resolve(transcript, raw_entities=pp.entities)
         ner_is_real = self.ner is not None and not getattr(self.ner, "mock_mode", True)
         if self.mock_mode:
             profile.extraction_mode = "mock"
@@ -157,9 +151,7 @@ class PipelineOrchestrator:
         pid = patient_id or f"PT-{uuid.uuid4().hex[:8].upper()}"
 
         # 1 & 2. Extract profile (NER + resolver)
-        profile: SymptomProfile = self.extract_profile(
-            transcript, section_id=section_id
-        )
+        profile: SymptomProfile = self.extract_profile(transcript, section_id=section_id)
         queries = profile.get_search_queries()
 
         # 3. Retrieve candidate rubrics across generated queries
@@ -178,12 +170,10 @@ class PipelineOrchestrator:
                         matched_rubrics_dict[r_id] = cand
                     else:
                         # Keep maximum similarity score
-                        if (
-                            cand["similarity"]
-                            > matched_rubrics_dict[r_id]["similarity"]
-                        ):
+                        if cand["similarity"] > matched_rubrics_dict[r_id]["similarity"]:
                             matched_rubrics_dict[r_id] = cand
-            except Exception:
+            except Exception as exc:
+                logger.warning("Vector store query failed for '%s': %s", query_str, exc)
                 continue
 
         matched_rubrics = sorted(
@@ -241,8 +231,8 @@ class PipelineOrchestrator:
                             "remedy_count": r_info.get("remedy_count", 0),
                             "matched_symptom": "Clinician Added",
                         }
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to fetch manual rubric ID %s: %s", r_id, exc)
 
         # 2. Query vector store across synthesized symptom queries
         for query_str in queries:
@@ -260,11 +250,10 @@ class PipelineOrchestrator:
                     if r_id not in matched_rubrics_dict:
                         matched_rubrics_dict[r_id] = cand
                     else:
-                        if cand.get("similarity", 0) > matched_rubrics_dict[r_id].get(
-                            "similarity", 0
-                        ):
+                        if cand.get("similarity", 0) > matched_rubrics_dict[r_id].get("similarity", 0):
                             matched_rubrics_dict[r_id] = cand
-            except Exception:
+            except Exception as exc:
+                logger.warning("Vector store query failed for '%s': %s", query_str, exc)
                 continue
 
         # 3. Mark muted rubrics without dropping them from report
@@ -278,9 +267,7 @@ class PipelineOrchestrator:
         all_matched_rubrics.sort(key=lambda x: x.get("similarity", 0.0), reverse=True)
 
         active_rubrics = [r for r in all_matched_rubrics if not r.get("muted")]
-        elim_rubrics = [
-            i for i in (case.eliminatory_rubric_ids or []) if i not in muted_set
-        ]
+        elim_rubrics = [i for i in (case.eliminatory_rubric_ids or []) if i not in muted_set]
 
         # 4. Rank remedies according to case ranking_mode and active eliminatory rubrics
         ranked_remedies = self.ranker.rank(
@@ -292,15 +279,11 @@ class PipelineOrchestrator:
 
         # 5. Synthesize clinical case summary (Physician Brief) if not already generated
         if not getattr(case, "clinical_summary", ""):
-            case.clinical_summary = self.summarizer.generate_summary(
-                case, use_llm=not self.mock_mode
-            )
+            case.clinical_summary = self.summarizer.generate_summary(case, use_llm=not self.mock_mode)
 
         report = PatientReport(
             patient_id=case.case_id,
-            transcript=case.transcript
-            or case.chief_complaint
-            or "Structured clinical intake",
+            transcript=case.transcript or case.chief_complaint or "Structured clinical intake",
             dimensions=dict(case.dimensions),
             matched_rubrics=all_matched_rubrics,
             ranked_remedies=ranked_remedies,
@@ -335,9 +318,7 @@ def rescore_report(
         ranking_mode=case.ranking_mode,
         eliminatory_rubric_ids=elim,
     )
-    if not getattr(report, "clinical_summary", "") and getattr(
-        case, "clinical_summary", ""
-    ):
+    if not getattr(report, "clinical_summary", "") and getattr(case, "clinical_summary", ""):
         report.clinical_summary = getattr(case, "clinical_summary", "")
     case.report_data = report.to_dict()
     return report

@@ -29,15 +29,11 @@ from src.pipeline.orchestrator import PatientReport
 logger = logging.getLogger("dashboard.views.step4")
 
 
-def render_dimensions_grid(
-    dims: Dict[str, Any], report: Optional[PatientReport] = None
-):
+def render_dimensions_grid(dims: Dict[str, Any], report: Optional[PatientReport] = None) -> None:
     """Render 7-dimension clinical findings in clean neutral cards with provenance tooltips."""
     col1, col2, col3, col4 = st.columns(4)
 
-    prov_hint = (
-        "Extracted from clinical dialogue and mapped to Kent totality dimensions"
-    )
+    prov_hint = "Extracted from clinical dialogue and mapped to Kent totality dimensions"
     if report and report.matched_rubrics:
         top_cand = report.matched_rubrics[0]
         cand_path = top_cand.get("path") or top_cand.get("name") or "Repertory rubric"
@@ -52,6 +48,7 @@ def render_dimensions_grid(
                     entity_lookup[t_key] = ent
 
     def format_badge(val: str, badge_cls: str, dim_code: str, dim_label: str) -> str:
+        """Build escaped HTML badge markup with ensemble provenance tooltip."""
         ent_meta = entity_lookup.get(val.strip().lower(), {})
         badge_extra = ""
         if ent_meta.get("is_unanimous"):
@@ -92,18 +89,14 @@ def render_dimensions_grid(
         st.markdown(f"**{d_sen.label} ({d_sen.code}):**")
         sens = dims.get("sensation") or dims.get("SEN", [])
         st.html(
-            "".join(format_badge(s, d_sen.badge_class, d_sen.code, d_sen.label) for s in sens)
-            if sens
-            else empty_html
+            "".join(format_badge(s, d_sen.badge_class, d_sen.code, d_sen.label) for s in sens) if sens else empty_html
         )
 
     with col2:
         st.markdown(f"**{d_agg.label} ({d_agg.code}):**")
         aggs = dims.get("modality_agg") or dims.get("MOD_AGG", [])
         st.html(
-            "".join(format_badge(a, d_agg.badge_class, d_agg.code, d_agg.label) for a in aggs)
-            if aggs
-            else empty_html
+            "".join(format_badge(a, d_agg.badge_class, d_agg.code, d_agg.label) for a in aggs) if aggs else empty_html
         )
 
         st.markdown(f"**{d_amel.label} ({d_amel.code}):**")
@@ -149,7 +142,7 @@ def render_dimensions_grid(
         )
 
 
-def render_repertorization_chart(remedies: List[Dict[str, Any]]):
+def render_repertorization_chart(remedies: List[Dict[str, Any]]) -> None:
     """Render interactive Plotly horizontal bar chart using active theme tokens."""
     if not remedies:
         st.info("No remedies match the specified totality threshold.")
@@ -161,10 +154,7 @@ def render_repertorization_chart(remedies: List[Dict[str, Any]]):
     top_remedies = remedies[:12]
     df = pd.DataFrame(top_remedies).iloc[::-1]
 
-    bar_colors = [
-        tokens["accent"] if idx == len(df) - 1 else tokens["text_muted"]
-        for idx in range(len(df))
-    ]
+    bar_colors = [tokens["accent"] if idx == len(df) - 1 else tokens["text_muted"] for idx in range(len(df))]
 
     fig = go.Figure()
     fig.add_trace(
@@ -177,10 +167,7 @@ def render_repertorization_chart(remedies: List[Dict[str, Any]]):
                 opacity=0.88,
                 line=dict(color=tokens["border"], width=1),
             ),
-            text=[
-                f"{s:.2f} ({pluralize(c, 'rubric', 'rubrics')})"
-                for s, c in zip(df["score"], df["rubric_count"])
-            ],
+            text=[f"{s:.2f} ({pluralize(c, 'rubric', 'rubrics')})" for s, c in zip(df["score"], df["rubric_count"])],
             textposition="auto",
             textfont=dict(color=tokens["text"], family="Inter, sans-serif", size=12),
             hoverinfo="text",
@@ -212,20 +199,16 @@ def render_repertorization_chart(remedies: List[Dict[str, Any]]):
     st.plotly_chart(fig, width="stretch")
 
 
-def render_report_view(
-    report: PatientReport, db: KentDB, case: Optional[ClinicalCase] = None
-):
+def render_report_view(report: PatientReport, db: KentDB, case: Optional[ClinicalCase] = None) -> None:
     """Render comprehensive clinical repertorization report on warm paper surfaces."""
     with st.container(border=True, key="report_card"):
         col_rep_head, col_rep_dl = st.columns([3, 1])
         with col_rep_head:
-            st.html(
-                f"""
+            st.html(f"""
                 <h2 class="kent-page-title">
                     Case Repertorization Report &mdash; <code class="case-id">{esc(report.patient_id)}</code>
                 </h2>
-                """
-            )
+                """)
             if case:
                 demo_info = (
                     f" ({case.demographics_string})"
@@ -243,9 +226,7 @@ def render_report_view(
                 pdf_bytes = st.session_state.get(pdf_key)
                 if not pdf_bytes:
                     slot_pdf = st.empty()
-                    if slot_pdf.button(
-                        "Prepare PDF Export", key="btn_prep_rep_pdf", width="stretch"
-                    ):
+                    if slot_pdf.button("Prepare PDF Export", key="btn_prep_rep_pdf", width="stretch"):
                         with busy_slot(
                             slot_pdf,
                             "Compiling PDF...",
@@ -280,26 +261,22 @@ def render_report_view(
             )
         st.markdown("---")
 
-        summary_to_show = getattr(report, "clinical_summary", "") or (
-            case.clinical_summary if case else ""
-        )
+        summary_to_show = getattr(report, "clinical_summary", "") or (case.clinical_summary if case else "")
         if not summary_to_show and case and case.is_ready_for_repertorization:
             try:
                 from src.pipeline.case_summarizer import CaseSummarizer
 
                 summary_to_show = CaseSummarizer().generate_summary(case, use_llm=False)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed to generate offline case summary: %s", exc)
 
         if summary_to_show:
-            st.html(
-                f"""
+            st.html(f"""
                 <div class="report-summary-box">
                     <div class="report-summary-label">Clinical Case Summary</div>
                     <div class="narrative-box">{esc(summary_to_show)}</div>
                 </div>
-                """
-            )
+                """)
 
         st.html("<h3 class='kent-section-title'>1. Validated 7-Dimension Clinical Totality</h3>")
         render_dimensions_grid(report.dimensions, report=report)
@@ -316,9 +293,7 @@ def render_report_view(
                 f"<span class='mono-code'>+{margin:.2f}</span> over #2 ({esc(remedies[1].get('abbreviation'))})</span>"
             )
 
-        g3_count = sum(
-            1 for cov in top_rem.get("rubrics_covered", []) if cov.get("grade") == 3
-        )
+        g3_count = sum(1 for cov in top_rem.get("rubrics_covered", []) if cov.get("grade") == 3)
         g3_items = [
             esc(format_rubric_path(cov.get("path") or "").split(" › ")[-1])
             for cov in top_rem.get("rubrics_covered", [])
@@ -347,8 +322,7 @@ def render_report_view(
             bullets = "".join(f"<li>{item}</li>" for item in why_items)
             why_html = f"<ul class='report-why-list'>{bullets}</ul>"
 
-        st.html(
-            f"""
+        st.html(f"""
             <div class="report-lead-card">
                 <div class="report-lead-kicker">Leading Candidate for Practitioner Review</div>
                 <div class="report-lead-name">
@@ -365,8 +339,7 @@ def render_report_view(
                     Decision-support indication based on Kent's Repertory; verify keynotes and constitutional picture in primary Materia Medica.
                 </div>
             </div>
-            """
-        )
+            """)
 
         st.html("<h3 class='kent-section-title'>2. Remedy Totality Ranking</h3>")
         render_repertorization_chart(remedies)
@@ -424,8 +397,7 @@ def render_report_view(
 
                     code_html = f"<code class='rubric-code'>#{esc(str(cov_id))}</code>" if cov_id is not None else ""
                     page_html = f"<span class='page-ref'>{esc(page_label)}</span>" if page_label else ""
-                    st.html(
-                        f"""
+                    st.html(f"""
                         <div class="breakdown-row">
                             <div class="breakdown-left">
                                 <div><span class="{g_cls}">{esc(r_abbr)}</span> (Grade {cov_grade}) &mdash; {crumb_html}</div>
@@ -433,8 +405,7 @@ def render_report_view(
                             </div>
                             <div class="breakdown-pts">+{cov_contrib:.2f} pts</div>
                         </div>
-                        """
-                    )
+                        """)
 
         st.html("<h3 class='kent-section-title'>3. Classical Repertorization Matrix</h3>")
         render_classical_totality_matrix(report, db, case=case, allow_toggles=True)
@@ -443,14 +414,12 @@ def render_report_view(
     for r in active_rubrics:
         render_rubric_card(r, db)
 
-    st.html(
-        """
+    st.html("""
         <div class="report-paper-disclaimer">
             <strong>Clinical Decision-Support Notice:</strong> Kent-AI is an investigational tool for classical homeopathic repertorization.
             It does not provide medical diagnoses or autonomous prescriptions. Verify all repertory indications and page references against primary homeopathic literature.
         </div>
-        """
-    )
+        """)
 
 
 def render_step4_report(current_case: ClinicalCase, db: KentDB) -> None:
@@ -459,21 +428,17 @@ def render_step4_report(current_case: ClinicalCase, db: KentDB) -> None:
     if not report and current_case.report_data:
         try:
             report = PatientReport(
-                patient_id=current_case.report_data.get(
-                    "patient_id", current_case.case_id
-                ),
+                patient_id=current_case.report_data.get("patient_id", current_case.case_id),
                 transcript=current_case.report_data.get("transcript", ""),
-                dimensions=current_case.report_data.get(
-                    "dimensions", current_case.dimensions
-                ),
+                dimensions=current_case.report_data.get("dimensions", current_case.dimensions),
                 matched_rubrics=current_case.report_data.get("matched_rubrics", []),
                 ranked_remedies=current_case.report_data.get("ranked_remedies", []),
                 search_queries=current_case.report_data.get("search_queries", []),
                 entities=current_case.report_data.get("entities", []),
             )
             st.session_state.current_report = report
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to reconstruct PatientReport from case %s: %s", current_case.case_id, exc)
 
     if report:
         col_back_rep, _ = st.columns([1.2, 4])
@@ -484,9 +449,7 @@ def render_step4_report(current_case: ClinicalCase, db: KentDB) -> None:
 
         render_report_view(report, db, case=current_case)
     else:
-        st.warning(
-            "No report generated for this case yet. Complete symptom review and repertorization first."
-        )
+        st.warning("No report generated for this case yet. Complete symptom review and repertorization first.")
         if st.button("Start intake", type="primary"):
             st.session_state.workspace_step = 1
             st.rerun()

@@ -19,13 +19,11 @@ def render_intake_guide_rail(case: ClinicalCase) -> None:
         case: Current active ClinicalCase.
     """
     with st.container(border=True):
-        st.html(
-            """
+        st.html("""
             <div class="kent-card-title">What to Include</div>
             <div class="kent-subtitle">A complete homeopathic totality covers these key elements.</div>
             <div class="kent-spacer-sm"></div>
-            """
-        )
+            """)
 
         dims = case.dimensions or {}
         items = [
@@ -63,8 +61,7 @@ def render_intake_guide_rail(case: ClinicalCase) -> None:
 
         for label, desc, is_captured in items:
             if is_captured:
-                st.html(
-                    f"""
+                st.html(f"""
                     <div class="snapshot-row-captured" title="{esc(desc)}">
                         <div class="snapshot-row-top">
                             <span class="snapshot-row-label">
@@ -74,17 +71,13 @@ def render_intake_guide_rail(case: ClinicalCase) -> None:
                         </div>
                         <div class="snapshot-row-val">{esc(desc)}</div>
                     </div>
-                    """
-                )
+                    """)
             else:
-                st.html(
-                    f"""
+                st.html(f"""
                     <div class="snapshot-row-empty" title="{esc(desc)}">
                         {get_icon('circle', size=14)}
                         <span>{esc(label)}</span>
                     </div>
-                    """
-                )
+                    """)
 
         st.html("<div class='snapshot-helper-line'>Case data stays stored locally on this device.</div>")
-

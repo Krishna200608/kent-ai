@@ -63,11 +63,7 @@ class TestIntakeMetadataSyncAndOffsetAlignment:
         # Older saved case: items present with low confidence 0.45, summary confidence map absent
         case = ClinicalCase(case_id="SNAP-FALLBACK", patient_name="Test")
         case.dimensions["sensation"] = ["throbbing"]
-        case.extraction_meta = {
-            "items": {
-                "sensation": [{"text": "throbbing", "confidence": 0.45, "origin": "text"}]
-            }
-        }
+        case.extraction_meta = {"items": {"sensation": [{"text": "throbbing", "confidence": 0.45, "origin": "text"}]}}
 
         render_case_snapshot(case)
         combined = "\n".join(rendered_html)
@@ -96,7 +92,9 @@ class TestIntakeMetadataSyncAndOffsetAlignment:
         agg_item = items["modality_agg"][0]
 
         assert loc_item["start"] == 3 and loc_item["end"] == 11
-        assert sen_item["start"] is not None and narrative[sen_item["start"] : sen_item["end"]] == "sharp throbbing pain"
+        assert (
+            sen_item["start"] is not None and narrative[sen_item["start"] : sen_item["end"]] == "sharp throbbing pain"
+        )
         assert agg_item["start"] is not None and narrative[agg_item["start"] : agg_item["end"]] == "bright light"
 
 
@@ -137,4 +135,7 @@ class TestEvaluationScriptsAndOCRNormalization:
     def test_evaluate_llm_extract_retrieved_path_reads_path_key(self):
         from scripts.evaluate_llm import extract_retrieved_rubric_path
 
-        assert extract_retrieved_rubric_path({"rubric_id": 10, "path": "MIND > ANGER > morning"}) == "MIND > ANGER > morning"
+        assert (
+            extract_retrieved_rubric_path({"rubric_id": 10, "path": "MIND > ANGER > morning"})
+            == "MIND > ANGER > morning"
+        )

@@ -17,13 +17,13 @@ logger = logging.getLogger("llm_dataset")
 
 # 7 Canonical Symptom Dimensions in Kent-AI
 CANONICAL_DIMENSIONS = [
-    "LOC",        # Anatomical Location
-    "SEN",        # Sensation & Pain Quality
-    "MOD_AGG",    # Modality: Aggravation (worse from)
-    "MOD_AMEL",   # Modality: Amelioration (better from)
-    "CONC",       # Concomitant Symptom
-    "TEMP",       # Temporal Modality
-    "MENT",       # Mental & Emotional State
+    "LOC",  # Anatomical Location
+    "SEN",  # Sensation & Pain Quality
+    "MOD_AGG",  # Modality: Aggravation (worse from)
+    "MOD_AMEL",  # Modality: Amelioration (better from)
+    "CONC",  # Concomitant Symptom
+    "TEMP",  # Temporal Modality
+    "MENT",  # Mental & Emotional State
 ]
 
 SYSTEM_PROMPT_7DIM = (
@@ -39,7 +39,7 @@ def extract_7dim_slots_from_case(case: Dict[str, Any]) -> Dict[str, List[str]]:
     """Group entity annotations from a case dictionary into canonical 7-dimension lists."""
     slots: Dict[str, List[str]] = {dim: [] for dim in CANONICAL_DIMENSIONS}
     entities = case.get("entities", [])
-    
+
     for ent in entities:
         label = ent.get("label", "").upper().strip()
         text = ent.get("text", "").strip()
@@ -53,7 +53,7 @@ def extract_7dim_slots_from_case(case: Dict[str, Any]) -> Dict[str, List[str]]:
             normalized = normalize_dimension_key(label)
             if normalized and normalized in slots and text not in slots[normalized]:
                 slots[normalized].append(text)
-                
+
     return slots
 
 
@@ -89,15 +89,15 @@ def format_case_to_messages(case: Dict[str, Any]) -> List[Dict[str, str]]:
     """Convert a single clinical case dictionary into standard chat completion messages."""
     narrative = case.get("narrative", "").strip()
     slots = extract_7dim_slots_from_case(case)
-    
+
     user_prompt = (
         f"Patient Clinical Narrative:\n"
-        f"\"{narrative}\"\n\n"
+        f'"{narrative}"\n\n'
         f"Extract all 7 symptom dimensions strictly in valid JSON format."
     )
-    
+
     assistant_content = json.dumps(slots, ensure_ascii=False)
-    
+
     return [
         {"role": "system", "content": SYSTEM_PROMPT_7DIM},
         {"role": "user", "content": user_prompt},
@@ -160,10 +160,10 @@ def load_instruction_dataset(
 
 def clean_llm_json_response(raw_text: str) -> Tuple[Optional[Dict[str, List[str]]], bool]:
     """Robustly extract and validate 7-dimension JSON from generative LLM text.
-    
+
     Strips markdown code blocks (```json ... ```), finds outermost braces,
     validates JSON structure, and normalizes dimension keys.
-    
+
     Returns:
         (parsed_dict, is_clean_syntax)
         where parsed_dict is normalized to {dim: [str, ...]} or None if unparseable,
@@ -173,11 +173,11 @@ def clean_llm_json_response(raw_text: str) -> Tuple[Optional[Dict[str, List[str]
         return None, False
 
     text = raw_text.strip()
-    
+
     # 1. Strip markdown fences: ```json ... ``` or ``` ... ```
     cleaned = re.sub(r"^```(?:json)?\s*", "", text, flags=re.MULTILINE)
     cleaned = re.sub(r"\s*```$", "", cleaned, flags=re.MULTILINE).strip()
-    
+
     # 2. Try direct JSON parse
     try:
         data = json.loads(cleaned)
@@ -210,7 +210,7 @@ def clean_llm_json_response(raw_text: str) -> Tuple[Optional[Dict[str, List[str]
             # Find quoted items inside list
             items = re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', items_str)
             recovered[dim] = [it.strip() for it in items if it.strip()]
-            
+
     if found_any:
         return recovered, False
 
@@ -234,7 +234,7 @@ def _normalize_parsed_slots(data: Dict[str, Any]) -> Dict[str, List[str]]:
                         normalized[norm_key].append(txt)
         elif isinstance(v, str) and v.strip():
             normalized[norm_key].append(v.strip())
-            
+
     return normalized
 
 
@@ -243,10 +243,10 @@ def calculate_grounding_rate(
     narrative: str,
 ) -> Tuple[float, int, int]:
     """Calculate verbatim substring grounding (hallucination rate check).
-    
+
     Checks what proportion of extracted symptom entities are exact or case-insensitive
     substrings of the input patient narrative.
-    
+
     Returns:
         (grounding_ratio, grounded_count, total_extracted_entities)
     """
@@ -265,4 +265,3 @@ def calculate_grounding_rate(
 
     ratio = (grounded / total) if total > 0 else 1.0
     return ratio, grounded, total
-
