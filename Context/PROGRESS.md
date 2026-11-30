@@ -1,7 +1,7 @@
 # Kent-AI — Progress Tracker
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 322 Passed, 4 GPU-Replay Skipped across 46 Test Modules, 0 Failures)
+> Phase: Complete through Phase 27 (Extraction Robustness & Hybrid LLM Merge; 327 Passed, 4 GPU-Replay Skipped across 47 Test Modules, 0 Failures)
 
 ---
 
@@ -633,10 +633,31 @@ pytest tests/ -v
     - GPU encoder/ensemble replays remain `[UNVERIFIED]` offline until executed on GPU workstation.
 
 ---
+
+## Phase 27 — Extraction Robustness & Hybrid LLM/Stage-1 Merge ✅
+
+**Status**: Complete (`327 passed, 4 GPU-replay skipped, 0 failures`, `ruff` clean, `black --check` clean on touched files)
+**Date**: 2026-11-30
+**Agent**: Antigravity (Gemini 4 Hydrogen)
+
+### Key Improvements Implemented
+
+- **Stage 2 LLM + Stage 1 Merge (`src/models/resolver.py`, `src/models/hybrid_pipeline.py`):**
+  - Eliminated silent Stage 1 drop when `SymptomResolver` succeeds via Ollama (`last_call_used_llm=True`): Stage 1 `rule` spans and trusted consensus/high-confidence model spans omitted by the LLM are preserved cleanly alongside verified LLM spans, while respecting LLM denials and reality-testing insight qualifiers; `HybridArbitrationResult.final_entities` propagates merged offsets and `origin` metadata (`llm`/`model`/`rule`) into UI highlighting.
+- **Enclosed Model Fragment Upgrades & Relief Cue Regex Fix (`src/models/span_rules.py`, `src/models/modality_rules.py`, `src/chatbot/slot_extractor.py`, `src/models/text_rules.py`, `src/models/postprocess.py`):**
+  - Updated `union_model_and_rule_spans()` (`_rule_encloses_short_model_fragment`) so enclosing compositional `MENT`/`SEN`/`LOC` clause rules upgrade `<=2`-token encoder sub-fragments (e.g., `"mistakes"` inside `"keeps dwelling on past mistakes and unpleasant memories"`).
+  - Replaced overly broad `\beas\w*` relief regex (which false-matched `"easily"` in `"irritated easily"` and suppressed `MOD_AGG` rules) with `\beas(?:e[sd]?|ing|ier)\b`; added `insight` + amelioration-context guards in `modality_rules.py` and coordinated-verb breaks in `_TRIGGER_STOP_RE`.
+- **Compositional Clinical Frames & Prompt Hardening (`configs/extraction_vocabulary.yaml`, `configs/generation.yaml`, `src/chatbot/prompts.py`):**
+  - Added general compositional frames for cognitive/volitional difficulty (`difficult/hard/struggle to concentrate/decide`), self-doubt/confidence, social withdrawal, feeling misunderstood, emotional craving, sensitivity to criticism, hurt feelings, anger/regret reactions, emotional concealment, sleep disturbance (`patterns.concomitant` routed to `CONC` in physical cases or `MENT` in mind-only cases), and interpersonal `when` aggravation triggers; expanded `RESOLVER_SYSTEM_PROMPT` and set config-driven `timeout_seconds` assertion in `tests/test_llm_hardening_wp7.py`.
+- **Regression & Anti-Leakage Verification (`tests/fixtures/extraction_dev.json`, `tests/test_extraction_robustness_p27.py`):**
+  - Added `dev_09_chatgpt_mind_comprehensive` (bringing `dev` to 9 cases) plus 5 Phase 27 unit tests; verified `dev` (`tier1+rules` Macro Partial F1 `0.87`, `MENT` `0.95`, `MOD_AGG` `0.91`), `heldout` (`tier1+rules` Macro Partial `0.92`, `chat` Macro Partial `0.92`), `gold` (`0.99`), `0` held-out 3-gram leaks, `0` negation errors, and `0.00%` boundary violations. Live `llama3:8b` end-to-end JSON quality with updated prompt remains `[UNVERIFIED]` in offline pytest (verified via stubbed Ollama transport + live Stage 1 `EnsembleNER`).
+
+---
 ## Changelog
 
 | Date | Phase | Agent | Change |
 |---|---|---|---|
+| 2026-11-30 | 27 | Antigravity | Extraction robustness & Stage 2 merge: merged trusted Stage 1 rules/model consensus with live LLM arbitration in `resolver.py` & `hybrid_pipeline.py`, added enclosing fragment upgrade in `span_rules.py`, fixed `\beas\w*` -> `\beas(?:e[sd]?|ing|ier)\b` `"easily"` false-amelioration bug, expanded compositional `MENT`/`MOD_AGG`/`CONC` frames in `extraction_vocabulary.yaml` & `RESOLVER_SYSTEM_PROMPT`, updated `timeout_seconds` config/test (`120s` CPU timeout), added `dev_09_chatgpt_mind_comprehensive` & `tests/test_extraction_robustness_p27.py`; verified 327 passed, 4 skipped across 47 modules (`ruff` clean). |
 | 2026-11-30 | 26 / F0–F8 | Antigravity | Generalization & honest benchmark hardening: configured `[tool.black] line-length = 120`, added 8-case dev + 4-case sealed held-out fixtures & `test_no_heldout_leakage.py`, removed circular stub scoring in `score_extraction.py` and added `record_encoder_outputs.py`, wired `chat_postprocess`, `enforce_boundary_invariant`, compositional `lexicons`/modality/idiom rules, `union_rules` (`origin` UI tooltips & negation propagation), and `test_ci_gates_f7.py` (all 13 CI gates passing); `dev`/`heldout` Macro Partial F1 reached `0.87`/`0.92` with `0.00%` boundary defects and `0` negation errors; 322 passed, 4 GPU-replay skipped across 46 modules (`ruff` clean). |
 | 2026-11-30 | 25 / WP0–WP11 | Antigravity | Extraction pipeline hardening & consolidation: added gold scorer (`scripts/score_extraction.py`), fixed `can't`/colon/insight scoping (`text_rules.py`), added `span_repair.py` & `min_confidence: 0.38` floor, added dual-label `modality_rules.py` + `span_rules.py`, switched sanitizer to strict content-token subset pruning, excluded idioms in `extraction_vocabulary.yaml`, hardened LLM resolver (`timeout=45s`, JSON schema fallback, span verification, `extraction_mode` telemetry), added `query_normalizer.py` + `rubric_phrase_map.yaml`, fixed UI highlight offsets/secondary badges/`-` confidence, added read-only `scripts/audit_span_quality.py`, consolidated shared pipeline in `src/models/postprocess.py`; 290/290 tests passing across 40 modules (`ruff` clean). |
 | 2026-11-30 | 24 | Antigravity | Redesigned clinical dashboard UI (`tokens.py`, `theme.css`, removed `styles.css`): warm-paper Light default + Dark theme toggle, Lucide Base64 `<img>` icons, reduced chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py` (`238/238` tests passing). |

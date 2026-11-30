@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.config import get_extraction_vocabulary
 from src.models.text_rules import (
+    find_insight_spans,
     has_unnegated_pattern_match,
     is_span_negated,
     split_clinical_clauses,
@@ -42,6 +43,8 @@ _MODALITY_CLAUSE_CUE_RE = re.compile(
 )
 
 _NEGATIVE_SUBJECT_WORDS = {"nothing", "none", "nobody", "no one", "little", "it"}
+
+_RELIEF_CUE_RE = r"\b(?:better|relie\w*|sooth\w*|eas(?:e[sd]?|ing|ier)|lighter|gentler|calm\w*|relax\w*|loosen\w*|settl\w*|help\w*|at\s+ease)\b"
 
 
 def _trim_span_offsets(text: str, raw_start: int, raw_end: int) -> Tuple[int, int]:
@@ -150,11 +153,24 @@ def extract_modality_and_temporal_spans(
             }
         )
 
-    for c_start, _, clause in split_clinical_clauses(text):
+    clauses = split_clinical_clauses(text)
+    insight_spans = find_insight_spans(text)
+
+    for c_idx, (c_start, _, clause) in enumerate(clauses):
+        prev_clause = clauses[c_idx - 1][2] if c_idx > 0 else ""
+        clause_has_agg_word = bool(
+            re.search(r"\b(?:worse|aggravat\w*|worsen\w*|irritat\w*|angr\w*|upset|panic)\b", clause, re.IGNORECASE)
+        )
+        clause_or_prev_has_amel = has_unnegated_pattern_match(clause, _RELIEF_CUE_RE) or (
+            not clause_has_agg_word and bool(prev_clause) and has_unnegated_pattern_match(prev_clause, _RELIEF_CUE_RE)
+        )
+
         # 1. Aggravation patterns
         for rule in mod_cfg.get("aggravation", []):
             pat_str = str(rule.get("pattern", "")).strip()
             if not pat_str:
+                continue
+            if rule.get("skip_if_amel_clause", False) and clause_or_prev_has_amel:
                 continue
             mode = str(rule.get("capture_mode", "full")).lower()
             conf = float(rule.get("confidence", 0.88))
@@ -167,6 +183,8 @@ def extract_modality_and_temporal_spans(
                     continue
                 abs_s = c_start + m.start(grp_idx)
                 abs_e = c_start + m.end(grp_idx)
+                if any(ins_s <= abs_s < ins_e for ins_s, ins_e, _ in insight_spans):
+                    continue
                 if mode == "group1":
                     while True:
                         lm = _LEADING_CONNECTOR_RE.match(text[abs_s:abs_e])
@@ -206,10 +224,7 @@ def extract_modality_and_temporal_spans(
                 continue
             mode = str(rule.get("capture_mode", "full")).lower()
             conf = float(rule.get("confidence", 0.88))
-            if not has_unnegated_pattern_match(
-                clause,
-                r"\b(?:better|relie\w*|sooth\w*|eas\w*|lighter|gentler|calm\w*|relax\w*|loosen\w*|settl\w*|help\w*|at\s+ease)\b",
-            ):
+            if not has_unnegated_pattern_match(clause, _RELIEF_CUE_RE):
                 continue
             for m in re.finditer(pat_str, clause, re.IGNORECASE):
                 grp_idx = 1 if (mode == "group1" and m.lastindex and m.lastindex >= 1) else 0

@@ -9,7 +9,7 @@ _CLAUSE_SPLIT_RE = re.compile(
     r"[,;\n!?]+|:(?!\d)"
     r"|(?<!\ba\.m)(?<!\bp\.m)(?<!\ba)(?<!\bp)(?<!\bdr)(?<!\bmr)(?<!\bmrs)(?<!\d)\.(?!m\b|\d)"
     r"|\b(?:but|however|although|except|whereas|while|yet)\b"
-    r"|\band\s+(?=(?:worse|better|aggrav\w*|relie\w*|sooth\w*|eas\w*|improv\w*|makes?\s+it\s+(?:worse|better)))",
+    r"|\band\s+(?=(?:worse|better|aggrav\w*|relie\w*|sooth\w*|eas(?:e[sd]?|ing|ier)\b|improv\w*|makes?\s+it\s+(?:worse|better)))",
     re.IGNORECASE,
 )
 

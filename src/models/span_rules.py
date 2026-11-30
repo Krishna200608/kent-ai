@@ -155,6 +155,25 @@ def _spans_match_or_contain(
     return compute_jaccard_set_overlap({na}, {nb}, threshold=jaccard_threshold)[0] > 0
 
 
+def _rule_encloses_short_model_fragment(
+    existing: Dict[str, Any],
+    rule_ent: Dict[str, Any],
+    existing_tok_len: int,
+    rule_tok_len: int,
+) -> bool:
+    """Return True if rule_ent supplies fuller clause context enclosing a <=2-token MENT/SEN/LOC fragment."""
+    if existing_tok_len > 2 or rule_tok_len < existing_tok_len + 2:
+        return False
+    shared = set(existing["labels"]) & set(rule_ent["labels"])
+    if not (shared & {"MENT", "SEN", "LOC"}):
+        return False
+    e_s, e_e = existing.get("start"), existing.get("end")
+    r_s, r_e = rule_ent.get("start"), rule_ent.get("end")
+    if None not in (e_s, e_e, r_s, r_e):
+        return int(r_s) <= int(e_s) and int(e_e) <= int(r_e)
+    return False
+
+
 def union_model_and_rule_spans(
     text: str,
     model_entities: List[Dict[str, Any]],
@@ -167,9 +186,10 @@ def union_model_and_rule_spans(
     """Union F4/F5 rule spans with encoder spans as a recall safety net (F6).
 
     Deduplicates overlapping/contained same-dimension spans using token-Jaccard >= 0.5 or
-    containment: prefers the encoder span when confidence >= min_confidence, otherwise keeps
-    the longer clause-bounded span. Preserves multi-label annotations and avoids re-injecting
-    spans explicitly rejected below the confidence floor.
+    containment: prefers the encoder span when confidence >= min_confidence (unless an enclosing
+    rule span rescues a fragmented <=2-token MENT/SEN/LOC span), otherwise keeps the longer
+    clause-bounded span. Preserves multi-label annotations and avoids re-injecting spans
+    explicitly rejected below the confidence floor.
     """
     pool: List[Dict[str, Any]] = []
     for m_ent in model_entities:
@@ -217,8 +237,15 @@ def union_model_and_rule_spans(
         m_votes = int(existing.get("votes") or 1)
         e_len = len(_tok_norm(str(existing.get("text", ""))).split())
 
-        # Prefer trusted encoder spans; between same-origin rule spans, prefer longer clause spans
-        if is_existing_model and (m_conf >= float(min_confidence) or m_votes >= 2 or e_len > r_tok_cnt):
+        # Upgrade <=2-token enclosed encoder fragments (e.g. 'mistakes' inside 'keeps dwelling on past mistakes...')
+        upgrade_fragment = is_existing_model and _rule_encloses_short_model_fragment(existing, r_item, e_len, r_tok_cnt)
+
+        # Prefer trusted encoder spans unless upgraded by an enclosing clause rule
+        if upgrade_fragment:
+            winner = dict(r_item)
+            winner["confidence"] = round(max(m_conf, float(r_item.get("confidence") or 0.50)), 4)
+            combined_labels = list(dict.fromkeys(r_item["labels"] + existing["labels"]))
+        elif is_existing_model and (m_conf >= float(min_confidence) or m_votes >= 2 or e_len > r_tok_cnt):
             winner = dict(existing)
             combined_labels = list(dict.fromkeys(existing["labels"] + r_item["labels"]))
         elif not is_existing_model and e_len > r_tok_cnt:
@@ -232,7 +259,7 @@ def union_model_and_rule_spans(
                 existing if (existing.get("contested") or m_conf >= float(r_item.get("confidence") or 0.50)) else r_item
             )
             combined_labels = list(dict.fromkeys(existing["labels"] + r_item["labels"]))
-        if existing.get("contested"):
+        if existing.get("contested") and not upgrade_fragment:
             winner["contested"] = True
 
         winner["labels"] = combined_labels

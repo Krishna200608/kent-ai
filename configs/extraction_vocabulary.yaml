@@ -216,6 +216,12 @@ dimensions:
     - consolation
     - before menses
     - during menses
+    - criticism
+    - interruption
+    - interruptions
+    - contradiction
+    - being contradicted
+    - being interrupted
 
   # Context patterns that indicate aggravation direction
   aggravation_trigger_patterns:
@@ -291,7 +297,7 @@ dimensions:
     - "\\bbetter\\b"
     - "\\brelie\\w*"
     - "\\bsooth\\w*"
-    - "\\beas\\w*"
+    - "\\beas(?:e[sd]?|ing|ier)\\b"
     - "\\bimprov\\w*"
     - "\\bhelp\\w*"
     - "\\bcalm(?:s|ed|ing)?\\s+(?:me|it|my|down)\\b"
@@ -355,6 +361,13 @@ dimensions:
     - dry mouth
     - insomnia
     - sleeplessness
+    - difficulty sleeping
+    - trouble sleeping
+    - restless sleep
+    - poor sleep
+    - waking frequently
+    - unrefreshing sleep
+    - sleep disturbance
     - loss of appetite
 
   # ---------------------------------------------------------------------------
@@ -494,6 +507,29 @@ dimensions:
     - frightened
     - terrified
     - scared
+    - angrily
+    - regret
+    - remorse
+    - lonely
+    - loneliness
+    - forsaken
+    - discouraged
+    - discouragement
+    - dejected
+    - disheartened
+    - despondent
+    - indecisive
+    - indecision
+    - insecure
+    - insecurity
+    - oversensitive
+    - mentally exhausted
+    - mental exhaustion
+    - emotionally exhausted
+    - emotionally drained
+    - resentful
+    - resentment
+    - brooding
 
 lexicons:
   emotion_intensifiers:
@@ -657,6 +693,16 @@ modality_patterns:
       pattern: '\bwhenever\s+(?:i\s+)?([^,.;:!?]{3,50}?)(?=\s+\b(?:or\s+hear|because|but)\b|[,.;:!?]|$)'
       capture_mode: group1
       confidence: 0.84
+    - name: interpersonal_when_trigger
+      pattern: '\b(?:(?:especially|particularly|mainly|mostly)\s+)?when\s+(?:someone|anyone|people|others)\s+(?!logically|rationally|intellectually|tries\s+to\s+[^,]+makes?)([^,.;:!?]+?)(?=\s+\b(?:and\s+(?:i|we|it|sometimes)|but|though|although|yet)\b|[,.;:!?]|$)'
+      capture_mode: full
+      confidence: 0.86
+      skip_if_amel_clause: true
+    - name: especially_when_trigger
+      pattern: '\b(?:especially|particularly|mainly|mostly)\s+(?:when|whenever|if|from|with)\s+([^,.;:!?]+?)(?=\s+\b(?:and\s+(?:i|we|it|sometimes)|but|though|although|yet)\b|[,.;:!?]|$)'
+      capture_mode: full
+      confidence: 0.85
+      skip_if_amel_clause: true
   amelioration:
     - name: better_with_clause
       pattern: '\b(?:(?:turning\s+)?(?:much\s+)?(?:gentler|better|lighter|easier|relieved|calmer|relaxed|at\s+ease)\s+(?:only\s+)?(?:with|from|by|in|after|whenever|when)|(?:find|finds|get|gets)\s+(?:a\s+bit\s+of\s+|some\s+)?relief\s+(?:when|with|from|by|after)|reliev\w*\s+(?:by|with|from)|sooth\w*\s+(?:by|with|from)|eas(?:e|ed|ing)?\s+(?:only\s+)?(?:by|with|from|after|when))\s+([^,.;:!?]+?)(?=\s+\b(?:and\s+(?:i|we|worse|makes?)|but|though)\b|[,.;:!?]|$)'
@@ -728,9 +774,23 @@ patterns:
     # 2. Fear / aversion frame (cue + clause-bounded complement)
     - '\b(?:afraid|scared|frightened|terrified|fearful|fear|dread)\s+(?:(?:of|about|that)\s+)?(?:(?:going|being|dying|failing|something|choking|locked|evil|dark|darkness|the|anything)[^,.;:!?]*?|[a-z]+ing[^,.;:!?]*?)(?=\s+\b(?:and\s+(?:of|fear|afraid|scared|frightened|terrified|dread)|when|whenever|because|since|unless|although|though|even|but|however|so|and\s+(?:i|it|they|i[''’]?m))\b|[,.;:!?]|$)'
     - '\bof\s+being\s+exposed(?:\s+as\s+incompetent)?\b'
-    # 3. Inability / aversion positive symptoms (not negation)
+    # 3. Inability / aversion / difficulty positive symptoms (not negation)
     - '\b(?:can[''’]?t|cannot|unable\s+to|couldn[''’]?t)\s+(?:sleep|concentrate|focus|sit\s+still|relax|decide|hold|stop\s+[a-z]+ing|ride|shed)[^,.;:!?]*?(?=\s+\b(?:because|when|whenever|before\s+\d|unless|although|though|even|and\s+(?:end|i|it|everything)|but)\b|[,.;:!?]|$)'
+    - '(?:\bfind(?:s|ing)?\s+it\s+)?\b(?:difficult|hard|struggl(?:e|es|ing))\s+to\s+(?:concentrate|focus|decide|make\s+decisions|think(?:\s+clearly)?|remember|relax|calm\s+down|sit\s+still|speak|express|trust|control|stop\s+[a-z]+ing|get\s+along|cope)(?:\s+(?:on|with|about|at|in|during)\s+(?:[a-z]+\s+){0,3}[a-z]+)?(?=\s+\b(?:when|whenever|while|because|since|unless|although|though|but|yet|and\s+(?:i|we|it|my|lack))\b|[,.;:!?]|$)'
+    - '\b(?:difficulty|trouble|problems?)\s+(?:concentrating|focusing|deciding|making\s+decisions|remembering|thinking|relaxing|sitting\s+still)\b'
+    - '\b(?:lack(?:s|ing)?|lost|losing|poor|low)\s+(?:self[- ]?)?confidence(?:\s+in\s+(?:myself|himself|herself|themselves))?\b'
+    - '\b(?:self[- ]?doubt|doubt(?:s|ing)?\s+(?:myself|my\s+decisions|everything)|feel(?:s|ing)?\s+(?:insecure|inadequate|worthless|unwanted|rejected|abandoned|misunderstood))\b'
     - '\b(?:just\s+)?don[''’]?t\s+(?:want\s+to|care\s+whether)\s+[^,.;:!?]+?(?=\s+\b(?:when|whenever|because|yet|but|and\s+(?:i|my\s+phone))\b|[,.;:!?]|$)'
+    - '\b(?:prefer(?:s|red)?|rather)\s+(?:to\s+)?(?:stay|be|remain)\s+alone\b'
+    - '\b(?:avoid(?:s|ing)?\s+(?:people|crowds|company|social(?:izing)?|talking|others)|withdraw(?:s|ing|n)?\s+from\s+(?:people|others|everyone|friends|family|company)|keep(?:s|ing)?\s+to\s+myself)\b'
+    - '\bfeel(?:s|ing)?\s+(?:that\s+)?(?:people|others|everyone|nobody|no\s+one)\s+(?:don[''’]?t|do\s+not|doesn[''’]?t|never)\s+(?:understand|care\s+about|listen\s+to)\s+(?:me|him|her)\b'
+    - '\b(?:crave|craves|craving|long(?:s|ing)?\s+for|yearn(?:s|ing)?\s+for)\s+(?:emotional\s+support|company|comfort|affection|sympathy|reassurance|solitude|quiet)\b'
+    - '\b(?:very\s+|overly\s+|extremely\s+|highly\s+|deeply\s+)?sensitive\s+to\s+(?:criticism|rejection|reproach|conflict|negativity|disapproval|remarks|comments)\b'
+    - '\b(?:often\s+|easily\s+)?(?:feel(?:s|ing)?\s+)?hurt\s+(?:by|at|over)\s+[^,.;:!?]+?(?=\s+\b(?:when|because|since|and\s+(?:i|it|my|the|we|he|she|they|there|feel|often|sometimes)|but|although|though)\b|[,.;:!?]|$)'
+    - '\b(?:react(?:s|ing)?|respond(?:s|ing)?|speak(?:s|ing)?)\s+(?:angrily|harshly|rudely|aggressively|snappily|impulsively)\b'
+    - '\b(?:regret(?:s|ting)?\s+(?:it|that|my\s+words|my\s+actions)(?:\s+(?:later|afterward|afterwards|immediately))?|feel(?:s|ing)?\s+remorse)\b'
+    - '\b(?:try(?:ing)?|tries|tend)\s+to\s+(?:hide|conceal|suppress|mask|bottle\s+up|hold\s+back)\s+(?:my|these|those|the|all)?\s*(?:feelings|emotions|tears|distress|sadness|anger|pain)(?:\s+from\s+(?:others|people|everyone|family|friends))?\b'
+    - '\b(?:confused|indecisive|disoriented)\s+(?:while|when)\s+[a-z]+ing(?:\s+(?!and\b|but\b|or\b|yet\b|because\b|when\b|while\b)[a-z]+){0,3}'
     # 4. Behaviour / compulsion frame
     - '\b(?:keep|keeps|constantly|repeatedly|always|obsessively)\s+[a-z]+ing(?:\s+[a-z]+){0,6}?(?=\s+\b(?:until|when|whenever|every|twice|three|four|because|even|and\s+(?:i|it|then)|but)\b|\s+(?:in|inside)\s+(?:my|his|her|their)\s+(?:head|mind)\b|[,.;:!?]|$)'
     - '\b(?:count|counts|counting|check|checking|rearrange|rearranges|rearranging|arrange|arranges|wash|washes|washing|clean|cleans|cleaning|touch|touches|touching|unplug|unplugs|unplugging)\s+(?:the\s+|his\s+|her\s+|my\s+|all\s+)?(?:door|lock|coat|pockets|lamps|counter|objects|things|[a-z]{4,})(?:\s+[a-z]+){0,5}?(?=\s+\b(?:until|every|before|because|when|unless|but)\b|[,.;:!?]|$)'
@@ -746,6 +806,9 @@ patterns:
     - '\b(?:feel|felt|convinced|imagine|suspect(?:s|ed)?)\s+(?:as\s+if\s+|that\s+)?(?:people|someone|everyone|my\s+neighbors?|neighbors?|my\s+partner|he|she|they)\s+(?:is|are|have|had)\s+(?:watching|following|talking|eavesdropping|bugged|secretly\s+planning|planning)[^,.;!?]*?(?=\s+\b(?:even|or|when|because|but)\b|[,.;!?]|$)'
     - '\b(?:watching\s+me|talking\s+about\s+me|standing\s+behind\s+me|behind\s+me)\b'
     - '\b(?:lie|lying)\s+awake\s+worr(?:ying|ied)\b'
+  concomitant:
+    - '\b(?:difficult|hard)\s+to\s+sleep(?:\s+(?:peacefully|soundly|well|through\s+the\s+night))?\b'
+    - '\b(?:trouble|difficulty|problems?)\s+(?:sleeping|falling\s+asleep|staying\s+asleep)\b'
   location:
     - '\b(?:left|right)\s+(?:side(?:\s+of\s+(?:the\s+)?[a-z]+)?|shoulder\s+blade|shoulder|temple|temples|eye|ear|arm|hand|knee|ankle|foot|jaw|chest)\b'
     - '\bshoulder\s+blade\b'

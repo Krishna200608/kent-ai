@@ -152,7 +152,7 @@ _LEADING_BOUNDARY_CONJ_RE = re.compile(
 _TRIGGER_STOP_RE = re.compile(
     r"\b(?:when|whenever|where|while|because|since|although|though|unless|if|until|"
     r"but|however|so|then|as\s+if)\b|"
-    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the)\b|"
+    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the|get|got|feel|felt|have|had|am|was|keep|kept|become|became|start|started|react|try|lack)\b|"
     r"\bi\s+(?:feel|felt|have|had|am|was|get|got|keep|kept|can't|cannot|don't|do)\b",
     re.IGNORECASE,
 )

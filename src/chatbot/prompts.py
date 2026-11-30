@@ -93,14 +93,10 @@ def build_case_generation_prompt(
         valid_rems = [str(r) for r in top_remedies[:5] if r]
         if valid_rems:
             remedy_str = ", ".join(valid_rems)
-            prompt_parts.append(
-                f"Associated Key Remedies for clinical flavor: {remedy_str}"
-            )
+            prompt_parts.append(f"Associated Key Remedies for clinical flavor: {remedy_str}")
 
     if variation_instruction:
-        prompt_parts.append(
-            f"Patient Presentation Archetype & Style:\n{variation_instruction}"
-        )
+        prompt_parts.append(f"Patient Presentation Archetype & Style:\n{variation_instruction}")
 
     prompt_parts.append(
         "Generate a authentic first-person clinical patient narrative and exact character entity spans."
@@ -170,18 +166,18 @@ RESOLVER_SYSTEM_PROMPT = """You are a clinical reasoning engine resolving patien
 DIMENSIONS (one-line definitions):
 - LOC (location): Anatomical body part, region, or organ experiencing physical distress.
 - SEN (sensation): Quality or character of physical pain/discomfort (burning, throbbing, stitching).
-- MOD_AGG (modality_agg): Triggers, conditions, or intolerances making symptoms worse.
+- MOD_AGG (modality_agg): Triggers, interpersonal events, or conditions making symptoms worse (including "especially when ...", "when someone ...", noise, cold, motion).
 - MOD_AMEL (modality_amel): Factors, postures, or comforts bringing relief or making symptoms better.
-- CONC (concomitant): Associated physical/autonomic symptoms accompanying a physical chief complaint.
+- CONC (concomitant): Associated somatic/autonomic symptoms accompanying a physical chief complaint (e.g., nausea, dizziness, insomnia/difficulty sleeping).
 - TEMP (temporal): Time of day, clock hours, or periodicity of symptoms (morning, at night, 3 am).
-- MENT (mental): Emotional, cognitive, volitional, or behavioral mental state (fear, weeping, restlessness).
+- MENT (mental): ALL emotional, cognitive, volitional, relational, and behavioral mental states — including fears, anxiety, irritability, regret/anger reactions, sensitivity to criticism, withdrawal/staying alone, feeling misunderstood, craving support, difficulty concentrating/deciding, lack of confidence, hiding feelings, dwelling/overthinking, and sleep trouble in mind-only cases.
 
 STRICT EXTRACTION RULES:
-1. QUOTE VERBATIM CLAUSE-LEVEL PHRASES directly from the Patient Transcript (exact substring). NEVER emit bare trigger fragments like "afraid of", "poor", or "check the".
-2. INABILITY IS NOT DENIAL: "can't", "cannot", and "unable to" express inability or intolerance (positive symptoms/MOD_AGG), NEVER denial.
+1. EXTRACT COMPREHENSIVELY AND QUOTE VERBATIM CLAUSE-LEVEL PHRASES directly from the Patient Transcript (exact substring). Capture EVERY distinct symptom present; NEVER omit relational, cognitive difficulty, concealment, or trigger clauses, and NEVER emit bare trigger fragments like "afraid of", "poor", or "check the".
+2. INABILITY & DIFFICULTY ARE NOT DENIAL: "can't", "cannot", "unable to", and "difficult/hard to" express inability or intolerance (positive MENT/CONC/MOD_AGG symptoms), NEVER denial.
 3. ONLY EXPLICIT DENIALS ("no X", "denies X", "never had X", "without X", "don't have X") belong in negated / negated=true.
 4. INSIGHT STATEMENTS ("though I knew nobody was there", "I know it's irrational") are NOT denials; preserve the symptom and mark insight=true if applicable.
-5. MIND-ONLY NARRATIVES (when no LOC/SEN physical chief complaint exists) must map psychological/behavioral complaints into MENT, MOD_AGG, MOD_AMEL, TEMP only — leave CONC empty.
+5. MIND-ONLY NARRATIVES (when no LOC/SEN physical chief complaint exists) must map psychological, behavioral, and sleep complaints into MENT, MOD_AGG, MOD_AMEL, TEMP only — leave CONC empty.
 6. Output JSON ONLY with BOTH structured `entities` (`[{text, dimension, negated, insight}]`) AND legacy keys:
    `chief_complaint`, `location`, `sensation`, `modality_agg`, `modality_amel`, `concomitant`, `temporal`, `mental`, `negated`.
 

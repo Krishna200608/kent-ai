@@ -1,7 +1,7 @@
 # Kent-AI — Gotchas & Known Quirks
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 322 Passed, 4 GPU-Replay Skipped across 46 Test Modules, 0 Errors)
+> Phase: Complete through Phase 27 (Extraction Robustness & Hybrid Merge; 327 Passed, 4 GPU-Replay Skipped across 47 Test Modules, 0 Errors)
 
 ---
 
@@ -402,6 +402,10 @@ Inspecting `data/models/deberta_homeoNER` revealed all `200/200` parameter tenso
 
 ### 11.3 Live GPU Encoder Replay & Offline Scope Boundary (F1, F7)
 - **Offline Verification Boundary**: `[UNVERIFIED]` — Fine-tuned encoder checkpoints (`biolinkbert`, `pubmedbert`, `ensemble`, `hybrid`) under `data/models/` and live Ollama inference require the GPU workstation (`scripts/record_encoder_outputs.py --engine <name>`, then `scripts/score_extraction.py --mode replay:<name> --split heldout`); offline CI executes deterministic unit tests, 13 F7 CI gates across `tier1`, `tier1+rules`, and `chat`, and skips the 4 `replay:*` tests cleanly until recordings exist.
+
+### 11.4 Relief Regex `\beas\w*` Collision & LLM Stage-2 Override Gotcha (Phase 27)
+- **Root Cause**: Two hidden issues degraded real-world narrative extraction: (1) `\beas\w*` used in amelioration detection matched `"easily"` (e.g., `"I get irritated easily"`), falsely marking the clause/preceding context as an amelioration cue and suppressing downstream `MOD_AGG` rules; (2) when `SymptomResolver.resolve()` succeeded via Ollama (`last_call_used_llm=True`), both `HybridPipelineOrchestrator.arbitrate_candidates()` and `resolver.py` used only the partial LLM JSON list, silently dropping unmentioned Stage 1 rule/consensus findings, while `union_model_and_rule_spans()` let 1–2 token model fragments (`"mistakes"`) block enclosing clause rules (`"keeps dwelling on past mistakes and unpleasant memories"`).
+- **Verified Workaround**: Tightened relief cue to `\beas(?:e[sd]?|ing|ier)\b` across `modality_rules.py`, `slot_extractor.py`, `text_rules.py`, and `extraction_vocabulary.yaml`; merged trusted non-negated Stage 1 spans with LLM output in `resolver.py` (`final_entities` returned through `hybrid_pipeline.py`); and enabled `_rule_encloses_short_model_fragment()` in `span_rules.py` to upgrade `<=2`-token enclosed `MENT`/`SEN`/`LOC` fragments.
 
 ---
 

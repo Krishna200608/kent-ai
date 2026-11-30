@@ -24,12 +24,13 @@ from src.chatbot.prompts import (
     RESOLVER_SYSTEM_PROMPT,
     RESOLVER_USER_PROMPT,
 )
-from src.config import get_chromadb_config, get_generation_config
+from src.config import get_chromadb_config, get_generation_config, get_inference_config
 from src.data.bio_tagger import BIOTagger
 from src.models.postprocess import (
     enforce_boundary_invariant,
     postprocess_extraction,
 )
+from src.models.span_rules import _spans_match_or_contain
 from src.models.text_rules import (
     extract_first_sentence,
     find_insight_spans,
@@ -495,33 +496,92 @@ class SymptomResolver:
             if not in_insight and ver_neg["text"] not in negated_out:
                 negated_out.append(ver_neg["text"])
 
-        # Enforce F3 boundary hygiene invariant on LLM-verified entities and map back cleanly
+        # Enforce F3 boundary hygiene invariant on LLM-verified entities
+        for item in verified_entities:
+            item.setdefault("confidence", 0.90)
         cleaned_verified = enforce_boundary_invariant(transcript, verified_entities)
-        if not buckets["location"] and not buckets["sensation"] and buckets["concomitant"]:
-            for item in cleaned_verified:
-                if "CONC" in item.get("labels", [item.get("label")]):
-                    item["labels"] = ["MENT" if lb == "CONC" else lb for lb in item.get("labels", ["CONC"])]
-                    item["label"] = item["labels"][0]
-            buckets = postprocess_extraction(
-                transcript,
-                cleaned_verified,
-                mode="arbitrate",
-                filter_negation=False,
-                sanitize_slots=True,
-                preserve_case=True,
-            ).dimensions
-        else:
-            buckets = postprocess_extraction(
-                transcript,
-                cleaned_verified,
-                mode="arbitrate",
-                apply_concomitant_rule=False,
-                filter_negation=False,
-                sanitize_slots=True,
-                preserve_case=True,
-            ).dimensions
 
-        merged_raw_entities = enforce_boundary_invariant(transcript, list(raw_entities) + cleaned_verified)
+        # Preserve non-negated Stage 1 rule spans and high-confidence/consensus model spans
+        # when the LLM omits them, instead of silently dropping Stage 1 recall.
+        min_conf_floor = float(get_inference_config().get("min_confidence", 0.38))
+        negated_lows = {n.strip().lower() for n in negated_out if n.strip()}
+        trusted_stage1: List[Dict[str, Any]] = []
+        for raw_ent in enforce_boundary_invariant(transcript, list(raw_entities)):
+            raw_txt = str(raw_ent.get("text", "")).strip()
+            if not raw_txt:
+                continue
+            s_i, e_i = raw_ent.get("start"), raw_ent.get("end")
+            in_insight = any(ins_s <= (s_i or -1) < ins_e for ins_s, ins_e, _ in insight_ranges)
+            r_low = raw_txt.lower()
+            is_llm_negated = (not in_insight) and any(
+                r_low == n_low or r_low in n_low or n_low in r_low for n_low in negated_lows
+            )
+            if is_llm_negated or (
+                not in_insight and is_span_negated(transcript, raw_txt, span_start=s_i, span_end=e_i)
+            ):
+                if not in_insight and raw_txt not in negated_out:
+                    negated_out.append(raw_txt)
+                continue
+
+            origin_val = str(raw_ent.get("origin", "model") or "model").lower()
+            conf_val = float(raw_ent.get("confidence", 0.5) or 0.0)
+            votes_val = int(raw_ent.get("votes", 1) or 1)
+            is_contested = bool(raw_ent.get("contested", False))
+            if origin_val == "rule" or not is_contested or (votes_val >= 2 and conf_val >= max(min_conf_floor, 0.65)):
+                trusted_stage1.append(raw_ent)
+
+        combined_entities: List[Dict[str, Any]] = [dict(e) for e in cleaned_verified]
+        for s1_ent in trusted_stage1:
+            s1_item = dict(s1_ent)
+            s1_lbls = [
+                str(lb).upper() for lb in (s1_item.get("labels") or [s1_item.get("label", "")]) if str(lb).strip()
+            ]
+            if not s1_lbls:
+                continue
+            s1_item["labels"] = list(dict.fromkeys(s1_lbls))
+            s1_item["label"] = s1_item["labels"][0]
+
+            match_idx = -1
+            for idx, existing in enumerate(combined_entities):
+                if _spans_match_or_contain(existing, s1_item, jaccard_threshold=0.5):
+                    match_idx = idx
+                    break
+            if match_idx == -1:
+                combined_entities.append(s1_item)
+            else:
+                existing = combined_entities[match_idx]
+                ex_lbls = [
+                    str(lb).upper() for lb in (existing.get("labels") or [existing.get("label", "")]) if str(lb).strip()
+                ]
+                merged_lbls = list(dict.fromkeys(ex_lbls + s1_item["labels"]))
+                ex_toks = len(str(existing.get("text", "")).split())
+                s1_toks = len(str(s1_item.get("text", "")).split())
+                # Keep richer enclosing phrase if Stage 1 spans strictly more of the same clause (e.g. rule frame)
+                ex_s, ex_e = existing.get("start"), existing.get("end")
+                s1_s, s1_e = s1_item.get("start"), s1_item.get("end")
+                encloses_existing = (
+                    None not in (ex_s, ex_e, s1_s, s1_e)
+                    and int(s1_s) <= int(ex_s)
+                    and int(ex_e) <= int(s1_e)
+                    and s1_toks > ex_toks
+                    and bool(set(ex_lbls) & set(s1_item["labels"]))
+                )
+                winner = dict(s1_item if encloses_existing else existing)
+                winner["labels"] = merged_lbls
+                winner["label"] = merged_lbls[0]
+                combined_entities[match_idx] = winner
+
+        pp_final = postprocess_extraction(
+            transcript,
+            combined_entities,
+            mode="arbitrate",
+            apply_concomitant_rule=True,
+            filter_negation=False,
+            sanitize_slots=True,
+            preserve_case=True,
+        )
+        buckets = pp_final.dimensions
+        merged_raw_entities = pp_final.active_entities
 
         return SymptomProfile(
             chief_complaint=str(parsed.get("chief_complaint", "")).strip() or extract_first_sentence(transcript),

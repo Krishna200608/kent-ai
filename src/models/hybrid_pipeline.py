@@ -35,6 +35,7 @@ class HybridArbitrationResult:
     arbitrated_profile: Dict[str, List[str]]
     negated_entities: List[str] = field(default_factory=list)
     arbitration_mode: str = "llm"  # "llm" or "heuristic_fallback"
+    final_entities: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class HybridPipelineOrchestrator:
@@ -64,9 +65,7 @@ class HybridPipelineOrchestrator:
         self.ensemble = ensemble or EnsembleNER(mock_mode=mock_mode)
 
         # 2. Stage 2: Local LLM Arbitrator or Fallback Resolver
-        self.llm_model_path = Path(
-            llm_model_path or (self.root / "data" / "models" / "qwen_homeoQLoRA")
-        )
+        self.llm_model_path = Path(llm_model_path or (self.root / "data" / "models" / "qwen_homeoQLoRA"))
         self.fallback_resolver = SymptomResolver(mock_mode=mock_mode)
 
         # 3. Downstream Vector Store and Ranker
@@ -101,9 +100,7 @@ class HybridPipelineOrchestrator:
 
         # Attempt live LLM arbitration when enabled and reachable
         if not self.mock_mode and self.fallback_resolver is not None:
-            resolved = self.fallback_resolver.resolve(
-                narrative, raw_entities=candidates
-            )
+            resolved = self.fallback_resolver.resolve(narrative, raw_entities=candidates)
             if getattr(self.fallback_resolver, "last_call_used_llm", False):
                 profile["LOC"] = list(resolved.location)
                 profile["SEN"] = list(resolved.sensation)
@@ -119,6 +116,7 @@ class HybridPipelineOrchestrator:
                     arbitrated_profile=profile,
                     negated_entities=list(resolved.negated),
                     arbitration_mode="llm",
+                    final_entities=list(resolved.raw_entities),
                 )
 
         # Clause- and offset-aware deterministic fallback arbitration via unified postprocess
@@ -144,6 +142,7 @@ class HybridPipelineOrchestrator:
             arbitrated_profile=profile,
             negated_entities=negated_list,
             arbitration_mode="mock" if self.mock_mode else "heuristic_consensus",
+            final_entities=list(pp.active_entities),
         )
 
     def extract_profile(
@@ -169,17 +168,12 @@ class HybridPipelineOrchestrator:
         candidates = self.ensemble.extract_entities(
             transcript,
             min_votes=cfg_min_votes,
-            min_confidence=(
-                min(cfg_min_conf, 0.20) if cfg_min_votes <= 1 else cfg_min_conf
-            ),
+            min_confidence=(min(cfg_min_conf, 0.20) if cfg_min_votes <= 1 else cfg_min_conf),
         )
         for cand in candidates:
             conf = float(cand.get("confidence", 0.5))
             is_unanimous = bool(cand.get("is_unanimous", False))
-            cand["contested"] = bool(
-                not is_unanimous
-                or (conf < cfg_min_conf and int(cand.get("votes", 1)) < 2)
-            )
+            cand["contested"] = bool(not is_unanimous or (conf < cfg_min_conf and int(cand.get("votes", 1)) < 2))
         candidates = postprocess_extraction(
             transcript,
             candidates,
@@ -196,10 +190,7 @@ class HybridPipelineOrchestrator:
         if ext_mode == "heuristic_consensus":
             ens_is_real = bool(
                 not getattr(self.ensemble, "mock_mode", True)
-                and any(
-                    not getattr(m, "mock_mode", True)
-                    for m in getattr(self.ensemble, "models", {}).values()
-                )
+                and any(not getattr(m, "mock_mode", True) for m in getattr(self.ensemble, "models", {}).values())
             )
             ext_mode = "encoder_only" if ens_is_real else "heuristic_fallback"
 
@@ -213,7 +204,7 @@ class HybridPipelineOrchestrator:
             temporal=profile_dict.get("TEMP", []),
             mental=profile_dict.get("MENT", []),
             negated=arbitration.negated_entities,
-            raw_entities=candidates,
+            raw_entities=arbitration.final_entities or candidates,
             extraction_mode=ext_mode,
         )
 
@@ -269,9 +260,7 @@ class HybridPipelineOrchestrator:
         seen_rubric_ids = set()
 
         for query in search_queries:
-            results = self.vector_store.query(
-                query, top_k=top_rubrics_per_query, section_id=section_id
-            )
+            results = self.vector_store.query(query, top_k=top_rubrics_per_query, section_id=section_id)
             for r in results:
                 rid = r.get("id") or r.get("rubric_id")
                 if rid not in seen_rubric_ids:

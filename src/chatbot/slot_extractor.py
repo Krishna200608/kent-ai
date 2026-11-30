@@ -310,7 +310,7 @@ def extract_slots_heuristic(
                 if phrase and not is_span_negated(text, phrase, span_start=m.start(), span_end=m.end()):
                     if yaml_key == "modality_amel" and not has_unnegated_pattern_match(
                         text[max(0, m.start() - 28) : m.end()],
-                        r"\b(?:better|relie\w*|sooth\w*|eas\w*|lighter|gentler|calm\w*|relax\w*|loosen\w*|settl\w*|help\w*|at\s+ease)\b",
+                        r"\b(?:better|relie\w*|sooth\w*|eas(?:e[sd]?|ing|ier)|lighter|gentler|calm\w*|relax\w*|loosen\w*|settl\w*|help\w*|at\s+ease)\b",
                     ):
                         continue
                     _append_unique(found, slot_key, phrase)
@@ -347,7 +347,7 @@ def extract_slots_heuristic(
             r"\bbetter\b",
             r"\brelie\w*",
             r"\bsooth\w*",
-            r"\beas\w*",
+            r"\beas(?:e[sd]?|ing|ier)\b",
             r"\bimprov\w*",
             r"\bhelp\w*",
             r"\bcalm\w*",

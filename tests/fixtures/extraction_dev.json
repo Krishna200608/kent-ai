@@ -410,6 +410,66 @@
       "forbidden": {
         "CONC": ["shortness of breath", "chills"]
       }
+    },
+    {
+      "id": "dev_09_chatgpt_mind_comprehensive",
+      "description": "Multi-sentence natural-language mind case testing cognitive difficulty, interpersonal sensitivity/agg trigger, concealment, regret, withdrawal, and sleep.",
+      "mind_only": true,
+      "narrative": "Since my problems started, I have become very anxious and fearful about my future. I keep overthinking even small things and find it difficult to concentrate on my work. I get irritated easily, especially when someone interrupts me, and sometimes I react angrily and regret it later. I prefer to stay alone because I feel people don't understand me, yet I also feel lonely and crave emotional support. I am very sensitive to criticism and often feel hurt by small remarks. My mind keeps dwelling on past mistakes and unpleasant memories, making it difficult to sleep peacefully. I frequently feel confused while making decisions and lack confidence in myself. At times, I feel hopeless, discouraged, and mentally exhausted, although I try to hide these feelings from others.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "especially when someone interrupts me"
+        ],
+        "MOD_AMEL": [],
+        "CONC": [],
+        "TEMP": [],
+        "MENT": [
+          "anxious and fearful about my future",
+          "keep overthinking",
+          "find it difficult to concentrate on my work",
+          "irritated",
+          "react angrily",
+          "regret it later",
+          "prefer to stay alone",
+          "feel people don't understand me",
+          "lonely",
+          "crave emotional support",
+          "very sensitive to criticism",
+          "often feel hurt by small remarks",
+          "keeps dwelling on past mistakes and unpleasant memories",
+          "difficult to sleep peacefully",
+          "confused while making decisions",
+          "lack confidence in myself",
+          "hopeless",
+          "discouraged",
+          "mentally exhausted",
+          "try to hide these feelings from others"
+        ],
+        "NEGATED": []
+      },
+      "optional": {},
+      "aliases": {
+        "MOD_AGG": {
+          "especially when someone interrupts me": ["when someone interrupts me"]
+        },
+        "MENT": {
+          "anxious and fearful about my future": ["anxious and fearful", "anxious", "fearful"],
+          "keep overthinking": ["overthinking"],
+          "find it difficult to concentrate on my work": ["difficult to concentrate on my work", "difficult to concentrate"],
+          "irritated": ["I get irritated easily", "irritated easily"],
+          "very sensitive to criticism": ["sensitive to criticism"],
+          "often feel hurt by small remarks": ["feel hurt by small remarks"],
+          "keeps dwelling on past mistakes and unpleasant memories": ["dwelling on past mistakes and unpleasant memories"],
+          "confused while making decisions": ["confused"],
+          "try to hide these feelings from others": ["try to hide these feelings"]
+        }
+      },
+      "forbidden": {
+        "LOC": ["head", "mind"],
+        "TEMP": ["Since my problems started"]
+      }
     }
   ]
 }
