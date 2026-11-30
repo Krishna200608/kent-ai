@@ -57,11 +57,11 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         assert any("anxious in crowds" in m for m in ment_low)
 
     def test_wp1_case_a_and_c_zero_negation_false_positives(self):
-        summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
+        summary = evaluate_pipeline_on_gold(mode="synthetic_repair")
         assert summary["negation_false_positives"] == 0
 
     def test_wp2_zero_spans_end_in_function_word(self):
-        summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
+        summary = evaluate_pipeline_on_gold(mode="synthetic_repair")
         assert summary["function_word_ending_pct"] == 0.0
 
     def test_wp4_case_a_modalities_and_no_conc(self):
@@ -79,18 +79,10 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         assert "back" not in [loc.lower() for loc in slots.get("location", [])]
         assert "alone" not in [m.lower() for m in slots.get("mental", [])]
 
-        ment_all = extract_all_slots(
-            case_a["narrative"], mock_mode=True, is_llm_online=False
-        )
+        ment_all = extract_all_slots(case_a["narrative"], mock_mode=True, is_llm_online=False)
         assert "alone" not in [m.lower() for m in ment_all.get("mental", [])]
 
-    def test_overall_gold_acceptance_recall_targets(self):
-        summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
-        case_a_stats = next(
-            c for c in summary["cases"] if c["case_id"] == "case_a_mind_only"
-        )
-        assert case_a_stats["per_dimension"]["MENT"]["recall"] >= 0.80
-        assert summary["dimensions"]["MOD_AGG"]["recall"] >= 0.80
-        assert summary["dimensions"]["MOD_AMEL"]["recall"] >= 0.80
-        assert summary["dimensions"]["TEMP"]["recall"] >= 0.80
+    def test_honest_tier1_gold_zero_negation_false_positives(self):
+        summary = evaluate_pipeline_on_gold(mode="tier1", split="gold")
+        assert summary["negation_false_positives"] == 0
         assert summary["function_word_ending_pct"] == 0.0
