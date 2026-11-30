@@ -21,7 +21,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from src.chatbot.slot_extractor import extract_all_slots, extract_slots_heuristic
+from src.chatbot.slot_extractor import extract_all_slots_with_result, extract_slots_heuristic
 from src.config import get_inference_config, get_project_root
 from src.models.postprocess import postprocess_extraction, slots_to_entities
 from src.models.resolver import SymptomProfile, SymptomResolver
@@ -424,20 +424,7 @@ def _extract_predictions_for_case(
         return pred
 
     if mode == "chat":
-        slots = extract_all_slots(narrative, mock_mode=True, is_llm_online=False)
-        ents = slots_to_entities(narrative, slots, origin="chat")
-        pp = postprocess_extraction(
-            narrative,
-            ents,
-            mode="chat",
-            repair=False,
-            apply_confidence_floor=False,
-            inject_modalities=False,
-            apply_concomitant_rule=False,
-            filter_negation=True,
-            sanitize_slots=True,
-            preserve_case=False,
-        )
+        pp = extract_all_slots_with_result(narrative, mock_mode=True, is_llm_online=False)
         pred = {
             dim: {str(v).strip() for v in pp.dimensions.get(attr, []) if str(v).strip()}
             for dim, attr in DIM_TO_PROFILE_ATTR.items()

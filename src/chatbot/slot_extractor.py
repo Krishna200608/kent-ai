@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from src.chatbot.state_machine import IntakeState
 from src.config import get_inference_config
 from src.models.postprocess import (
+    PostprocessResult,
     _content_token_set,
     postprocess_extraction,
     sanitize_dimension_slots,
@@ -142,9 +143,7 @@ def get_cached_slot_ner() -> Optional[Any]:
             root / "data" / "models" / "clinicalbert_homeoNER",
         ]
         for model_dir in candidates:
-            if model_dir.exists() and (
-                any(model_dir.glob("*.safetensors")) or any(model_dir.glob("*.bin"))
-            ):
+            if model_dir.exists() and (any(model_dir.glob("*.safetensors")) or any(model_dir.glob("*.bin"))):
                 ner = SymptomNER(model_path=model_dir, mock_mode=False)
                 if not getattr(ner, "mock_mode", True) and ner.has_finite_weights():
                     return ner
@@ -186,9 +185,7 @@ def _excluded_intervals_for_dim(text: str, dim_key: str) -> List[tuple[int, int]
     return intervals
 
 
-def _is_in_excluded_interval(
-    start: int, end: int, intervals: List[tuple[int, int]]
-) -> bool:
+def _is_in_excluded_interval(start: int, end: int, intervals: List[tuple[int, int]]) -> bool:
     return any(ex_s <= start and end <= ex_e for ex_s, ex_e in intervals)
 
 
@@ -220,18 +217,14 @@ def extract_slots_heuristic(
                 if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
                     continue
                 phrase = m.group(0).strip()
-                if phrase and not is_span_negated(
-                    text, phrase, span_start=m.start(), span_end=m.end()
-                ):
+                if phrase and not is_span_negated(text, phrase, span_start=m.start(), span_end=m.end()):
                     _append_unique(found, slot_key, phrase)
 
         for term in vocab.get(yaml_key, []):
             for m in re.finditer(r"\b" + re.escape(term) + r"\b", text, re.IGNORECASE):
                 if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
                     continue
-                if not is_span_negated(
-                    text, term, span_start=m.start(), span_end=m.end()
-                ):
+                if not is_span_negated(text, term, span_start=m.start(), span_end=m.end()):
                     _append_unique(found, slot_key, term)
                     break
 
@@ -246,9 +239,7 @@ def extract_slots_heuristic(
                 if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
                     continue
                 phrase = m.group(0).strip()
-                if phrase and not is_span_negated(
-                    text, phrase, span_start=m.start(), span_end=m.end()
-                ):
+                if phrase and not is_span_negated(text, phrase, span_start=m.start(), span_end=m.end()):
                     if yaml_key == "modality_amel" and not has_unnegated_pattern_match(
                         text[max(0, m.start() - 28) : m.end()],
                         r"\b(?:better|relie\w*|sooth\w*|eas\w*)\b",
@@ -301,18 +292,12 @@ def extract_slots_heuristic(
 
     for c_start, c_end, clause in split_clinical_clauses(text):
         c_low = clause.lower()
-        clause_is_agg = any(
-            has_unnegated_pattern_match(c_low, p) for p in agg_trigger_patterns
-        )
-        clause_is_amel = any(
-            has_unnegated_pattern_match(c_low, p) for p in amel_trigger_patterns
-        )
+        clause_is_agg = any(has_unnegated_pattern_match(c_low, p) for p in agg_trigger_patterns)
+        clause_is_amel = any(has_unnegated_pattern_match(c_low, p) for p in amel_trigger_patterns)
 
         if (clause_is_agg or is_in_modality_state) and not clause_is_amel:
             for agg_term in vocab.get("modality_agg", []):
-                for m in re.finditer(
-                    r"\b" + re.escape(agg_term) + r"\b", clause, re.IGNORECASE
-                ):
+                for m in re.finditer(r"\b" + re.escape(agg_term) + r"\b", clause, re.IGNORECASE):
                     if not is_span_negated(
                         text,
                         agg_term,
@@ -335,16 +320,12 @@ def extract_slots_heuristic(
                 )
                 abs_s = c_start + m_x_worse.start(1)
                 abs_e = c_start + m_x_worse.end(1)
-                if phrase and not is_span_negated(
-                    text, phrase, span_start=abs_s, span_end=abs_e
-                ):
+                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
                     _append_unique(found, "modality_agg", phrase)
 
         if clause_is_amel:
             for amel_term in vocab.get("modality_amel", []):
-                for m in re.finditer(
-                    r"\b" + re.escape(amel_term) + r"\b", clause, re.IGNORECASE
-                ):
+                for m in re.finditer(r"\b" + re.escape(amel_term) + r"\b", clause, re.IGNORECASE):
                     if not is_span_negated(
                         text,
                         amel_term,
@@ -366,9 +347,7 @@ def extract_slots_heuristic(
                 )
                 abs_s = c_start + m_x_better.start(1)
                 abs_e = c_start + m_x_better.end(1)
-                if phrase and not is_span_negated(
-                    text, phrase, span_start=abs_s, span_end=abs_e
-                ):
+                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
                     _append_unique(found, "modality_amel", phrase)
 
     return found
@@ -387,9 +366,7 @@ def extract_slots_clinicalbert(
 
     default_floor = float(get_inference_config().get("min_confidence", 0.38))
     conf_threshold = (
-        float(min_confidence)
-        if min_confidence is not None
-        else float(cfg.get("confidence_threshold", default_floor))
+        float(min_confidence) if min_confidence is not None else float(cfg.get("confidence_threshold", default_floor))
     )
 
     ner = None
@@ -449,9 +426,7 @@ def extract_slots_llm(
     base_np = int(cfg.get("base_num_predict", 256))
     max_np = int(cfg.get("max_num_predict", 1024))
     per_word = int(cfg.get("tokens_per_input_word", 3))
-    num_predict = int(
-        cfg.get("num_predict", min(max_np, max(base_np, word_count * per_word)))
-    )
+    num_predict = int(cfg.get("num_predict", min(max_np, max(base_np, word_count * per_word))))
     if "num_predict" not in cfg:
         num_predict = min(max_np, max(base_np, word_count * per_word))
 
@@ -529,16 +504,12 @@ def extract_slots_llm(
             if idx != -1:
                 s_i, e_i = idx, idx + len(v_str)
             else:
-                aligned = tagger.align_entity_offsets(
-                    user_utterance, {"text": v_str, "label": slot_k.upper()}
-                )
+                aligned = tagger.align_entity_offsets(user_utterance, {"text": v_str, "label": slot_k.upper()})
                 if aligned is None:
                     return
                 s_i, e_i = aligned.start, aligned.end
             matched_sub = user_utterance[s_i:e_i]
-            if is_span_negated(
-                user_utterance, matched_sub, span_start=s_i, span_end=e_i
-            ):
+            if is_span_negated(user_utterance, matched_sub, span_start=s_i, span_end=e_i):
                 return
             _append_unique(found, slot_k, matched_sub)
 
@@ -546,9 +517,7 @@ def extract_slots_llm(
             for ent in parsed["entities"]:
                 if not isinstance(ent, dict) or bool(ent.get("negated", False)):
                     continue
-                slot_k = dim_to_slot.get(
-                    str(ent.get("dimension") or "").strip().upper()
-                )
+                slot_k = dim_to_slot.get(str(ent.get("dimension") or "").strip().upper())
                 if slot_k:
                     _verify_and_add(slot_k, str(ent.get("text", "")))
 
@@ -570,6 +539,52 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
     return sanitize_dimension_slots(slots, preserve_case=False)
 
 
+def extract_all_slots_with_result(
+    user_utterance: str,
+    current_state: Optional[IntakeState] = None,
+    orchestrator: Optional[Any] = None,
+    api_base: str = "http://127.0.0.1:11434",
+    model_name: str = "llama3:8b",
+    mock_mode: bool = False,
+    is_llm_online: bool = False,
+) -> PostprocessResult:
+    """Execute the 3-tier extraction pipeline and return full PostprocessResult (slots, negated, entities)."""
+    combined_entities: List[Dict[str, Any]] = []
+
+    # Tier 1: Fast YAML heuristic (<1ms)
+    t1 = extract_slots_heuristic(user_utterance, current_state=current_state)
+    combined_entities.extend(slots_to_entities(user_utterance, t1, origin="rule", default_confidence=0.65))
+
+    # Tier 2: Bio_ClinicalBERT NER (~0.5-1.5s)
+    if not mock_mode:
+        t2 = extract_slots_clinicalbert(user_utterance, orchestrator=orchestrator)
+        combined_entities.extend(slots_to_entities(user_utterance, t2, origin="encoder", default_confidence=0.60))
+
+    # Tier 3: LLaMA 3 zero-shot JSON extraction (~2-4s)
+    if not mock_mode and is_llm_online:
+        t3 = extract_slots_llm(
+            user_utterance,
+            api_base=api_base,
+            model_name=model_name,
+            current_state=current_state,
+        )
+        combined_entities.extend(slots_to_entities(user_utterance, t3, origin="llm", default_confidence=0.85))
+
+    chat_cfg = get_inference_config().get("chat_postprocess", {})
+    return postprocess_extraction(
+        user_utterance,
+        combined_entities,
+        mode="chat",
+        repair=bool(chat_cfg.get("repair", True)),
+        apply_confidence_floor=bool(chat_cfg.get("apply_confidence_floor", True)),
+        inject_modalities=bool(chat_cfg.get("inject_modalities", True)),
+        apply_concomitant_rule=bool(chat_cfg.get("apply_concomitant_rule", True)),
+        filter_negation=True,
+        sanitize_slots=True,
+        preserve_case=False,
+    )
+
+
 def extract_all_slots(
     user_utterance: str,
     current_state: Optional[IntakeState] = None,
@@ -580,38 +595,12 @@ def extract_all_slots(
     is_llm_online: bool = False,
 ) -> Dict[str, List[str]]:
     """Execute the 3-tier extraction pipeline and return normalized post-processed slots."""
-    combined_entities: List[Dict[str, Any]] = []
-
-    # Tier 1: Fast YAML heuristic (<1ms)
-    t1 = extract_slots_heuristic(user_utterance, current_state=current_state)
-    combined_entities.extend(slots_to_entities(user_utterance, t1, origin="rule"))
-
-    # Tier 2: Bio_ClinicalBERT NER (~0.5-1.5s)
-    if not mock_mode:
-        t2 = extract_slots_clinicalbert(user_utterance, orchestrator=orchestrator)
-        combined_entities.extend(
-            slots_to_entities(user_utterance, t2, origin="encoder")
-        )
-
-    # Tier 3: LLaMA 3 zero-shot JSON extraction (~2-4s)
-    if not mock_mode and is_llm_online:
-        t3 = extract_slots_llm(
-            user_utterance,
-            api_base=api_base,
-            model_name=model_name,
-            current_state=current_state,
-        )
-        combined_entities.extend(slots_to_entities(user_utterance, t3, origin="llm"))
-
-    return postprocess_extraction(
-        user_utterance,
-        combined_entities,
-        mode="chat",
-        repair=False,
-        apply_confidence_floor=False,
-        inject_modalities=False,
-        apply_concomitant_rule=False,
-        filter_negation=True,
-        sanitize_slots=True,
-        preserve_case=False,
+    return extract_all_slots_with_result(
+        user_utterance=user_utterance,
+        current_state=current_state,
+        orchestrator=orchestrator,
+        api_base=api_base,
+        model_name=model_name,
+        mock_mode=mock_mode,
+        is_llm_online=is_llm_online,
     ).dimensions

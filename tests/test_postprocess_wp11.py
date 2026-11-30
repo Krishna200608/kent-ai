@@ -78,8 +78,7 @@ def test_postprocess_extraction_hybrid_preserves_contested_and_sanitizes_slots()
             "text": "fear of failing at work",
             "label": "MENT",
             "start": text.index("fear of failing at work"),
-            "end": text.index("fear of failing at work")
-            + len("fear of failing at work"),
+            "end": text.index("fear of failing at work") + len("fear of failing at work"),
             "confidence": 0.30,
             "votes": 1,
             "is_unanimous": False,
@@ -89,8 +88,7 @@ def test_postprocess_extraction_hybrid_preserves_contested_and_sanitizes_slots()
             "text": "fear of being alone in the house",
             "label": "MENT",
             "start": text.index("fear of being alone in the house"),
-            "end": text.index("fear of being alone in the house")
-            + len("fear of being alone in the house"),
+            "end": text.index("fear of being alone in the house") + len("fear of being alone in the house"),
             "confidence": 0.88,
             "votes": 3,
             "is_unanimous": True,
@@ -120,8 +118,7 @@ def test_parity_across_pipeline_hybrid_resolver_and_chat_paths(tmp_path):
                     "text": "afraid of failing at work",
                     "label": "MENT",
                     "start": text.index("afraid of failing at work"),
-                    "end": text.index("afraid of failing at work")
-                    + len("afraid of failing at work"),
+                    "end": text.index("afraid of failing at work") + len("afraid of failing at work"),
                     "confidence": 0.91,
                 },
                 {
@@ -159,8 +156,7 @@ def test_parity_across_pipeline_hybrid_resolver_and_chat_paths(tmp_path):
                     "label": "MENT",
                     "labels": ["MENT"],
                     "start": text.index("afraid of failing at work"),
-                    "end": text.index("afraid of failing at work")
-                    + len("afraid of failing at work"),
+                    "end": text.index("afraid of failing at work") + len("afraid of failing at work"),
                     "confidence": 0.91,
                     "votes": 2,
                     "total_models": 2,
@@ -221,16 +217,12 @@ def test_legacy_wrappers_and_sensation_vs_agg_guard():
     assert "sharp, electric stabs" in sanitized["sensation"]
     assert "worse from tight collar" in sanitized["modality_agg"]
 
-    preserved = sanitize_dimension_slots(
-        {"mental": ["Utterly hopeless", "hopeless"]}, preserve_case=True
-    )
+    preserved = sanitize_dimension_slots({"mental": ["Utterly hopeless", "hopeless"]}, preserve_case=True)
     assert preserved["mental"] == ["Utterly hopeless"]
     assert _content_token_set("hopelessness") == {"hopeless"}
 
     text = "I feel sharp throbbing pain in my temple."
-    ents = slots_to_entities(
-        text, {"location": ["temple"], "sensation": ["throbbing pain"]}
-    )
+    ents = slots_to_entities(text, {"location": ["temple"], "sensation": ["throbbing pain"]})
     assert all(e["start"] is not None and e["end"] is not None for e in ents)
     dims = entities_to_dimension_slots(ents)
     assert dims["location"] == ["temple"]
@@ -257,3 +249,17 @@ def test_legacy_wrappers_and_sensation_vs_agg_guard():
 
     t2 = extract_slots_clinicalbert(text, orchestrator=Tier2Stub())
     assert t2["sensation"] == ["throbbing pain"]
+
+
+def test_f2_chat_postprocess_defaults_offsets_and_modalities():
+    """F2: extract_all_slots_with_result enables repair, modalities, floor, and exact offsets."""
+    from src.chatbot.slot_extractor import extract_all_slots_with_result
+
+    text = "Anxiety when alone, everything feels worse in the evening around dusk."
+    res = extract_all_slots_with_result(text, mock_mode=True, is_llm_online=False)
+    for ent in res.active_entities:
+        if ent.get("start") is not None and ent.get("end") is not None:
+            assert text[ent["start"] : ent["end"]] == ent["text"]
+    assert any("evening around dusk" in m for m in res.dimensions["modality_agg"])
+    assert any("evening around dusk" in t for t in res.dimensions["temporal"])
+    assert res.dimensions["concomitant"] == []

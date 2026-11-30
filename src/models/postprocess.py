@@ -177,9 +177,7 @@ def sanitize_dimension_slots(
 
     # 1. Conversational stopword removal
     for k in cleaned:
-        cleaned[k] = [
-            v for v in cleaned[k] if v.lower() not in _STOPWORDS and len(v) >= 2
-        ]
+        cleaned[k] = [v for v in cleaned[k] if v.lower() not in _STOPWORDS and len(v) >= 2]
 
     # 2. Sensation vs Aggravation & Amelioration vs Aggravation resolution
     existing_sen_low = {s.lower() for s in cleaned["sensation"]}
@@ -195,8 +193,7 @@ def sanitize_dimension_slots(
             )
         )
         is_sensation = not has_agg_cue and any(
-            re.search(r"\b" + re.escape(si) + r"\b", t_low)
-            for si in _SENSATION_INDICATORS
+            re.search(r"\b" + re.escape(si) + r"\b", t_low) for si in _SENSATION_INDICATORS
         )
         if is_sensation:
             if t_low not in existing_sen_low:
@@ -215,9 +212,7 @@ def sanitize_dimension_slots(
     has_worse_alone = any("worse alone" in a or "alone" in a for a in agg_lows)
     if has_worse_alone:
         if any("worse alone" == a for a in agg_lows):
-            cleaned["modality_agg"] = [
-                a for a in cleaned["modality_agg"] if a.lower() != "alone"
-            ]
+            cleaned["modality_agg"] = [a for a in cleaned["modality_agg"] if a.lower() != "alone"]
         cleaned["mental"] = [m for m in cleaned["mental"] if m.lower() != "alone"]
 
     # 4. Token-subset subsumption within each dimension (preserves original relative order after rich selection)
@@ -242,9 +237,7 @@ def sanitize_dimension_slots(
         pruned_tokens: List[Set[str]] = []
         for item in sorted_by_richness:
             item_toks = _content_token_set(item)
-            if any(
-                item_toks and item_toks.issubset(k_toks) for k_toks in pruned_tokens
-            ):
+            if any(item_toks and item_toks.issubset(k_toks) for k_toks in pruned_tokens):
                 continue
             pruned.append(item)
             pruned_tokens.append(item_toks)
@@ -260,9 +253,7 @@ def filter_negated_entities(
     check_global_phrases: bool = False,
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Partition entities into non-negated active spans and unique negated text strings."""
-    negated_phrases = (
-        set(find_negated_phrases(text)) if (check_global_phrases and text) else set()
-    )
+    negated_phrases = set(find_negated_phrases(text)) if (check_global_phrases and text) else set()
     active: List[Dict[str, Any]] = []
     negated: List[str] = []
     neg_seen: Set[str] = set()
@@ -277,12 +268,7 @@ def filter_negated_entities(
             span_start=ent.get("start"),
             span_end=ent.get("end"),
         )
-        if (
-            not is_neg
-            and check_global_phrases
-            and ent.get("start") is None
-            and negated_phrases
-        ):
+        if not is_neg and check_global_phrases and ent.get("start") is None and negated_phrases:
             low = ent_text.lower()
             is_neg = any(neg in low or low in neg for neg in negated_phrases)
 
@@ -333,7 +319,7 @@ def slots_to_entities(
     origin: str = "rule",
     default_confidence: float = 0.85,
 ) -> List[Dict[str, Any]]:
-    """Convert dimension slot dict into candidate entity dicts with text-offset alignment."""
+    """Convert dimension slot dict into candidate entity dicts with verified text offsets."""
     text_low = (text or "").lower()
     out: List[Dict[str, Any]] = []
     for dim_key, phrases in (slots or {}).items():
@@ -346,14 +332,16 @@ def slots_to_entities(
                 continue
             start: Optional[int] = None
             end: Optional[int] = None
+            resolved_text = clean
             if text_low:
                 idx = text_low.find(clean.lower())
                 if idx != -1:
                     start = idx
                     end = idx + len(clean)
+                    resolved_text = text[start:end]
             out.append(
                 {
-                    "text": clean,
+                    "text": resolved_text,
                     "label": label,
                     "labels": [label],
                     "start": start,
@@ -372,16 +360,12 @@ class PostprocessResult:
     entities: List[Dict[str, Any]] = field(default_factory=list)
     active_entities: List[Dict[str, Any]] = field(default_factory=list)
     negated: List[str] = field(default_factory=list)
-    dimensions: Dict[str, List[str]] = field(
-        default_factory=lambda: {k: [] for k in CANONICAL_DIM_KEYS}
-    )
+    dimensions: Dict[str, List[str]] = field(default_factory=lambda: {k: [] for k in CANONICAL_DIM_KEYS})
 
     def to_label_dict(self) -> Dict[str, List[str]]:
         """Return slot lists keyed by BIO label ('LOC', 'SEN', ..., 'MENT')."""
         return {
-            DIM_KEY_TO_LABEL[dim_k]: list(vals)
-            for dim_k, vals in self.dimensions.items()
-            if dim_k in DIM_KEY_TO_LABEL
+            DIM_KEY_TO_LABEL[dim_k]: list(vals) for dim_k, vals in self.dimensions.items() if dim_k in DIM_KEY_TO_LABEL
         }
 
 
@@ -428,11 +412,21 @@ def postprocess_extraction(
     if mode_norm not in {"pipeline", "hybrid", "arbitrate", "chat"}:
         raise ValueError(f"Unsupported postprocess mode: {mode!r}")
 
+    inf_cfg = get_inference_config()
+    chat_cfg = inf_cfg.get("chat_postprocess", {}) if mode_norm == "chat" else {}
     defaults = {
         "pipeline": (True, True, True, True, True, True, True),
         "hybrid": (True, False, True, True, True, True, False),
         "arbitrate": (False, False, False, True, True, True, True),
-        "chat": (True, False, False, False, True, False, False),
+        "chat": (
+            bool(chat_cfg.get("repair", True)),
+            bool(chat_cfg.get("apply_confidence_floor", True)),
+            bool(chat_cfg.get("inject_modalities", True)),
+            bool(chat_cfg.get("apply_concomitant_rule", True)),
+            True,
+            False,
+            False,
+        ),
     }[mode_norm]
     (
         def_repair,
@@ -445,37 +439,18 @@ def postprocess_extraction(
     ) = defaults
 
     do_repair = def_repair if repair is None else bool(repair)
-    do_floor = (
-        def_floor if apply_confidence_floor is None else bool(apply_confidence_floor)
-    )
+    do_floor = def_floor if apply_confidence_floor is None else bool(apply_confidence_floor)
     do_mod = def_mod if inject_modalities is None else bool(inject_modalities)
-    do_conc = (
-        def_conc if apply_concomitant_rule is None else bool(apply_concomitant_rule)
-    )
+    do_conc = def_conc if apply_concomitant_rule is None else bool(apply_concomitant_rule)
     do_sanitize = def_sanitize if sanitize_slots is None else bool(sanitize_slots)
     do_case = def_case if preserve_case is None else bool(preserve_case)
-    do_glob_neg = (
-        def_glob_neg if check_global_negation is None else bool(check_global_negation)
-    )
+    do_glob_neg = def_glob_neg if check_global_negation is None else bool(check_global_negation)
 
-    inf_cfg = get_inference_config()
-    eff_repair_cfg = (
-        repair_config if repair_config is not None else inf_cfg.get("span_repair", {})
-    )
-    eff_min_conf = (
-        float(min_confidence)
-        if min_confidence is not None
-        else float(inf_cfg.get("min_confidence", 0.38))
-    )
-    eff_bypass = (
-        int(multi_vote_bypass)
-        if multi_vote_bypass is not None
-        else int(inf_cfg.get("multi_vote_bypass", 2))
-    )
+    eff_repair_cfg = repair_config if repair_config is not None else inf_cfg.get("span_repair", {})
+    eff_min_conf = float(min_confidence) if min_confidence is not None else float(inf_cfg.get("min_confidence", 0.38))
+    eff_bypass = int(multi_vote_bypass) if multi_vote_bypass is not None else int(inf_cfg.get("multi_vote_bypass", 2))
 
-    working: List[Dict[str, Any]] = [
-        dict(e) for e in (entities or []) if isinstance(e, dict)
-    ]
+    working: List[Dict[str, Any]] = [dict(e) for e in (entities or []) if isinstance(e, dict)]
 
     if do_repair:
         working = repair_spans(text, working, eff_repair_cfg)
@@ -495,16 +470,12 @@ def postprocess_extraction(
         working = apply_mind_only_concomitant_rule(working)
 
     if filter_negation:
-        active, negated = filter_negated_entities(
-            text, working, check_global_phrases=do_glob_neg
-        )
+        active, negated = filter_negated_entities(text, working, check_global_phrases=do_glob_neg)
     else:
         active = list(working)
         negated = []
 
-    dimensions = entities_to_dimension_slots(
-        active, preserve_case=do_case, sanitize=do_sanitize
-    )
+    dimensions = entities_to_dimension_slots(active, preserve_case=do_case, sanitize=do_sanitize)
 
     return PostprocessResult(
         entities=working,
