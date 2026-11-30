@@ -1,7 +1,7 @@
 # Kent-AI — Data Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 24 (Clinical Paper UI Redesign; 19,732 MIND Cases, 74,513 Rubrics Vectorized, 679 Remedies, Quarantined DeBERTa NaN Weights & Clean OCR Normalization)
+> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 19,732 MIND Cases, 74,513 Rubrics Vectorized, 679 Remedies, Quarantined DeBERTa NaN Weights & Clean OCR Normalization)
 
 ---
 
@@ -370,9 +370,10 @@ Dense vector index constructed in Phase 2 for semantic retrieval over Kent's Rep
 }
 ```
 
-> **Data Quality & Checkpoint Notes (Phase 23 Audit):**
+> **Data Quality & Checkpoint Notes (Phase 23–25 Audit):**
 > - **MIND OCR Artifacts:** `949 / 4,933` MIND rubric paths in `repertory.sqlite` contain residual PDF OCR symbols (`®`, `©`, curly quotes, dropped periods on `a.m`). Retrieval/display comparators should normalize paths with `clean_repertory_ocr_text()` (`src/models/text_rules.py`).
 > - **DeBERTa Checkpoint Status:** `data/models/deberta_homeoNER` currently has `200/200` non-finite (`NaN`/`Inf`) parameter tensors on disk and yields `0.00%` BIO F1; `SymptomNER` and `EnsembleNER` quarantine non-finite models automatically and normalize weights across the 3 healthy encoders (`BioLinkBERT` `34.86%`, `PubMedBERT` `34.72%`, `Bio_ClinicalBERT` `33.40%` strict SeqEval BIO F1 on `N = 1,973` `test.jsonl`).
+> - **WP10 Read-Only Span Audit (`scripts/audit_span_quality.py`, 2026-11-30 across 19,732 cases / 99,854 entities):** Overall function-word endings = `1.12%` (median `MENT` = `3.00` tokens, `MOD_AGG` = `2.00`, `MOD_AMEL` = `2.00`), **49.54% of `MENT` spans (`23,043 / 46,515`) are `<= 2` tokens**, `1,568` spans across labels fall inside `can't`/`cannot` clauses (`1,023` in `MENT`), and **`MOD_AMEL` has severe class scarcity (`798 / 99,854` = `0.80%`)**. Before any future GPU dataset regeneration or encoder retraining (`[UNVERIFIED]` offline — deferred to GPU workstation), remove short hardcoded fallback templates in `src/data/case_generator.py` (lines 178–231), instruct full predicate clauses, and rebalance `MOD_AMEL`/`MOD_AGG`/`CONC`.
 
 ---
 

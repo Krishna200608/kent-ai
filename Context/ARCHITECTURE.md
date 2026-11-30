@@ -1,7 +1,7 @@
 # Kent-AI — Architecture Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
+> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
 
 ---
 
@@ -15,7 +15,8 @@ kent-ai/
 │   ├── generation.yaml            # LLaMA 3 case generation settings + split ratios
 │   ├── chromadb.yaml              # Vector store embedding model + distance metric
 │   ├── chatbot.yaml               # State machine states + dialogue persona rules
-│   ├── extraction_vocabulary.yaml # 7-dim heuristic lexicon, Tier-2 threshold & LLM slot prompt
+│   ├── extraction_vocabulary.yaml # 7-dim heuristic lexicon, idiom exclusions, modality/dimension patterns & LLM extraction config
+│   ├── rubric_phrase_map.yaml     # Colloquial clinical phrase -> Kent rubric phrasing map (Phase 25)
 │   └── speech.yaml                # Local faster-whisper ASR + transcript normalizer settings
 │
 ├── data/
@@ -56,8 +57,12 @@ kent-ai/
 │   │   ├── case.py                # ★ CORE: ClinicalCase dataclass & extraction_meta confidence/provenance sync — implemented
 │   │   ├── symptom_ner.py         # ★ CORE: Transformer NER wrapper with sliding-window chunking, word snapping, NaN guard — implemented
 │   │   ├── trainer.py             # ★ CORE: Multi-encoder fine-tuning loop with SeqEval, grad clipping & finite/F1 save gate — implemented
-│   │   ├── text_rules.py          # ★ CORE: Shared clinical clause splitter, NegEx scoping, Jaccard overlap & OCR cleaner (Phase 23) — implemented
-│   │   ├── resolver.py            # ★ CORE: LLaMA post-processor with cooldown retry & offset negation resolver (Phase 4/23) — implemented
+│   │   ├── text_rules.py          # ★ CORE: Shared clinical clause splitter, NegEx/insight scoping, Jaccard overlap & OCR cleaner (Phase 23/25) — implemented
+│   │   ├── span_repair.py         # ★ CORE: Deterministic post-NER word snapping, dangling-word repair & confidence gating (Phase 25) — implemented
+│   │   ├── modality_rules.py      # ★ CORE: YAML-backed modality & temporal extractor with dual-label emissions (Phase 25) — implemented
+│   │   ├── span_rules.py          # ★ CORE: Rule+model span merge & mind-only CONC->MENT arbitration (Phase 25) — implemented
+│   │   ├── postprocess.py         # ★ CORE: Unified `postprocess_extraction` entry point shared across pipeline, hybrid & chat paths (Phase 25) — implemented
+│   │   ├── resolver.py            # ★ CORE: LLaMA post-processor with JSON Schema, transcript verification, cooldown retry & normalized query gen (Phase 4/23/25) — implemented
 │   │   ├── llm_dataset.py         # ★ CORE: Instruction dataset transformer for 7-dim clinical PEFT — implemented
 │   │   ├── ensemble.py            # ★ CORE: Healthy 3-encoder soft-probability voting & IoU span fallback (Paradigm 1) — implemented
 │   │   └── hybrid_pipeline.py     # ★ CORE: Two-stage hybrid pipeline with live Ollama/clause arbitration (Paradigm 2) — implemented
@@ -70,6 +75,7 @@ kent-ai/
 │   ├── search/
 │   │   ├── embedder.py            # ★ CORE: Sentence-transformers embedder (Phase 2) — implemented
 │   │   ├── vector_store.py        # ★ CORE: ChromaDB wrapper with HNSW cosine index (Phase 2) — implemented
+│   │   ├── query_normalizer.py    # ★ CORE: Fragment filter & colloquial -> Kent rubric phrase normalizer (Phase 25) — implemented
 │   │   └── ranker.py              # ★ CORE: Remedy intersection & grade ranker (Phase 5) — implemented
 │   │
 │   ├── chatbot/
@@ -141,6 +147,8 @@ kent-ai/
 │   ├── generate_cases.py          # CLI: full production case generator with --split and --resume
 │   ├── generate_pilot_sample.py   # CLI: stratified 100-case pilot generator across 25 MIND rubrics
 │   ├── audit_pilot.py             # CLI: statistical audit (BIO offset accuracy, Jaccard diversity)
+│   ├── audit_span_quality.py      # CLI: read-only training JSONL span-length, dangling-word & can't-clause audit (Phase 25)
+│   ├── score_extraction.py        # CLI: offline gold extraction scorer (stub_pipeline & tier1 modes, Phase 25)
 │   ├── run_gpu_generation.sh      # Bash: turnkey automated runner for College GPU cluster
 │   ├── build_embeddings.py        # CLI: ChromaDB persistent vector indexer (74,513 rubrics)
 │   ├── train_ner.py               # CLI: multi-model HomeoNER training with --model-name parameterization
@@ -157,7 +165,7 @@ kent-ai/
 │   ├── 01_eda_repertory.ipynb     # EDA: sections, MIND depths, grades, search demo
 │   └── 02_case_generation_demo.ipynb # Interactive case generation & BIO inspection
 │
-├── tests/                         # ★ 238 passing unit & integration tests across 27 test modules (0 errors, 0 warnings)
+├── tests/                         # ★ 290 passing unit & integration tests across 40 test modules (0 errors)
 │   ├── test_master_workflows.py   # Master end-to-end integration workflows A to E (5 tests)
 │   ├── test_speech.py             # Speech normalizer, faster-whisper confidence & audio->7-dim extraction (10 tests)
 │   ├── test_slot_extractor_and_hybrid.py # Clause negation, mixed modality split, resolver cooldown & hybrid arbitration (10 tests)
@@ -183,7 +191,9 @@ kent-ai/
 │   ├── test_llm_dataset.py        # Generative instruction dataset formatting & schema adherence (7 tests)
 │   ├── test_narrative.py          # Chief complaint derivation, recommended dimensions & highlight builder (9 tests)
 │   ├── test_safety.py             # Red flag safety regex screening with negation awareness (3 tests)
-│   └── test_ui_overhaul.py        # Design tokens, breadcrumbs, hybrid search, totality ring, dialogs, scope lock & demo case (18 tests)
+│   ├── test_ui_overhaul.py        # Design tokens, breadcrumbs, hybrid search, totality ring, dialogs, scope lock & demo case (18 tests)
+│   ├── test_ui_redesign.py        # Phase 24 WCAG AA contrast, no-inline-style & Kent provenance tests
+│   └── test_extraction_wp*.py     # Phase 25 extraction hardening suite: gold harness (`test_extraction_gold.py`), WP1–WP11 unit/parity tests (`test_negation_wp1.py`, `test_span_repair.py`, `test_confidence_floors.py`, `test_modality_and_routing.py`, `test_sanitizer_wp5.py`, `test_vocab_idioms_wp6.py`, `test_llm_hardening_wp7.py`, `test_query_normalizer.py`, `test_ui_extraction_wp9.py`, `test_audit_span_quality.py`, `test_postprocess_wp11.py`)
 │
 ├── docs/
 │   ├── README.md                  # Documentation catalog and directory map
@@ -372,10 +382,12 @@ All configuration lives in `configs/`. Loaded via `src.config.load_config()`.
 
 | File | Top-level Keys | Critical Values |
 |---|---|---|
-| `model.yaml` | `model`, `training`, `labels` | 15 BIO tags, lr=2e-5, patience=3 |
-| `generation.yaml` | `generation`, `target_data`, `splits` | section_id=1, 4 cases/rubric, 80/10/10 |
-| `chromadb.yaml` | `vector_store`, `embedding_model`, `search` | cosine distance, top_k=20 |
+| `model.yaml` | `model`, `training`, `labels`, `inference` | 15 BIO tags, lr=2e-5, patience=3, `min_confidence: 0.38`, `span_repair` |
+| `generation.yaml` | `generation`, `target_data`, `splits` | section_id=1, `timeout_seconds: 45`, `num_predict: 1024`, 4 cases/rubric, 80/10/10 |
+| `chromadb.yaml` | `vector_store`, `embedding_model`, `search` | cosine distance, top_k=20, `max_queries: 24` |
 | `chatbot.yaml` | `chatbot`, `state_machine`, `dialogue` | 10 FSM states, max 15 turns |
+| `extraction_vocabulary.yaml` | `dimensions`, `patterns`, `idiom_exclusions`, `modality_patterns`, `llm_extraction` | Tier-1 YAML heuristics, idiom exclusions (`behind one's back`), modality patterns & length-scaled `num_predict` |
+| `rubric_phrase_map.yaml` | `mental_phrases`, `modality_phrases`, `temporal_phrases`, `sensation_phrases` | Colloquial span -> Kent rubric phrase normalizations (`query_normalizer.py`) |
 
 ---
 

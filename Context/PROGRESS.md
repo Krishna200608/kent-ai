@@ -1,7 +1,7 @@
 # Kent-AI — Progress Tracker
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238/238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
+> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290/290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
 
 ---
 
@@ -593,10 +593,31 @@ pytest tests/ -v
   - Documented tokens and rules in `docs/UI_DESIGN.md`; captured before/after screenshots under `docs/screenshots/` (1280px Light/Dark/Results/Report/Settings & 768px responsive); added `tests/test_ui_redesign.py` WCAG AA contrast and CSS architecture assertions (`238/238` passing).
 
 ---
+## Phase 25 — Symptom Extraction Hardening & Consolidation (`WP0`–`WP11`, 2026-11-30)
+
+**Objective:** Fix 13 verified extraction, scoping, vocabulary, LLM resolver, retrieval-query, and UI-highlight defects (`V1`–`V13`) offline without altering trained weights, `data/raw/`, or `src/search/ranker.py`.
+
+- **Gold Harness & Clause/Negation/Insight Scoping (`WP0`–`WP1`, fixes `V1`):**
+  - Added 4-case fixture `tests/fixtures/extraction_gold.json` (`case_a_mind_only`–`case_d_physical`) and CLI scorer `scripts/score_extraction.py`.
+  - Removed modal inability cues (`can't`/`cannot`) from `_NEGATION_CUE_RE` (preserving negated relief phrases while keeping intolerance triggers), split clauses on `:(?!\d)`, terminated negation scope on adversative boundaries, and protected self-insight clauses via `find_insight_spans()` (`text_rules.py`).
+- **Span Repair, Confidence Gating & Dual-Label Modality Routing (`WP2`–`WP4`, fixes `V4`, `V5`, `V8`, `V9`):**
+  - Created `src/models/span_repair.py` (word-boundary snapping, dangling function-word repair, bare modifier expansion, sentence scoping, overlap merge, `filter_entities_by_confidence` using `inference.min_confidence: 0.38` from `configs/model.yaml`).
+  - Created `src/models/modality_rules.py` and `src/models/span_rules.py` emitting multi-label `labels: List[str]` (`TEMP` + `MOD_AGG`) and remapping mind-only `CONC -> MENT` when `MENT` is present without `LOC`/`SEN`.
+- **Sanitizer Precision, Idiom Exclusions & LLM Hardening (`WP5`–`WP7`, fixes `V2`, `V3`, `V6`, `V7`, `V13`):**
+  - Replaced aggressive prefix-stem subsumption with strict content-token subset pruning in `sanitize_dimension_slots`; added `idiom_exclusions` (`behind my back`) and explicit dimension `patterns` in `configs/extraction_vocabulary.yaml` (removed bare `alone` from `mental`).
+  - Raised resolver Ollama `timeout_seconds` to `45`, `num_predict` to `1024` (length-scaled in `extract_slots_llm`), added JSON-schema fallback, few-shot `RESOLVER_SYSTEM_PROMPT`, verbatim transcript span verification + hallucination dropping, and visible `extraction_mode` telemetry (`llm`, `encoder_only`, `heuristic_fallback`, `mock`).
+- **Query Normalization, UI Highlights, Read-Only Audit & Consolidation (`WP8`–`WP11`, fixes `V10`–`V12`):**
+  - Created `configs/rubric_phrase_map.yaml` and `src/search/query_normalizer.py` filtering junk fragments, normalizing colloquial phrases to Kent rubric wording, and capping queries (`search.max_queries: 24`).
+  - Fixed `BIOTagger.align_entity_offsets` nearest-`hint_pos` selection, removed fake `0.90` fallback confidence (showing `"-"` when unavailable), eliminated loose substring matching in `step1_paste.py`, preserved `chat`/`voice`/`manual` items on re-extract, and rendered secondary multi-label tags + mind-only caption in `extraction_preview.py`.
+  - Audited `data/processed/{train,val,test}.jsonl` read-only via `scripts/audit_span_quality.py` (19,732 cases / 99,854 entities: `1.12%` trailing function words, `49.54%` of `MENT` spans `<=2` tokens, `MOD_AMEL` `0.80%` scarcity, `1,568` `can't`-clause spans).
+  - Consolidated pipeline, hybrid, resolver, and chat post-processing behind `src/models/postprocess.py` (`postprocess_extraction`), reaching `290/290` passing tests across `40` modules (Gold `stub_pipeline` F1: `LOC 1.00`, `SEN 1.00`, `MOD_AGG 1.00`, `MOD_AMEL 1.00`, `CONC 1.00`, `TEMP 1.00`, `MENT 0.96`; `Neg FP=0`, `Func-word=0.00%`; Live GPU checkpoints/Ollama behavior remains `[UNVERIFIED]` offline).
+
+---
 ## Changelog
 
 | Date | Phase | Agent | Change |
 |---|---|---|---|
+| 2026-11-30 | 25 / WP0–WP11 | Antigravity | Extraction pipeline hardening & consolidation: added gold scorer (`scripts/score_extraction.py`), fixed `can't`/colon/insight scoping (`text_rules.py`), added `span_repair.py` & `min_confidence: 0.38` floor, added dual-label `modality_rules.py` + `span_rules.py`, switched sanitizer to strict content-token subset pruning, excluded idioms in `extraction_vocabulary.yaml`, hardened LLM resolver (`timeout=45s`, JSON schema fallback, span verification, `extraction_mode` telemetry), added `query_normalizer.py` + `rubric_phrase_map.yaml`, fixed UI highlight offsets/secondary badges/`-` confidence, added read-only `scripts/audit_span_quality.py`, consolidated shared pipeline in `src/models/postprocess.py`; 290/290 tests passing across 40 modules (`ruff` clean). |
 | 2026-11-30 | 24 | Antigravity | Redesigned clinical dashboard UI (`tokens.py`, `theme.css`, removed `styles.css`): warm-paper Light default + Dark theme toggle, Lucide Base64 `<img>` icons, reduced chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py` (`238/238` tests passing). |
 | 2026-11-30 | 23 / P0-P2 | Antigravity | 7-Dimension Text & Speech Extraction Overhaul: P0 sliding-window/word-snapped NER, NaN quarantine & soft-voting Ensemble; P1 shared clause negation/modality split, cooldown Ollama retry, intake metadata sync, eval `path` + dual metric fixes; P2 local `faster-whisper` speech ASR intake + clinical normalizer; verified N=1,973 metrics sync; 234/234 tests passing across 26 modules. |
 | 2026-11-02 | 17 / Chat | Antigravity | Chat Suggestions Synchronization Overhaul: eliminated UI dict shadowing, resolved chief complaint temporal corruption, broadened prompt intent classification, fixed bare 'what brings' modality collision, monotonic st.pills widget keys, and added 14 sync unit tests (tests/test_chat_suggestions_sync.py); 193/193 tests passing. |

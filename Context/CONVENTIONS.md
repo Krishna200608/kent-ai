@@ -1,7 +1,7 @@
 # Kent-AI — Code Conventions
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
+> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
 
 ---
 
@@ -124,8 +124,9 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 
 - **All hyperparameters, model names, file paths, and magic numbers** live in `configs/*.yaml`.
 - **Never hardcode** a model name, learning rate, batch size, or threshold in source code.
-- Load configs via `src.config.load_config("model")` or the typed shortcuts.
-- Config files use nested YAML keys (not flat), e.g., `model.name`, not `model_name`.
+- Load configs via `src.config.load_config("model")` or the typed shortcuts (`get_inference_config()`, `load_rubric_phrase_map()`, `load_idiom_exclusions()`, `load_dimension_patterns()`).
+- Config files use nested YAML keys (not flat), e.g., `model.name`, `inference.min_confidence`, `inference.span_repair.*`, `llm_extraction.*`, `search.max_queries`.
+- Never fabricate fake UI confidence numbers (`None` renders `"-"` in tooltips/popovers) and always verify LLM-returned spans against the transcript before surfacing them.
 
 ---
 
@@ -143,7 +144,7 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 
 - Test framework: **pytest** (configured in `pyproject.toml`).
 - Test files live in `tests/` and are named `test_<module>.py`.
-- Test suite status: **238 passing tests across 27 test files** (100% pass rate, 0 errors, 0 warnings).
+- Test suite status: **290 passing tests across 40 test files** (100% pass rate, 0 errors).
 - Use **class-based grouping** (`class TestKentDBReader:`) for related tests.
 - ChromaDB test fixtures must use unique ephemeral collection names (`f"test_rubrics_{uuid.uuid4().hex[:8]}"`) to prevent inter-test state contamination.
 - Tests run against the **real database** (no mocks for the SQLite layer) — this is intentional for correctness verification.

@@ -1,7 +1,7 @@
 # Kent-AI — Project Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Tests Passing across 27 Modules, 0 Errors)
+> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Tests Passing across 40 Modules, 0 Errors)
 
 ---
 
@@ -89,6 +89,7 @@ It takes a patient's natural-language symptom description, extracts structured c
 | 22 | Master Repository Audit, Stabilization & End-to-End Master Workflows | ✅ Complete (Eliminated SyntaxWarnings, fixed operator precedence, implemented master integration test suite for Workflows A–E; 200/200 tests passing) | 42 |
 | 23 | 7-Dimension Text & Speech Extraction Overhaul (P0 + P1 + P2) & Metrics Sync | ✅ Complete (Sliding-window chunking, word snapping, NaN guard & DeBERTa exclusion, word softmax Ensemble voting, clause negation/modality split, cooldown Ollama retry, intake metadata sync, `faster-whisper` Voice Dictation pipeline, eval retrieval path fix, verified N=1,973 metrics sync; 234 tests passing across 26 modules) | 43 |
 | 24 | Clinical Paper UI Redesign & Accessibility System | ✅ Complete (Centralized `tokens.py` + `theme.css` Light `#FAF8F4` default & Dark toggle, Lucide Base64 `<img>` icons, reduced header/stepper/case-bar chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py`; 238 tests passing across 27 modules) | — |
+| 25 | Extraction Pipeline Hardening & Consolidation (`WP0`–`WP11`) | ✅ Complete (Gold harness & scorer, inability/`can't` & insight scoping, `span_repair.py`, confidence/vote gating, `modality_rules.py` + `span_rules.py` dual labels & mind-only `CONC->MENT`, strict subset sanitizer, idiom exclusions, LLM schema/prompt hardening & transcript verification, `query_normalizer.py` rubric phrase normalization, UI offset/confidence/secondary-tag fixes, read-only training audit `audit_span_quality.py`, unified `postprocess.py`; 290 tests passing across 40 modules) | — |
 
 Full roadmap & phase tracking details: [`Context/PROGRESS.md`](PROGRESS.md)
 

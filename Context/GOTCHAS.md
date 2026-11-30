@@ -1,7 +1,7 @@
 # Kent-AI — Gotchas & Known Quirks
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 24 (Clinical Paper UI Redesign & Accessibility System; 238 Unit, Integration & Smoke Tests Passing across 27 Test Modules, 0 Errors)
+> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
 
 ---
 
@@ -366,6 +366,27 @@ Recent versions of `huggingface_hub` install `hf-xet` which replaces standard HT
 ### 9.3 `deberta_homeoNER` Saved NaN/Inf Checkpoint Quarantine & Save Guard
 Inspecting `data/models/deberta_homeoNER` revealed all `200/200` parameter tensors contain `NaN`/`Inf`, emitting all-`O` predictions (`0.00%` BIO F1, `0.00%` 4/4 ensemble unanimity) and masking true retrieval performance via narrative fallback.
 - **Verified Workaround**: `SymptomNER` checks `has_finite_weights()` on load and rejects corrupted weights; `EnsembleNER` excludes `deberta_homeoNER` by default and renormalizes weights across the 3 healthy encoders (`BioLinkBERT`, `PubMedBERT`, `Bio_ClinicalBERT`). `NERTrainer.train()` verifies finite parameters and `eval_f1 > 0` before overwriting checkpoints on disk.
+
+---
+
+## 10. Extraction Pipeline Hardening Gotchas (Phase 25)
+
+### 10.1 Modal Inability (`can't`/`cannot`) Treated as Negation & Colon Scope Leak (V1)
+- **Root Cause**: `_NEGATION_CUE_RE` in `src/models/text_rules.py` previously included `can't|cannot`, so clinical inability phrases like `"can't sit still"` or `"can't concentrate"` were placed in **Denied**. Additionally `_CLAUSE_SPLIT_RE` did not split on `:(?!\d)`, letting negation leak past colons, and `"not expecting/wanting/thinking"` inside insight clauses (`"even though I knew..."`) suppressed genuine psychological symptoms.
+- **Verified Workaround**: `can't|cannot` removed from `_NEGATION_CUE_RE` (except negated relief phrases like `"can't get better with warmth"` while keeping intolerance cues like `"can't tolerate/stand/bear"` un-suppressed); `:(?!\d)` added to `_CLAUSE_SPLIT_RE`; `find_insight_spans()` shields self-insight delusions (`"even though I knew nobody was there"`).
+
+### 10.2 Stem-Subsumption & Idiom/Fallback Vocabulary False Positives (V2, V3)
+- **Root Cause**: `sanitize_extracted_slots` previously dropped any shorter slot sharing a word prefix (`"fear"` caused `"fear of being alone"` to be dropped alongside `"fear of failing at work"`), and Tier-1 YAML vocabulary matched idiomatic `"talking about me behind my back"` as `LOC: back` and standalone `"alone"` as `MENT`.
+- **Verified Workaround**: `sanitize_dimension_slots` (`src/models/postprocess.py`) uses strict content-token subset subsumption (only dropping B if all content tokens of B exist in A within the same dimension); `configs/extraction_vocabulary.yaml` defines `idiom_exclusions` and removes bare `"alone"` from `dimensions.mental`.
+
+### 10.3 Fragmented Encoder Spans, Missing Confidence Floors & Single-Label Bottlenecks (V4, V5, V8, V9)
+- **Root Cause**: Encoders often close spans prematurely on function words (`"afraid of"`, `"check the"`); the paste orchestrator lacked a `0.38` confidence floor; single-tag BIO decoding could not co-emit `TEMP` + `MOD_AGG` (e.g. `"worse in the evening around dusk"`); and mind-only narratives received spurious `CONC` tags without any `LOC`/`SEN` chief complaint.
+- **Verified Workaround**: `src/models/span_repair.py` repairs dangling endings/bare modifiers and enforces `inference.min_confidence: 0.38`; `src/models/modality_rules.py` + `src/models/span_rules.py` merge dual-labeled modality/temporal spans and remap stray `CONC -> MENT` when `MENT` is present and `LOC`/`SEN` are absent; all four post-processing stacks are unified via `src/models/postprocess.py` (`postprocess_extraction`).
+
+### 10.4 Ollama Timeout, Hallucinated LLM Spans & Fake UI Confidence (V6, V7, V10, V11, V13)
+- **Root Cause**: `SymptomResolver._call_ollama` timed out at `3.0s` / `512` tokens and `extract_slots_llm` used `3.5s` / `128` tokens, causing silent heuristic fallback and JSON truncation without surfacing `extraction_mode`, while `step1_paste.py` used loose substring matching and invented `0.90` default confidence when spans missed.
+- **Verified Workaround**: Configs now set `timeout_seconds: 45` (`num_predict: 1024`, length-scaled Tier-3 prediction) with structured JSON schema fallback, verbatim substring verification + `hint_pos`-closest alignment (`BIOTagger.align_entity_offsets`), visible `extraction_mode` badges (`llm`, `encoder_only`, `heuristic_fallback`, `mock`), `query_normalizer.py` rubric phrase normalization capped at `max_queries: 24`, and `None` -> `"-"` UI confidence display.
+- **GPU / Live Weight Verification Status**: `[UNVERIFIED]` — All Phase 25 checks ran offline using `KENT_MOCK_PIPELINE=1` and deterministic stubs; live Ollama JSON-schema latency and re-evaluated GPU encoder checkpoint F1 on `data/processed/test.jsonl` must be measured on the GPU workstation. Also `case_generator.py` lines 178–231 still retain short fallback lists until the next training dataset regeneration.
 
 ---
 
