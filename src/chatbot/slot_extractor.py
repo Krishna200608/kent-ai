@@ -423,6 +423,47 @@ def extract_slots_llm(
         return {}
 
 
+_SUBSUMPTION_STOPWORDS = frozenset(
+    {
+        "of",
+        "to",
+        "the",
+        "a",
+        "an",
+        "with",
+        "at",
+        "in",
+        "for",
+        "about",
+        "by",
+        "from",
+        "on",
+        "when",
+        "it",
+        "is",
+        "are",
+        "was",
+        "be",
+        "being",
+        "my",
+        "me",
+        "and",
+        "or",
+        "over",
+        "around",
+        "that",
+        "as",
+    }
+)
+
+
+def _content_token_set(phrase: str) -> set[str]:
+    """Extract normalized content tokens for strict token-subset subsumption."""
+    raw_toks = re.findall(r"[a-z0-9']+", phrase.lower())
+    content = [t for t in raw_toks if t not in _SUBSUMPTION_STOPWORDS] or raw_toks
+    return {t[:-4] if (t.endswith("ness") and len(t) > 5) else t for t in content}
+
+
 def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]]:
     """Clean, deduplicate, and resolve cross-dimension conflicts in extracted symptom slots.
 
@@ -549,39 +590,29 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
         if "alone" in cleaned["mental"]:
             cleaned["mental"].remove("alone")
 
-    # 4. Redundant sub-phrase subsumption within each dimension
+    # 4. Token-subset subsumption within the same dimension only
+    # (drop item B iff ALL content tokens of B are present in A)
     for k in cleaned:
         unique_vals = list(dict.fromkeys(cleaned[k]))
         if len(unique_vals) <= 1:
             cleaned[k] = unique_vals
             continue
 
-        sorted_by_len = sorted(unique_vals, key=len, reverse=True)
+        sorted_by_richness = sorted(
+            unique_vals,
+            key=lambda s: (len(_content_token_set(s)), len(s)),
+            reverse=True,
+        )
         pruned: List[str] = []
-        for item in sorted_by_len:
-            is_sub = False
-            for keeper in pruned:
-                if item in keeper.split() or (
-                    item in keeper and len(item) < len(keeper)
-                ):
-                    is_sub = True
-                    break
-                # Root / morphological stem match (e.g. 'hopelessness' subsumed by 'utterly hopeless')
-                keeper_words = [
-                    w for w in re.findall(r"\b\w+\b", keeper) if len(w) >= 4
-                ]
-                item_words = [w for w in re.findall(r"\b\w+\b", item) if len(w) >= 4]
-                for kw in keeper_words:
-                    for iw in item_words:
-                        if (kw.startswith(iw) or iw.startswith(kw)) and min(
-                            len(kw), len(iw)
-                        ) >= 4:
-                            is_sub = True
-                            break
-                    if is_sub:
-                        break
-            if not is_sub:
-                pruned.append(item)
+        pruned_tokens: List[set[str]] = []
+        for item in sorted_by_richness:
+            item_toks = _content_token_set(item)
+            if any(
+                item_toks and item_toks.issubset(k_toks) for k_toks in pruned_tokens
+            ):
+                continue
+            pruned.append(item)
+            pruned_tokens.append(item_toks)
         cleaned[k] = pruned
 
     return cleaned
