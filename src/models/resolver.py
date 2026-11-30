@@ -35,6 +35,7 @@ from src.models.text_rules import (
     extract_first_sentence,
     find_insight_spans,
     is_span_negated,
+    split_clinical_clauses,
 )
 from src.search.query_normalizer import (
     is_valid_query_span,
@@ -43,6 +44,134 @@ from src.search.query_normalizer import (
 )
 
 logger = logging.getLogger("symptom_resolver")
+
+_ATOMIC_GLUE_WORDS = frozenset(
+    {
+        "i",
+        "me",
+        "my",
+        "myself",
+        "we",
+        "it",
+        "feel",
+        "felt",
+        "feeling",
+        "get",
+        "am",
+        "is",
+        "are",
+        "was",
+        "at",
+        "times",
+        "often",
+        "frequently",
+        "sometimes",
+        "very",
+        "also",
+        "and",
+        "or",
+        "but",
+        "yet",
+        "although",
+        "though",
+        "because",
+        "since",
+        "when",
+        "while",
+        "making",
+        "to",
+        "the",
+        "a",
+        "an",
+        "these",
+        "those",
+        "this",
+        "that",
+        "from",
+        "others",
+    }
+)
+
+
+def _refine_compound_llm_entities(
+    transcript: str,
+    llm_entities: List[Dict[str, Any]],
+    stage1_entities: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Trim cross-dimension trailing clauses from LLM spans and keep atomic Stage 1 spans over mega-spans."""
+    if not transcript or not llm_entities or not stage1_entities:
+        return [dict(e) for e in llm_entities]
+
+    refined: List[Dict[str, Any]] = []
+    for raw_ex in llm_entities:
+        ex = dict(raw_ex)
+        ex_s, ex_e = ex.get("start"), ex.get("end")
+        if ex_s is None or ex_e is None:
+            refined.append(ex)
+            continue
+        s_start, s_end = int(ex_s), int(ex_e)
+        ex_lbls = {str(lb).upper() for lb in (ex.get("labels") or [ex.get("label", "")]) if str(lb).strip()}
+
+        # 1. Trim trailing/leading cross-dimension Stage 1 spans (e.g. MENT swallowing ', especially when...')
+        for s1 in stage1_entities:
+            s1_s, s1_e = s1.get("start"), s1.get("end")
+            if s1_s is None or s1_e is None:
+                continue
+            r_s, r_e = int(s1_s), int(s1_e)
+            s1_lbls = {str(lb).upper() for lb in (s1.get("labels") or [s1.get("label", "")]) if str(lb).strip()}
+            if not (s_start <= r_s and r_e <= s_end) or (ex_lbls & s1_lbls):
+                continue
+            if r_s > s_start and re.search(r"[,;]\s*$", transcript[s_start:r_s]):
+                s_end = r_s
+                while s_end > s_start and (transcript[s_end - 1].isspace() or transcript[s_end - 1] in ",.;:"):
+                    s_end -= 1
+            elif r_e < s_end and re.match(r"^\s*[,;]", transcript[r_e:s_end]):
+                s_start = r_e
+                while s_start < s_end and (transcript[s_start].isspace() or transcript[s_start] in ",.;:"):
+                    s_start += 1
+
+        if s_end <= s_start:
+            continue
+        ex["start"] = s_start
+        ex["end"] = s_end
+        ex["text"] = transcript[s_start:s_end]
+
+        # 2. If a multi-clause / >=7-word LLM span encloses >=2 disjoint Stage 1 spans covering its content,
+        #    drop the compound mega-span so Stage 1 emits clean atomic rubrics instead of subsuming them.
+        ex_words = re.findall(r"[a-z0-9']+", ex["text"].lower())
+        is_compound = len(ex_words) >= 7 or len(split_clinical_clauses(ex["text"])) >= 2
+        if is_compound:
+            inside = [
+                s1
+                for s1 in stage1_entities
+                if s1.get("start") is not None
+                and s1.get("end") is not None
+                and s_start <= int(s1["start"])
+                and int(s1["end"]) <= s_end
+            ]
+            inside.sort(key=lambda s1: (int(s1["start"]), -(int(s1["end"]) - int(s1["start"]))))
+            disjoint: List[Dict[str, Any]] = []
+            cur_end = -1
+            for s1 in inside:
+                r_s, r_e = int(s1["start"]), int(s1["end"])
+                if r_s >= cur_end:
+                    disjoint.append(s1)
+                    cur_end = r_e
+            if len(disjoint) >= 2:
+                ex_content = {w for w in ex_words if w not in _ATOMIC_GLUE_WORDS}
+                covered_content: set[str] = set()
+                for s1 in disjoint:
+                    covered_content.update(
+                        w
+                        for w in re.findall(r"[a-z0-9']+", str(s1.get("text", "")).lower())
+                        if w not in _ATOMIC_GLUE_WORDS
+                    )
+                if not ex_content or (len(ex_content & covered_content) / len(ex_content)) >= 0.55:
+                    continue
+
+        refined.append(ex)
+
+    return enforce_boundary_invariant(transcript, refined)
 
 
 @dataclass
@@ -542,7 +671,11 @@ class SymptomResolver:
             if origin_val == "rule" or not is_contested or (votes_val >= 2 and conf_val >= max(min_conf_floor, 0.65)):
                 trusted_stage1.append(raw_ent)
 
-        combined_entities: List[Dict[str, Any]] = [dict(e) for e in cleaned_verified]
+        combined_entities: List[Dict[str, Any]] = _refine_compound_llm_entities(
+            transcript,
+            cleaned_verified,
+            trusted_stage1,
+        )
         for s1_ent in trusted_stage1:
             s1_item = dict(s1_ent)
             s1_lbls = [

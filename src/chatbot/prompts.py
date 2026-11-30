@@ -166,7 +166,7 @@ DIMENSIONS:
 - MENT (mental): ALL emotional, cognitive, volitional, relational, and behavioral mental states (fear, anxiety, irritability, regret/anger, sensitivity to criticism, withdrawal/staying alone, feeling misunderstood, craving support, difficulty concentrating/deciding, lack of confidence, hiding feelings, dwelling/overthinking, sleep trouble when mind-only).
 
 RULES:
-1. EXTRACT COMPREHENSIVELY AND QUOTE VERBATIM CLAUSE-LEVEL PHRASES (exact substring). Capture EVERY distinct symptom; NEVER omit relational, cognitive difficulty, concealment, or trigger clauses, and NEVER emit bare trigger fragments ("afraid of", "poor", "check the").
+1. EXTRACT COMPREHENSIVELY AND QUOTE VERBATIM ATOMIC PHRASES (exact substring). Keep each distinct symptom separate (split at clauses/conjunctions); NEVER merge multiple symptoms or triggers into one long span, and NEVER emit bare trigger fragments ("afraid of", "poor", "check the").
 2. INABILITY IS NOT DENIAL: "can't", "cannot", "unable to", "difficult/hard to" express inability/intolerance (positive MENT/CONC/MOD_AGG), NEVER denial.
 3. ONLY EXPLICIT DENIALS ("no X", "denies X", "never had X", "without X") belong in `negated` (`negated=true`).
 4. INSIGHT STATEMENTS ("though I knew nobody was there", "I know it's irrational") are NOT denials; preserve the symptom (`insight=true`).

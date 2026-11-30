@@ -197,3 +197,124 @@ def test_boundary_hygiene_strips_concessive_leading_conjunctions():
     ]
     cleaned = [e["text"] for e in enforce_boundary_invariant(text, noisy)]
     assert cleaned == ["I also feel lonely", "I try to hide these feelings"]
+
+
+def test_atomic_decomposition_splits_llm_mega_spans_and_separates_cross_dim_highlights(monkeypatch):
+    """Multi-clause LLM mega-spans trim trailing MOD_AGG cleanly and decompose into atomic Stage 1 rubrics."""
+    narrative = (
+        "I get irritated easily, especially when someone interrupts me. "
+        "I am very sensitive to criticism and often feel hurt by small remarks. "
+        "At times, I feel hopeless, discouraged, and mentally exhausted, "
+        "although I try to hide these feelings from others."
+    )
+
+    class _StubEnsemble(EnsembleNER):
+        def __init__(self) -> None:
+            self.mock_mode = False
+            self.models = {"m1": object()}
+
+        def extract_entities(self, text: str, min_votes: int = 1, min_confidence: float = 0.38) -> List[Dict[str, Any]]:
+            return [
+                {
+                    "text": "I get irritated easily",
+                    "label": "MENT",
+                    "labels": ["MENT"],
+                    "start": text.index("I get irritated easily"),
+                    "end": text.index("I get irritated easily") + len("I get irritated easily"),
+                    "confidence": 0.92,
+                    "votes": 2,
+                    "total_models": 2,
+                    "is_unanimous": True,
+                },
+                {
+                    "text": "hopeless, discouraged",
+                    "label": "MENT",
+                    "labels": ["MENT"],
+                    "start": text.index("hopeless, discouraged"),
+                    "end": text.index("hopeless, discouraged") + len("hopeless, discouraged"),
+                    "confidence": 0.90,
+                    "votes": 2,
+                    "total_models": 2,
+                    "is_unanimous": True,
+                },
+                {
+                    "text": "mentally exhausted",
+                    "label": "MENT",
+                    "labels": ["MENT"],
+                    "start": text.index("mentally exhausted"),
+                    "end": text.index("mentally exhausted") + len("mentally exhausted"),
+                    "confidence": 0.90,
+                    "votes": 2,
+                    "total_models": 2,
+                    "is_unanimous": True,
+                },
+            ]
+
+    llm_payload = {
+        "chief_complaint": "irritability and sensitivity",
+        "entities": [
+            {
+                "text": "I get irritated easily, especially when someone interrupts me",
+                "dimension": "MENT",
+                "negated": False,
+                "insight": False,
+            },
+            {
+                "text": "very sensitive to criticism and often feel hurt by small remarks",
+                "dimension": "MENT",
+                "negated": False,
+                "insight": False,
+            },
+            {
+                "text": "At times, I feel hopeless, discouraged, and mentally exhausted, although I try to hide these feelings from others",
+                "dimension": "MENT",
+                "negated": False,
+                "insight": False,
+            },
+        ],
+        "negated": [],
+    }
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps({"response": json.dumps(llm_payload)}).encode("utf-8")
+
+    monkeypatch.setattr(
+        "urllib.request.build_opener", lambda *args: type("O", (), {"open": lambda s, r, timeout=None: _Resp()})()
+    )
+
+    hybrid = HybridPipelineOrchestrator(
+        ensemble=_StubEnsemble(),
+        vector_store=object(),
+        ranker=object(),
+        mock_mode=False,
+    )
+    prof = hybrid.extract_profile(narrative)
+
+    ment_lows = [m.lower() for m in prof.mental]
+    agg_lows = [a.lower() for a in prof.modality_agg]
+
+    assert "especially when someone interrupts me" in agg_lows
+    # Trimmed MENT no longer overlaps/swallows MOD_AGG
+    assert "i get irritated easily" in ment_lows
+    assert not any("interrupts me" in m for m in ment_lows)
+
+    # Multi-clause compound spans decomposed cleanly into atomic clinical spans
+    assert "very sensitive to criticism" in ment_lows
+    assert "often feel hurt by small remarks" in ment_lows
+    assert "hopeless, discouraged" in ment_lows
+    assert "mentally exhausted" in ment_lows
+    assert "try to hide these feelings from others" in ment_lows
+
+    # Non-overlapping intervals verify MOD_AGG renders separately in Annotated Narrative
+    ment_spans = [e for e in prof.raw_entities if e["label"] == "MENT"]
+    agg_spans = [e for e in prof.raw_entities if e["label"] == "MOD_AGG"]
+    assert ment_spans and agg_spans
+    for a_sp in agg_spans:
+        assert all(min(a_sp["end"], m_sp["end"]) <= max(a_sp["start"], m_sp["start"]) for m_sp in ment_spans)
