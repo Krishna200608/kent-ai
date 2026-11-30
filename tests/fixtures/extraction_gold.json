@@ -1,0 +1,150 @@
+{
+  "version": "1.0",
+  "jaccard_threshold": 0.5,
+  "cases": [
+    {
+      "id": "case_a_mind_only",
+      "description": "Mind-only narrative with inability cues, insight qualifier, idioms, temporal/modality cues, and fragment triggers.",
+      "mind_only": true,
+      "narrative": "For the past year I've been irritable over small things, and afterward I feel guilty about it. I weep easily when I'm alone, but if someone tries to console me it makes me angrier. I feel better with close friends around, but I can't tolerate strangers when I'm low, and everything feels worse in the evening around dusk. I used to think quickly, but now I can't concentrate: I read the same paragraph three times, and my mind goes blank during meetings. My memory is poor for recent events, and I forget names and appointments. I'm constantly afraid of failing at work and of being exposed as incompetent, and I have anticipatory anxiety that I feel in my stomach. At night I fear that something bad will happen to my family, and I'm afraid of being alone in the house after dark. When I'm very low I feel as if people are watching me or talking about me behind my back, and once in the dark I felt someone standing behind me even though I knew nobody was there. I can't sit still: I pace, bite my nails, and check the door lock three or four times before bed. I'm hurried in everything, I finish other people's sentences, and I'm embarrassed about it afterward.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "console me it makes me angrier",
+          "can't tolerate strangers when I'm low",
+          "worse in the evening around dusk"
+        ],
+        "MOD_AMEL": [
+          "better with close friends around"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "evening around dusk",
+          "at night"
+        ],
+        "MENT": [
+          "irritable over small things",
+          "feel guilty about it",
+          "weep easily",
+          "makes me angrier",
+          "can't concentrate",
+          "mind goes blank",
+          "memory is poor for recent events",
+          "forget names and appointments",
+          "afraid of failing at work",
+          "afraid of being exposed as incompetent",
+          "anticipatory anxiety",
+          "fear that something bad will happen to my family",
+          "afraid of being alone in the house after dark",
+          "people are watching me",
+          "talking about me behind my back",
+          "someone standing behind me",
+          "can't sit still",
+          "pace",
+          "bite my nails",
+          "check the door lock three or four times",
+          "hurried in everything",
+          "finish other people's sentences",
+          "embarrassed"
+        ],
+        "NEGATED": []
+      },
+      "optional": {
+        "LOC": ["stomach"],
+        "TEMP": ["after dark"]
+      },
+      "aliases": {
+        "MOD_AGG": {
+          "console me it makes me angrier": ["consolation", "tries to console me"]
+        },
+        "MENT": {
+          "afraid of being exposed as incompetent": ["of being exposed as incompetent", "being exposed as incompetent"],
+          "makes me angrier": ["angrier", "tries to console me it makes me angrier"]
+        }
+      },
+      "forbidden": {
+        "LOC": ["back", "behind my back"],
+        "MENT": ["alone"],
+        "CONC": ["check the", "check the door lock three or four times"]
+      }
+    },
+    {
+      "id": "case_b_denials",
+      "description": "Explicit denials paired with positive anxiety symptom after clause boundary.",
+      "mind_only": true,
+      "narrative": "I have no fear of heights, but I get anxious in crowds. I deny any weeping.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [],
+        "MOD_AMEL": [],
+        "CONC": [],
+        "TEMP": [],
+        "MENT": ["anxious in crowds"],
+        "NEGATED": ["fear of heights", "weeping"]
+      },
+      "optional": {},
+      "aliases": {},
+      "forbidden": {
+        "MENT": ["fear of heights", "weeping"]
+      }
+    },
+    {
+      "id": "case_c_inability",
+      "description": "Inability verbs (can't stand / can't bear) express MOD_AGG, not denial.",
+      "mind_only": false,
+      "narrative": "I can't stand noise and I can't bear being contradicted.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": ["noise", "being contradicted"],
+        "MOD_AMEL": [],
+        "CONC": [],
+        "TEMP": [],
+        "MENT": [],
+        "NEGATED": []
+      },
+      "optional": {},
+      "aliases": {
+        "MOD_AGG": {
+          "noise": ["can't stand noise"],
+          "being contradicted": ["can't bear being contradicted", "contradicted"]
+        }
+      },
+      "forbidden": {}
+    },
+    {
+      "id": "case_d_physical_regression",
+      "description": "Physical stomach burning pain with eating/night aggravation, warm drink amelioration, and negated nausea.",
+      "mind_only": false,
+      "narrative": "Burning pain in the stomach, worse after eating and at night, better with warm drinks. No nausea.",
+      "expected": {
+        "LOC": ["stomach"],
+        "SEN": ["burning pain"],
+        "MOD_AGG": ["after eating", "at night"],
+        "MOD_AMEL": ["warm drinks"],
+        "CONC": [],
+        "TEMP": ["at night"],
+        "MENT": [],
+        "NEGATED": ["nausea"]
+      },
+      "optional": {},
+      "aliases": {
+        "MOD_AGG": {
+          "after eating": ["worse after eating"],
+          "at night": ["night", "worse at night"]
+        },
+        "MOD_AMEL": {
+          "warm drinks": ["better with warm drinks"]
+        },
+        "TEMP": {
+          "at night": ["night"]
+        }
+      },
+      "forbidden": {
+        "CONC": ["nausea"]
+      }
+    }
+  ]
+}
