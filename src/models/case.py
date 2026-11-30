@@ -281,15 +281,16 @@ class ClinicalCase:
 
         current_items = self.extraction_meta.get("items", {})
         merged_items: Dict[str, List[Dict[str, Any]]] = {}
+        target_origin = "voice" if source == "voice" else "text"
 
         for k in CANONICAL_DIMENSIONS:
-            # Preserve existing non-text items (manual, chat)
-            preserved = [it for it in current_items.get(k, []) if it.get("origin") != "text"]
-            # Add incoming text items (tagging origin='text' if omitted)
+            # Preserve existing items from other modalities (manual, chat, or text/voice)
+            preserved = [it for it in current_items.get(k, []) if it.get("origin") != target_origin]
+            # Add incoming items (tagging origin cleanly)
             incoming = []
             for it in new_text_items.get(k, []):
                 item_dict = dict(it)
-                item_dict.setdefault("origin", "text")
+                item_dict.setdefault("origin", target_origin)
                 incoming.append(item_dict)
             merged_items[k] = preserved + incoming
 
@@ -307,7 +308,45 @@ class ClinicalCase:
         self.extraction_meta["items"] = merged_items
         self.extraction_meta["negated"] = list(negated or [])
         self.extraction_meta["red_flags"] = list(red_flags or [])
+        self.sync_summary_metadata()
         self.updated_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    def sync_summary_metadata(self) -> None:
+        """Populate per-dimension confidence and provenance summaries from extraction_meta['items']."""
+        if not hasattr(self, "extraction_meta") or not isinstance(self.extraction_meta, dict):
+            self.extraction_meta = {}
+        items_map = self.extraction_meta.get("items", {})
+        conf_map: Dict[str, float] = dict(self.extraction_meta.get("confidence", {}) or {})
+        prov_map: Dict[str, List[str]] = {
+            k: list(v) for k, v in (self.extraction_meta.get("provenance", {}) or {}).items()
+        }
+
+        for k in CANONICAL_DIMENSIONS:
+            dim_items = items_map.get(k, [])
+            if not dim_items:
+                conf_map.pop(k, None)
+                prov_map.pop(k, None)
+                continue
+
+            confs = [
+                float(it["confidence"])
+                for it in dim_items
+                if isinstance(it, dict) and it.get("confidence") is not None
+            ]
+            if confs:
+                conf_map[k] = round(min(confs), 4)
+
+            origins: List[str] = []
+            for it in dim_items:
+                if isinstance(it, dict) and it.get("origin"):
+                    orig = str(it["origin"])
+                    if orig not in origins:
+                        origins.append(orig)
+            if origins:
+                prov_map[k] = origins
+
+        self.extraction_meta["confidence"] = conf_map
+        self.extraction_meta["provenance"] = prov_map
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to JSON-serializable dictionary."""

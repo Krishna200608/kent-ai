@@ -73,7 +73,16 @@ def render_case_snapshot(
         if items:
             val_text = ", ".join(items)
             is_edited = dim.internal_key in edited_dims
-            conf = confidence_map.get(dim.internal_key, 1.0)
+            if dim.internal_key in confidence_map:
+                conf = float(confidence_map[dim.internal_key])
+            else:
+                raw_dim_items = extraction_meta.get("items", {}).get(dim.internal_key, [])
+                item_confs = [
+                    float(it["confidence"])
+                    for it in raw_dim_items
+                    if isinstance(it, dict) and it.get("confidence") is not None
+                ]
+                conf = min(item_confs) if item_confs else 1.0
             is_low_conf = conf < 0.65
 
             if is_edited:

@@ -1,7 +1,7 @@
 # Kent-AI — Data Context
 
-> Last updated: 2026-11-02 by Antigravity
-> Phase: Complete through Phase 21 (19,732 MIND Cases, 74,513 Rubrics Vectorized, SQLite Case Store with Bulk Operations & Extraction Meta Migration, 6 Model Checkpoints & Adapters)
+> Last updated: 2026-11-30 by Antigravity
+> Phase: Complete through Phase 23 (19,732 MIND Cases, 74,513 Rubrics Vectorized, 679 Remedies, Quarantined DeBERTa NaN Weights & Clean OCR Normalization)
 
 ---
 
@@ -369,6 +369,10 @@ Dense vector index constructed in Phase 2 for semantic retrieval over Kent's Rep
   "remedy_count": 8
 }
 ```
+
+> **Data Quality & Checkpoint Notes (Phase 23 Audit):**
+> - **MIND OCR Artifacts:** `949 / 4,933` MIND rubric paths in `repertory.sqlite` contain residual PDF OCR symbols (`®`, `©`, curly quotes, dropped periods on `a.m`). Retrieval/display comparators should normalize paths with `clean_repertory_ocr_text()` (`src/models/text_rules.py`).
+> - **DeBERTa Checkpoint Status:** `data/models/deberta_homeoNER` currently has `200/200` non-finite (`NaN`/`Inf`) parameter tensors on disk and yields `0.00%` BIO F1; `SymptomNER` and `EnsembleNER` quarantine non-finite models automatically and normalize weights across the 3 healthy encoders (`BioLinkBERT` `34.86%`, `PubMedBERT` `34.72%`, `Bio_ClinicalBERT` `33.40%` strict SeqEval BIO F1 on `N = 1,973` `test.jsonl`).
 
 ---
 

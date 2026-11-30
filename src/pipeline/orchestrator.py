@@ -6,7 +6,8 @@ import datetime
 import logging
 import uuid
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, BinaryIO, Dict, List, Optional, Union
+from pathlib import Path
 
 from src.data.kent_db import KentDB
 from src.models.case import ClinicalCase
@@ -98,6 +99,25 @@ class PipelineOrchestrator:
 
         profile: SymptomProfile = self.resolver.resolve(transcript, raw_entities=raw_entities)
         return profile
+
+    def extract_profile_from_audio(
+        self,
+        audio_input: Union[str, Path, bytes, BinaryIO],
+        transcriber: Optional[Any] = None,
+        section_id: Optional[int] = None,
+        initial_prompt: Optional[str] = None,
+    ) -> Any:
+        """Transcribe local audio, normalize clinical text, and extract 7 dimensions with ASR*NER confidence."""
+        from src.speech.transcriber import run_speech_extraction
+
+        return run_speech_extraction(
+            profile_extractor=self.extract_profile,
+            audio_input=audio_input,
+            transcriber=transcriber,
+            section_id=section_id,
+            initial_prompt=initial_prompt,
+            mock_mode=self.mock_mode,
+        )
 
     def process_transcript(
         self,

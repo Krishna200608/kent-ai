@@ -1,7 +1,7 @@
 # Kent-AI — Architecture Context
 
-> Last updated: 2026-11-06 by Antigravity
-> Phase: Complete through Phase 22 (Master Repository Audit & Master Workflows Integration; 200 Unit, Integration & Smoke Tests Passing across 23 Test Modules, 0 Errors)
+> Last updated: 2026-11-30 by Antigravity
+> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul, Sliding-Window/Soft-Voting Ensemble, Clause Negation & Local ASR; 234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
 
 ---
 
@@ -14,7 +14,9 @@ kent-ai/
 │   ├── model.yaml                 # Bio_ClinicalBERT hyperparams + BIO label schema
 │   ├── generation.yaml            # LLaMA 3 case generation settings + split ratios
 │   ├── chromadb.yaml              # Vector store embedding model + distance metric
-│   └── chatbot.yaml               # State machine states + dialogue persona rules
+│   ├── chatbot.yaml               # State machine states + dialogue persona rules
+│   ├── extraction_vocabulary.yaml # 7-dim heuristic lexicon, Tier-2 threshold & LLM slot prompt
+│   └── speech.yaml                # Local faster-whisper ASR + transcript normalizer settings
 │
 ├── data/
 │   ├── raw/
@@ -34,7 +36,7 @@ kent-ai/
 │       ├── clinicalbert_homeoNER/         # Fine-tuned Bio_ClinicalBERT weights (411MB model.safetensors, Phase 3)
 │       ├── biolinkbert_homeoNER/          # Fine-tuned BioLinkBERT weights (top token BIO F1 34.86%, Phase 8)
 │       ├── pubmedbert_homeoNER/           # Fine-tuned PubMedBERT weights (top dense recall 41.56%, Phase 8)
-│       ├── deberta_homeoNER/              # Fine-tuned DeBERTa-v3 weights (Phase 8)
+│       ├── deberta_homeoNER/              # Fine-tuned DeBERTa-v3 weights (200/200 NaN tensors; auto-quarantined, Phase 8/23)
 │       ├── qwen_homeoQLoRA/               # 4-bit QLoRA adapter for Qwen 2.5 7B (78MB adapter_model.safetensors, Phase 9)
 │       └── biomistral_homeoQLoRA/         # 4-bit QLoRA adapter for BioMistral 7B (81MB adapter_model.safetensors, Phase 9.1)
 │
@@ -51,13 +53,19 @@ kent-ai/
 │   │   └── splitter.py            # ★ CORE: 80/10/10 stratified deficit splitter — implemented
 │   │
 │   ├── models/
-│   │   ├── case.py                # ★ CORE: ClinicalCase dataclass (single typed source of truth) — implemented (Phase 11)
-│   │   ├── symptom_ner.py         # ★ CORE: Bio_ClinicalBERT wrapper with subword inference & mock fallback — implemented
-│   │   ├── trainer.py             # ★ CORE: Multi-encoder fine-tuning loop with SeqEval & early stopping — implemented
-│   │   ├── resolver.py            # ★ CORE: LLaMA post-processor & negation resolver (Phase 4) — implemented
+│   │   ├── case.py                # ★ CORE: ClinicalCase dataclass & extraction_meta confidence/provenance sync — implemented
+│   │   ├── symptom_ner.py         # ★ CORE: Transformer NER wrapper with sliding-window chunking, word snapping, NaN guard — implemented
+│   │   ├── trainer.py             # ★ CORE: Multi-encoder fine-tuning loop with SeqEval, grad clipping & finite/F1 save gate — implemented
+│   │   ├── text_rules.py          # ★ CORE: Shared clinical clause splitter, NegEx scoping, Jaccard overlap & OCR cleaner (Phase 23) — implemented
+│   │   ├── resolver.py            # ★ CORE: LLaMA post-processor with cooldown retry & offset negation resolver (Phase 4/23) — implemented
 │   │   ├── llm_dataset.py         # ★ CORE: Instruction dataset transformer for 7-dim clinical PEFT — implemented
-│   │   ├── ensemble.py            # ★ CORE: Weighted majority voting & IoU span clustering (Paradigm 1) — implemented
-│   │   └── hybrid_pipeline.py     # ★ CORE: Two-stage hybrid pipeline with LLM arbitration (Paradigm 2) — implemented
+│   │   ├── ensemble.py            # ★ CORE: Healthy 3-encoder soft-probability voting & IoU span fallback (Paradigm 1) — implemented
+│   │   └── hybrid_pipeline.py     # ★ CORE: Two-stage hybrid pipeline with live Ollama/clause arbitration (Paradigm 2) — implemented
+│   │
+│   ├── speech/
+│   │   ├── __init__.py            # Speech ASR package exports (Phase 23)
+│   │   ├── normalizer.py          # ★ CORE: Spoken time, disfluency filler, self-repair & clinician-turn normalizer (Phase 23)
+│   │   └── transcriber.py         # ★ CORE: Lazy faster-whisper wrapper, word confidence & ASR×NER fusion (Phase 23)
 │   │
 │   ├── search/
 │   │   ├── embedder.py            # ★ CORE: Sentence-transformers embedder (Phase 2) — implemented
@@ -110,6 +118,7 @@ kent-ai/
 │           ├── action_bar.py      # ★ CORE: Reusable sticky bottom action bar (Phase 15) — implemented
 │           ├── case_dialogs.py    # ★ CORE: Streamlit @st.dialog modals (Patient Info, Research Disclaimer, Materia Medica) (Phase 15) — implemented
 │           ├── case_snapshot.py   # ★ CORE: Sticky 30% right rail for Case Workspace with inspection popovers (Phase 15) — implemented
+│           ├── voice_intake.py    # ★ CORE: Local microphone & audio upload voice dictation intake UI (Phase 23) — implemented
 │           ├── case_bulk_actions.py # ★ CORE: Multi-case selection, batch deletion, JSON bundle export & CSV summary (Phase 14 & 15) — implemented
 │           ├── case_library.py    # ★ CORE: Saved consultation library with dual view (Cards/Table) & pagination (Phase 14 & 15) — implemented
 │           ├── demo_case.py       # ★ CORE: Realistic MIND demonstration case generator (DEMO-MIND-001) (Phase 15) — implemented
@@ -147,8 +156,11 @@ kent-ai/
 │   ├── 01_eda_repertory.ipynb     # EDA: sections, MIND depths, grades, search demo
 │   └── 02_case_generation_demo.ipynb # Interactive case generation & BIO inspection
 │
-├── tests/                         # ★ 200 passing unit & integration tests across 23 test modules (0 errors, 0 warnings)
+├── tests/                         # ★ 234 passing unit & integration tests across 26 test modules (0 errors, 0 warnings)
 │   ├── test_master_workflows.py   # Master end-to-end integration workflows A to E (5 tests)
+│   ├── test_speech.py             # Speech normalizer, faster-whisper confidence & audio->7-dim extraction (10 tests)
+│   ├── test_slot_extractor_and_hybrid.py # Clause negation, mixed modality split, resolver cooldown & hybrid arbitration (10 tests)
+│   ├── test_metadata_and_eval_fixes.py # Extraction meta summary sync, offset recovery & eval retrieval path fixes (7 tests)
 │   ├── test_kent_db.py            # SQLite reader, views, FTS5 queries (13 tests)
 │   ├── test_case.py               # ClinicalCase model, extraction_meta, bulk operations, serialization & case_store SQLite CRUD (21 tests)
 │   ├── test_case_section_id.py    # Robust section_id & scope_chapter normalization, AttributeError resilience (4 tests)

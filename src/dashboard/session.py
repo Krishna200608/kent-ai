@@ -29,7 +29,7 @@ logger = logging.getLogger("dashboard.session")
 ENGINE_OPTIONS = [
     "BioLinkBERT Fast Mode (~18ms)",
     "PubMedBERT (Top Rubric Alignment)",
-    "Multi-Model Ensemble (4 Encoders, Majority Voting)",
+    "Multi-Model Ensemble (3 Healthy Encoders, Soft-Voting)",
     "Two-Stage Hybrid (Ensemble Mining + " + MODEL_DISPLAY_NAME + " Arbitration)",
 ]
 

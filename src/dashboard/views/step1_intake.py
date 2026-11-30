@@ -8,6 +8,7 @@ import streamlit as st
 from src.chatbot.dialogue_manager import DialogueManager
 from src.dashboard.components.case_snapshot import render_case_snapshot
 from src.dashboard.components.chat_viewer import render_chat_interface
+from src.dashboard.components.voice_intake import render_step1_voice_view
 from src.dashboard.views.step1_paste import render_step1_paste_view
 from src.models.case import ClinicalCase
 
@@ -29,10 +30,11 @@ def render_step1_intake(dm: DialogueManager, current_case: ClinicalCase, pipelin
         st.markdown("#### Step 1: Patient Clinical Intake")
 
         # Intake modality switcher
-        mode_options = ["Guided conversation", "Paste notes", "Enter manually"]
+        mode_options = ["Guided conversation", "Paste notes", "Voice dictation", "Enter manually"]
         mode_captions = {
             "Guided conversation": "patient present, about 5-8 min",
             "Paste notes": "from existing notes, about 30 s",
+            "Voice dictation": "local microphone or audio upload via faster-whisper",
             "Enter manually": "jumps to Step 2 to enter rubrics directly",
         }
 
@@ -63,5 +65,7 @@ def render_step1_intake(dm: DialogueManager, current_case: ClinicalCase, pipelin
             st.rerun(scope="app")
         elif selected_mode == "Paste notes":
             render_step1_paste_view(current_case, dm, pipeline)
+        elif selected_mode == "Voice dictation":
+            render_step1_voice_view(current_case, dm, pipeline)
         else:
             render_bedside_dialogue_panel(dm, current_case)

@@ -96,19 +96,24 @@ GRADE_LABELS: Dict[int, str] = {
 # -----------------------------------------------------------------------------
 EVALUATION_METRICS: Dict[str, Dict[str, str]] = {
     "token_f1": {
-        "label": "Token-level BIO F1",
-        "value": "88.4%",
-        "plain_explanation": "Accuracy of recognizing and segmenting symptom phrases from clinical narrative into 7 totality dimensions.",
+        "label": "Strict Token BIO F1 (BioLinkBERT, N=1,973)",
+        "value": "34.86%",
+        "plain_explanation": "Exact SeqEval span + dimension F1 across 1,973 held-out test cases (BioLinkBERT 34.86%, PubMedBERT 34.72%, ClinicalBERT 33.40%).",
+    },
+    "set_f1": {
+        "label": "7-Dim Set F1 (Ensemble / BioMistral-7B)",
+        "value": "46.1% / 47.6%",
+        "plain_explanation": "Jaccard >= 0.50 entity-set F1 across 1,973 held-out cases (Multi-Model Ensemble 46.10% at 100% grounding; BioMistral-7B QLoRA 47.59%).",
     },
     "recall_at_20": {
-        "label": "Top-20 Rubric Recall",
-        "value": "91.2%",
-        "plain_explanation": "How often the ground-truth repertory rubric is successfully captured within the top 20 retrieved candidates.",
+        "label": "Top-20 MIND Rubric Recall (N=1,973)",
+        "value": "41.56%",
+        "plain_explanation": "How often the ground-truth MIND rubric is retrieved within the top 20 results from extracted symptoms (PubMedBERT 41.56%, BioLinkBERT 41.46%, BioMistral-7B 37.66%).",
     },
     "mrr": {
-        "label": "Mean Reciprocal Rank (MRR)",
-        "value": "0.68",
-        "plain_explanation": "A measure of ranking precision indicating that the true matching rubric typically appears in the top 1–2 positions.",
+        "label": "Mean Reciprocal Rank (MRR, N=1,973)",
+        "value": "0.190",
+        "plain_explanation": "Average reciprocal rank of the ground-truth rubric over 1,973 held-out queries (BioMistral-7B 0.1904, PubMedBERT 0.1815, BioLinkBERT 0.1798).",
     },
 }
 

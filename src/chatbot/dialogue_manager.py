@@ -143,6 +143,8 @@ class DialogueManager:
         if not hasattr(c, "extraction_meta") or not isinstance(c.extraction_meta, dict):
             c.extraction_meta = {}
         c.extraction_meta["intake_mode"] = getattr(self, "intake_mode", "patient")
+        if hasattr(c, "sync_summary_metadata"):
+            c.sync_summary_metadata()
         return c
 
     def load_from_case(self, source_case: ClinicalCase) -> None:

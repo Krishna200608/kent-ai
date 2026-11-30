@@ -1,7 +1,7 @@
 # Kent-AI — Code Conventions
 
-> Last updated: 2026-11-06 by Antigravity
-> Phase: Complete through Phase 22 (Master Repository Audit & Stabilization; 200 Unit, Integration & Smoke Tests Passing across 23 Test Modules, 0 Errors)
+> Last updated: 2026-11-30 by Antigravity
+> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul; 234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
 
 ---
 
@@ -143,7 +143,7 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 
 - Test framework: **pytest** (configured in `pyproject.toml`).
 - Test files live in `tests/` and are named `test_<module>.py`.
-- Test suite status: **168 passing tests across 18 test files** (100% pass rate in ~116s, 0 errors, 0 warnings).
+- Test suite status: **234 passing tests across 26 test files** (100% pass rate, 0 errors, 0 warnings).
 - Use **class-based grouping** (`class TestKentDBReader:`) for related tests.
 - ChromaDB test fixtures must use unique ephemeral collection names (`f"test_rubrics_{uuid.uuid4().hex[:8]}"`) to prevent inter-test state contamination.
 - Tests run against the **real database** (no mocks for the SQLite layer) — this is intentional for correctness verification.

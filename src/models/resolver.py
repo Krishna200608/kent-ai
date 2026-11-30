@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -20,6 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from src.chatbot.prompts import RESOLVER_SYSTEM_PROMPT, RESOLVER_USER_PROMPT
 from src.config import get_generation_config
+from src.models.text_rules import extract_first_sentence, find_negated_phrases, is_span_negated
 
 logger = logging.getLogger("symptom_resolver")
 
@@ -132,11 +134,21 @@ class SymptomResolver:
         self.temperature = temperature
         self.mock_mode = mock_mode
         self._ollama_available: Optional[bool] = None
+        self._ollama_failed_at: Optional[float] = None
+        self._retry_cooldown_seconds: float = 30.0
+        self.last_call_used_llm: bool = False
+
+    def reset_connection_state(self) -> None:
+        """Clear cached Ollama reachability state so the next call retries immediately."""
+        self._ollama_available = None
+        self._ollama_failed_at = None
 
     def _call_ollama(self, prompt: str) -> str:
-        """Call Ollama /api/generate with JSON format."""
-        if self._ollama_available is False:
-            return ""
+        """Call Ollama /api/generate with JSON format, retrying after cooldown if offline."""
+        if self._ollama_available is False and self._ollama_failed_at is not None:
+            elapsed = time.monotonic() - self._ollama_failed_at
+            if elapsed < self._retry_cooldown_seconds:
+                return ""
 
         url = f"{self.api_base}/api/generate"
         payload = {
@@ -164,11 +176,13 @@ class SymptomResolver:
             with opener.open(req, timeout=3) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 self._ollama_available = True
+                self._ollama_failed_at = None
                 return data.get("response", "")
         except Exception as err:
             if self._ollama_available is None:
                 logger.warning("Ollama unreachable at %s: %s. Using rule-based fallback.", self.api_base, err)
             self._ollama_available = False
+            self._ollama_failed_at = time.monotonic()
             return ""
 
     def _parse_response(self, response_text: str) -> Dict[str, Any]:
@@ -198,20 +212,13 @@ class SymptomResolver:
     def _mock_resolve(
         self, transcript: str, raw_entities: Optional[List[Dict[str, Any]]] = None
     ) -> SymptomProfile:
-        """Rule-based resolution for testing and fallback."""
+        """Rule-based clause- and offset-aware resolution for testing and fallback."""
         profile = SymptomProfile(
-            chief_complaint=transcript.split(".")[0].strip() if transcript else "",
+            chief_complaint=extract_first_sentence(transcript) if transcript else "",
             raw_entities=raw_entities or [],
         )
 
-        # Basic negation keywords
-        negation_patterns = [
-            r"\b(?:no|not|never|without|denies|denied|free of)\s+([a-zA-Z\s\-]+?)(?:[,.]|$|\bbut\b|\band\b)",
-        ]
-        negated_spans = set()
-        for pat in negation_patterns:
-            for match in re.finditer(pat, transcript, re.IGNORECASE):
-                negated_spans.add(match.group(1).strip().lower())
+        negated_phrases = set(find_negated_phrases(transcript))
 
         if raw_entities:
             for ent in raw_entities:
@@ -220,9 +227,17 @@ class SymptomResolver:
                 if not text:
                     continue
 
-                # Check if entity is negated
-                is_negated = any(neg in text.lower() or text.lower() in neg for neg in negated_spans)
-                if is_negated:
+                is_neg = is_span_negated(
+                    transcript,
+                    text,
+                    span_start=ent.get("start"),
+                    span_end=ent.get("end"),
+                )
+                if not is_neg and ent.get("start") is None and negated_phrases:
+                    low = text.lower()
+                    is_neg = any(neg in low or low in neg for neg in negated_phrases)
+
+                if is_neg:
                     if text not in profile.negated:
                         profile.negated.append(text)
                     continue
@@ -259,6 +274,7 @@ class SymptomResolver:
             Structured SymptomProfile object with resolved dimensions and search queries.
         """
         raw_entities = raw_entities or []
+        self.last_call_used_llm = False
 
         if self.mock_mode:
             return self._mock_resolve(transcript, raw_entities)
@@ -277,6 +293,8 @@ class SymptomResolver:
             logger.debug("Falling back to deterministic rule-based resolution.")
             return self._mock_resolve(transcript, raw_entities)
 
+        self.last_call_used_llm = True
+
         def _to_list(val: Any) -> List[str]:
             if isinstance(val, list):
                 return [str(v).strip() for v in val if str(v).strip()]
@@ -285,7 +303,7 @@ class SymptomResolver:
             return []
 
         profile = SymptomProfile(
-            chief_complaint=str(parsed.get("chief_complaint", "")).strip() or transcript.split(".")[0].strip(),
+            chief_complaint=str(parsed.get("chief_complaint", "")).strip() or extract_first_sentence(transcript),
             location=_to_list(parsed.get("location")),
             sensation=_to_list(parsed.get("sensation")),
             modality_agg=_to_list(parsed.get("modality_agg")),

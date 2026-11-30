@@ -17,6 +17,11 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 
 from src.chatbot.state_machine import IntakeState
+from src.models.text_rules import (
+    has_unnegated_pattern_match,
+    is_span_negated,
+    split_clinical_clauses,
+)
 
 try:
     from src.config import get_chatbot_config, get_extraction_vocabulary
@@ -84,16 +89,60 @@ def load_generate_button_config() -> Dict[str, Any]:
 _load_generate_button_config = load_generate_button_config
 
 
+@lru_cache(maxsize=1)
+def load_tier2_ner_config() -> Dict[str, Any]:
+    """Load Tier 2 transformer NER settings from YAML (cached)."""
+    try:
+        data = get_extraction_vocabulary()
+        return data.get("tier2_ner", {})
+    except FileNotFoundError:
+        return {}
+
+
+@lru_cache(maxsize=1)
+def get_cached_slot_ner() -> Optional[Any]:
+    """Return a singleton fine-tuned NER encoder (prefers healthy BioLinkBERT) or None."""
+    try:
+        from src.config import get_project_root
+        from src.models.symptom_ner import SymptomNER
+
+        root = get_project_root()
+        candidates = [
+            root / "data" / "models" / "biolinkbert_homeoNER",
+            root / "data" / "models" / "pubmedbert_homeoNER",
+            root / "data" / "models" / "clinicalbert_homeoNER",
+        ]
+        for model_dir in candidates:
+            if model_dir.exists() and (
+                any(model_dir.glob("*.safetensors")) or any(model_dir.glob("*.bin"))
+            ):
+                ner = SymptomNER(model_path=model_dir, mock_mode=False)
+                if not getattr(ner, "mock_mode", True) and ner.has_finite_weights():
+                    return ner
+        ner = SymptomNER(mock_mode=False)
+        if not getattr(ner, "mock_mode", True) and ner.has_finite_weights():
+            return ner
+    except Exception as err:
+        logger.debug("Could not initialize cached Tier 2 NER: %s", err)
+    return None
+
+
 def get_min_dimensions_to_unlock() -> int:
     """Return the minimum Kent dimensions required to unlock 'Generate Repertorization'."""
     return int(load_generate_button_config().get("min_dimensions_to_unlock", 1))
+
+
+def _append_unique(slot_map: Dict[str, List[str]], key: str, value: str) -> None:
+    v_clean = value.strip().lower()
+    if v_clean and v_clean not in slot_map.setdefault(key, []):
+        slot_map[key].append(v_clean)
 
 
 def extract_slots_heuristic(
     text: str,
     current_state: Optional[IntakeState] = None,
 ) -> Dict[str, List[str]]:
-    """Tier 1 — Fast YAML-vocabulary regex extractor covering Kent's 7 dimensions."""
+    """Tier 1 — Clause- and negation-aware YAML vocabulary regex extractor."""
     found: Dict[str, List[str]] = {}
     t_low = text.lower().strip()
     if not t_low:
@@ -101,7 +150,7 @@ def extract_slots_heuristic(
 
     vocab = load_vocab()
 
-    # --- 1. Simple keyword matching for all basic dimensions ---
+    # --- 1. Simple keyword matching with offset-level negation guard ---
     simple_dims = [
         ("location", "location"),
         ("sensation", "sensation"),
@@ -111,57 +160,102 @@ def extract_slots_heuristic(
     ]
     for yaml_key, slot_key in simple_dims:
         for term in vocab.get(yaml_key, []):
-            if re.search(r"\b" + re.escape(term) + r"\b", t_low):
-                found.setdefault(slot_key, []).append(term)
+            for m in re.finditer(r"\b" + re.escape(term) + r"\b", text, re.IGNORECASE):
+                if not is_span_negated(
+                    text, term, span_start=m.start(), span_end=m.end()
+                ):
+                    _append_unique(found, slot_key, term)
+                    break
 
-    # --- 2. Aggravation — directional (requires contextual marker) ---
-    agg_trigger_patterns = vocab.get("aggravation_trigger_patterns", [
-        r"\bworse\b", r"\baggravat\w*", r"\btrigger\w*",
-        r"\bamplif\w*", r"\bintensif\w*", r"\bworsen\w*", r"makes?\s+it\s+worse",
-    ])
-    relief_phrases = vocab.get("relief_phrases", ["soothe", "better", "relief", "reliev", "ease", "calm", "help"])
-
-    is_agg = any(re.search(p, t_low) for p in agg_trigger_patterns)
+    # --- 2 & 3. Clause-isolated Modality (Aggravation vs Amelioration) ---
+    agg_trigger_patterns = vocab.get(
+        "aggravation_trigger_patterns",
+        [
+            r"\bworse\b",
+            r"\baggravat\w*",
+            r"\btrigger\w*",
+            r"\bamplif\w*",
+            r"\bintensif\w*",
+            r"\bworsen\w*",
+            r"makes?\s+it\s+worse",
+        ],
+    )
+    amel_trigger_patterns = vocab.get(
+        "amelioration_trigger_patterns",
+        [
+            r"\bbetter\b",
+            r"\brelie\w*",
+            r"\bsooth\w*",
+            r"\beas\w*",
+            r"\bimprov\w*",
+            r"\bhelp\w*",
+            r"\bcalm\w*",
+            r"\bcomfort\w*",
+            r"makes?\s+it\s+better",
+            r"brings?\s+relief",
+        ],
+    )
     is_in_modality_state = current_state == IntakeState.MODALITY
-    has_relief_context = any(r in t_low for r in relief_phrases)
 
-    for agg_term in vocab.get("modality_agg", []):
-        if re.search(r"\b" + re.escape(agg_term) + r"\b", t_low):
-            if (is_agg or is_in_modality_state) and not has_relief_context:
-                found.setdefault("modality_agg", []).append(agg_term)
+    for c_start, c_end, clause in split_clinical_clauses(text):
+        c_low = clause.lower()
+        clause_is_agg = any(has_unnegated_pattern_match(c_low, p) for p in agg_trigger_patterns)
+        clause_is_amel = any(has_unnegated_pattern_match(c_low, p) for p in amel_trigger_patterns)
 
-    # Free-form "X makes it worse" pattern capture
-    m_x_worse = re.search(
-        r"([a-zA-Z\s]{2,30})\s+(?:makes?\s+it\s+worse|aggravates?|triggers?|worsens?|amplifies?)",
-        t_low,
-    )
-    if m_x_worse:
-        phrase = re.sub(r"^(?:that|this|it|which|and|but|also)\s+", "", m_x_worse.group(1).strip())
-        if phrase and phrase not in found.get("modality_agg", []):
-            found.setdefault("modality_agg", []).append(phrase)
+        if (clause_is_agg or is_in_modality_state) and not clause_is_amel:
+            for agg_term in vocab.get("modality_agg", []):
+                for m in re.finditer(r"\b" + re.escape(agg_term) + r"\b", clause, re.IGNORECASE):
+                    if not is_span_negated(
+                        text,
+                        agg_term,
+                        span_start=c_start + m.start(),
+                        span_end=c_start + m.end(),
+                    ):
+                        _append_unique(found, "modality_agg", agg_term)
+                        break
 
-    # --- 3. Amelioration — directional ---
-    amel_trigger_patterns = vocab.get("amelioration_trigger_patterns", [
-        r"\bbetter\b", r"\brelie\w*", r"\bsooth\w*", r"\beas\w*",
-        r"\bimprov\w*", r"\bhelp\w*", r"\bcalm\w*", r"\bcomfort\w*",
-        r"makes?\s+it\s+better", r"brings?\s+relief",
-    ])
-    is_amel = any(re.search(p, t_low) for p in amel_trigger_patterns)
+        if clause_is_agg:
+            m_x_worse = re.search(
+                r"([a-zA-Z\s]{2,30})\s+(?:makes?\s+it\s+worse|aggravates?|triggers?|worsens?|amplifies?)",
+                c_low,
+            )
+            if m_x_worse:
+                phrase = re.sub(
+                    r"^(?:that|this|it|which|and|but|also)\s+",
+                    "",
+                    m_x_worse.group(1).strip(),
+                )
+                abs_s = c_start + m_x_worse.start(1)
+                abs_e = c_start + m_x_worse.end(1)
+                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
+                    _append_unique(found, "modality_agg", phrase)
 
-    for amel_term in vocab.get("modality_amel", []):
-        if re.search(r"\b" + re.escape(amel_term) + r"\b", t_low):
-            if is_amel or (is_in_modality_state and is_amel):
-                found.setdefault("modality_amel", []).append(amel_term)
+        if clause_is_amel:
+            for amel_term in vocab.get("modality_amel", []):
+                for m in re.finditer(r"\b" + re.escape(amel_term) + r"\b", clause, re.IGNORECASE):
+                    if not is_span_negated(
+                        text,
+                        amel_term,
+                        span_start=c_start + m.start(),
+                        span_end=c_start + m.end(),
+                    ):
+                        _append_unique(found, "modality_amel", amel_term)
+                        break
 
-    # Free-form "X soothes / relieves" pattern capture
-    m_x_better = re.search(
-        r"([a-zA-Z\s]{2,30})\s+(?:makes?\s+it\s+better|soothes?|relieves?|helps?|eases?|calms?)",
-        t_low,
-    )
-    if m_x_better:
-        phrase = re.sub(r"^(?:that|this|it|which|and|but|also)\s+", "", m_x_better.group(1).strip())
-        if phrase and phrase not in found.get("modality_amel", []):
-            found.setdefault("modality_amel", []).append(phrase)
+            m_x_better = re.search(
+                r"([a-zA-Z\s]{2,30})\s+(?:makes?\s+it\s+better|soothes?|relieves?|helps?|eases?|calms?)",
+                c_low,
+            )
+            if m_x_better:
+                phrase = re.sub(
+                    r"^(?:that|this|it|which|and|but|also)\s+",
+                    "",
+                    m_x_better.group(1).strip(),
+                )
+                abs_s = c_start + m_x_better.start(1)
+                abs_e = c_start + m_x_better.end(1)
+                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
+                    _append_unique(found, "modality_amel", phrase)
 
     return found
 
@@ -169,24 +263,27 @@ def extract_slots_heuristic(
 def extract_slots_clinicalbert(
     text: str,
     orchestrator: Optional[Any] = None,
+    min_confidence: Optional[float] = None,
 ) -> Dict[str, List[str]]:
-    """Tier 2 — Fine-tuned Bio_ClinicalBERT NER extraction."""
-    word_count = len(text.split())
-    if word_count < _MIN_WORDS_FOR_BERT:
+    """Tier 2 — Fine-tuned transformer NER extraction with calibrated cutoff and negation filtering."""
+    cfg = load_tier2_ner_config()
+    min_words = int(cfg.get("min_word_count", _MIN_WORDS_FOR_BERT))
+    if len(text.split()) < min_words:
         return {}
 
+    conf_threshold = (
+        float(min_confidence)
+        if min_confidence is not None
+        else float(cfg.get("confidence_threshold", 0.38))
+    )
+
     ner = None
-    if orchestrator and getattr(orchestrator, "ner", None):
+    if orchestrator and getattr(orchestrator, "ner", None) is not None:
         ner = orchestrator.ner
     else:
-        try:
-            from src.models.symptom_ner import SymptomNER
-            ner = SymptomNER()
-        except Exception as err:
-            logger.debug("Could not instantiate SymptomNER for Tier 2: %s", err)
-            return {}
+        ner = get_cached_slot_ner()
 
-    if ner is None or getattr(ner, "mock_mode", True):
+    if ner is None or getattr(ner, "mock_mode", False) is True:
         return {}
 
     lbl_map = {
@@ -204,11 +301,19 @@ def extract_slots_clinicalbert(
         for ent in ner_ents:
             slot_k = lbl_map.get(ent.get("label", "").upper())
             ent_text = ent.get("text", "").strip().lower()
-            confidence = ent.get("confidence", 0.0)
-            if slot_k and ent_text and confidence >= 0.7:
-                found.setdefault(slot_k, []).append(ent_text)
+            confidence = float(ent.get("confidence", 0.0))
+            if not (slot_k and ent_text and confidence >= conf_threshold):
+                continue
+            if is_span_negated(
+                text,
+                ent_text,
+                span_start=ent.get("start"),
+                span_end=ent.get("end"),
+            ):
+                continue
+            _append_unique(found, slot_k, ent_text)
     except Exception as err:
-        logger.debug("ClinicalBERT NER extraction failed (Tier 2): %s", err)
+        logger.debug("Transformer NER extraction failed (Tier 2): %s", err)
 
     return found
 
@@ -316,17 +421,24 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
     for k in cleaned:
         cleaned[k] = [v for v in cleaned[k] if v not in STOPWORDS and len(v) >= 2]
 
-    # 2. Sensation vs Aggravation conflict resolution
+    # 2. Sensation vs Aggravation & Amelioration vs Aggravation resolution
     SENSATION_INDICATORS = {
         "sharp", "stab", "stabbing", "stabs", "electric", "throbbing", "pounding",
         "burning", "splitting", "pulsating", "pulsing", "stitching", "heavy", "tight"
     }
+    _AMEL_MISLABELED_RE = re.compile(
+        r"\b(?:better\s+(?:with|from|by|when|after)|reliev\w*\s+by|sooth\w*\s+by|ameliorat\w*)\b",
+        re.IGNORECASE,
+    )
     filtered_agg: List[str] = []
     for term in cleaned["modality_agg"]:
         is_sensation = any(re.search(r"\b" + re.escape(si) + r"\b", term) for si in SENSATION_INDICATORS)
         if is_sensation:
             if term not in cleaned["sensation"]:
                 cleaned["sensation"].append(term)
+        elif _AMEL_MISLABELED_RE.search(term) and "worse" not in term:
+            if term not in cleaned["modality_amel"]:
+                cleaned["modality_amel"].append(term)
         else:
             filtered_agg.append(term)
     cleaned["modality_agg"] = filtered_agg
@@ -407,6 +519,11 @@ def extract_all_slots(
             model_name=model_name,
             current_state=current_state,
         )
-        _merge_tier(t3)
+        filtered_t3: Dict[str, List[str]] = {}
+        for k, vals in t3.items():
+            kept = [v for v in vals if not is_span_negated(user_utterance, v)]
+            if kept:
+                filtered_t3[k] = kept
+        _merge_tier(filtered_t3)
 
     return sanitize_extracted_slots(new_slots)

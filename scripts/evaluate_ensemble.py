@@ -14,10 +14,12 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+import seqeval.metrics
 import torch
 from tqdm import tqdm
 
 from src.config import get_project_root
+from src.data.bio_tagger import BIOTagger
 from src.models.ensemble import EnsembleNER
 from src.models.hybrid_pipeline import HybridPipelineOrchestrator
 from src.models.llm_dataset import (
@@ -25,6 +27,7 @@ from src.models.llm_dataset import (
     calculate_grounding_rate,
     extract_7dim_slots_from_case,
 )
+from src.models.text_rules import clean_repertory_ocr_text, compute_jaccard_set_overlap
 from src.search.embedder import RubricEmbedder
 from src.search.vector_store import RubricVectorStore
 
@@ -57,6 +60,13 @@ def parse_args() -> argparse.Namespace:
         help="Minimum number of ensemble votes required to accept an entity.",
     )
     parser.add_argument(
+        "--pipeline",
+        type=str,
+        choices=["ensemble", "hybrid"],
+        default="ensemble",
+        help="Evaluation mode: Paradigm 1 ('ensemble') or Paradigm 2 ('hybrid').",
+    )
+    parser.add_argument(
         "--output-report",
         type=str,
         default="docs/Evaluation/eval_ensemble.md",
@@ -75,30 +85,26 @@ def calculate_set_overlap(
     pred_set: Set[str], gold_set: Set[str]
 ) -> Tuple[int, int, int]:
     """Calculate true positives, false positives, false negatives with token Jaccard matching."""
-    tp = 0
-    matched_gold = set()
+    return compute_jaccard_set_overlap(pred_set, gold_set, threshold=0.5)
 
-    for p in pred_set:
-        p_toks = set(p.lower().split())
-        best_match = None
-        best_jaccard = 0.0
-        for g in gold_set:
-            if g in matched_gold:
-                continue
-            g_toks = set(g.lower().split())
-            intersection = len(p_toks & g_toks)
-            union = len(p_toks | g_toks)
-            jaccard = intersection / union if union > 0 else 0.0
-            if jaccard > best_jaccard and jaccard >= 0.5:
-                best_jaccard = jaccard
-                best_match = g
-        if best_match:
-            tp += 1
-            matched_gold.add(best_match)
 
-    fp = len(pred_set) - tp
-    fn = len(gold_set) - len(matched_gold)
-    return tp, fp, fn
+def extract_retrieved_path(result: Dict[str, Any]) -> str:
+    """Extract canonical rubric path from RubricVectorStore result payload."""
+    return str(result.get("path") or result.get("rubric_path") or "").strip()
+
+
+def build_ensemble_search_query(
+    pred_slots: Dict[str, List[str]],
+    fallback_narrative: str = "",
+) -> str:
+    """Build ChromaDB query across all 7 extracted dimensions with OCR normalization."""
+    query_parts: List[str] = []
+    for dim in CANONICAL_DIMENSIONS:
+        vals = pred_slots.get(dim, [])
+        if vals:
+            query_parts.extend(str(v).strip() for v in vals if str(v).strip())
+    joined = clean_repertory_ocr_text(" ".join(query_parts))
+    return joined if joined else fallback_narrative[:160].strip()
 
 
 def main() -> None:
@@ -110,9 +116,15 @@ def main() -> None:
         raise FileNotFoundError(f"Test split not found at {test_path}")
 
     logger.info(
-        "Initializing Multi-Model Ensemble (BioLinkBERT, PubMedBERT, ClinicalBERT, DeBERTa)..."
+        "Initializing Multi-Model Ensemble (BioLinkBERT, PubMedBERT, ClinicalBERT)..."
     )
     ensemble = EnsembleNER()
+    hybrid_orch = (
+        HybridPipelineOrchestrator(ensemble=ensemble)
+        if getattr(args, "pipeline", "ensemble") == "hybrid"
+        else None
+    )
+    tagger = BIOTagger()
 
     logger.info("Initializing ChromaDB Rubric Vector Store (74,513 rubrics)...")
     embedder = RubricEmbedder()
@@ -137,33 +149,58 @@ def main() -> None:
     total_unanimous = 0
     total_grounded = 0
 
+    all_gold_bio: List[List[str]] = []
+    all_pred_bio: List[List[str]] = []
     retrieval_ranks: List[Optional[int]] = []
     latencies: List[float] = []
 
     for case in tqdm(test_cases, desc="Ensemble Evaluation"):
         narrative = case.get("narrative", "")
         true_rubric_id = case.get("rubric_id")
-        true_rubric_path = case.get("rubric_path", "")
+        true_rubric_path = clean_repertory_ocr_text(case.get("rubric_path", ""))
         gold_slots = extract_7dim_slots_from_case(case)
+        gold_tokens = case.get("tokens", [])
+        gold_bio = case.get("bio_tags", [])
 
-        # Time ensemble extraction
+        # Time ensemble / hybrid extraction
         t0 = time.perf_counter()
-        entities = ensemble.extract_entities(narrative, min_votes=args.min_votes)
+        if hybrid_orch is not None:
+            profile_obj = hybrid_orch.extract_profile(narrative)
+            entities = profile_obj.raw_entities or []
+            pred_slots = {
+                "LOC": list(profile_obj.location),
+                "SEN": list(profile_obj.sensation),
+                "MOD_AGG": list(profile_obj.modality_agg),
+                "MOD_AMEL": list(profile_obj.modality_amel),
+                "CONC": list(profile_obj.concomitant),
+                "TEMP": list(profile_obj.temporal),
+                "MENT": list(profile_obj.mental),
+            }
+        else:
+            entities = ensemble.extract_entities(narrative, min_votes=args.min_votes)
+            pred_slots = {dim: [] for dim in CANONICAL_DIMENSIONS}
+            for ent in entities:
+                lbl = ent.get("label", "MENT")
+                txt = ent.get("text", "")
+                if lbl in pred_slots:
+                    pred_slots[lbl].append(txt)
         t_elapsed = time.perf_counter() - t0
         latencies.append(t_elapsed)
 
-        # Group predicted entities by dimension
-        pred_slots: Dict[str, List[str]] = {dim: [] for dim in CANONICAL_DIMENSIONS}
         for ent in entities:
-            lbl = ent.get("label", "MENT")
-            txt = ent.get("text", "")
-            if lbl in pred_slots:
-                pred_slots[lbl].append(txt)
-
             v = ent.get("votes", 1)
             vote_distribution[min(v, 4)] = vote_distribution.get(min(v, 4), 0) + 1
             if ent.get("is_unanimous", False):
                 total_unanimous += 1
+
+        if gold_tokens and gold_bio:
+            _, pred_bio = tagger.tag_tokens(narrative, entities)
+            if len(pred_bio) < len(gold_bio):
+                pred_bio.extend(["O"] * (len(gold_bio) - len(pred_bio)))
+            else:
+                pred_bio = pred_bio[: len(gold_bio)]
+            all_gold_bio.append(gold_bio)
+            all_pred_bio.append(pred_bio)
 
         total_entities_extracted += len(entities)
 
@@ -180,24 +217,24 @@ def main() -> None:
             dim_metrics[dim]["fp"] += fp
             dim_metrics[dim]["fn"] += fn
 
-        # Downstream ChromaDB retrieval
-        query_parts = []
-        for d in ["LOC", "SEN", "MOD_AGG", "MENT"]:
-            if pred_slots.get(d):
-                query_parts.append(" ".join(pred_slots[d]))
-        query_text = " ".join(query_parts) if query_parts else narrative[:100]
+        # Downstream ChromaDB retrieval across all 7 dimensions
+        query_text = build_ensemble_search_query(pred_slots, fallback_narrative=narrative)
 
         try:
             results = vector_store.query(query_text, top_k=20)
-            retrieved_ids = [r.get("id") or r.get("rubric_id") for r in results]
-            retrieved_paths = [r.get("rubric_path", "").lower() for r in results]
+            retrieved_ids = [r.get("rubric_id") or r.get("id") for r in results]
+            retrieved_paths = [
+                clean_repertory_ocr_text(extract_retrieved_path(r)).lower()
+                for r in results
+            ]
 
             rank = None
+            norm_true_lower = true_rubric_path.lower()
             for r_idx, (r_id, r_path) in enumerate(
                 zip(retrieved_ids, retrieved_paths), start=1
             ):
                 if (true_rubric_id and r_id == true_rubric_id) or (
-                    true_rubric_path and r_path == true_rubric_path.lower()
+                    norm_true_lower and r_path == norm_true_lower
                 ):
                     rank = r_idx
                     break
@@ -273,10 +310,24 @@ def main() -> None:
         else 100.0
     )
 
+    seqeval_bio_f1 = (
+        float(seqeval.metrics.f1_score(all_gold_bio, all_pred_bio, zero_division=0))
+        if all_gold_bio and all_pred_bio
+        else 0.0
+    )
+
     # Output JSON Metrics
     eval_payload = {
-        "architecture": "Multi-Model Ensemble (BioLinkBERT + PubMedBERT + ClinicalBERT + DeBERTa)",
-        "paradigm": "Paradigm 1: Weighted Majority Voting",
+        "architecture": (
+            "Hybrid Paradigm 2 (Ensemble + Arbitrator)"
+            if hybrid_orch is not None
+            else "Multi-Model Ensemble (BioLinkBERT + PubMedBERT + ClinicalBERT)"
+        ),
+        "paradigm": (
+            "Paradigm 2: Two-Stage Hybrid Arbitration"
+            if hybrid_orch is not None
+            else "Paradigm 1: Soft-Probability Voting"
+        ),
         "total_test_cases": len(test_cases),
         "total_entities_extracted": total_entities_extracted,
         "unanimous_rate_percent": round(
@@ -293,6 +344,7 @@ def main() -> None:
         "micro_recall": round(micro_recall, 4),
         "micro_f1": round(micro_f1, 4),
         "macro_f1": round(macro_f1, 4),
+        "seqeval_bio_f1": round(seqeval_bio_f1, 4),
         "dimension_breakdown": dim_metrics,
         "downstream_rubric_retrieval": {
             "recall_at_1": round(r1, 4),

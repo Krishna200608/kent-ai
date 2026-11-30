@@ -1,7 +1,7 @@
 # Kent-AI — Gotchas & Known Quirks
 
-> Last updated: 2026-11-06 by Antigravity
-> Phase: Complete through Phase 22 (Master Repository Audit & Stabilization; 200 Unit, Integration & Smoke Tests Passing across 23 Test Modules, 0 Errors)
+> Last updated: 2026-11-30 by Antigravity
+> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul & Metrics Sync; 234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
 
 ---
 
@@ -334,6 +334,15 @@ Streamlit's `st.segmented_control` does not support disabling individual options
 - **Root Cause**: The underlying React component renders options as an atomic set; options cannot receive individual disabled attributes or tooltips.
 - **Verified Workaround**: Replace the interactive widget with dedicated semantic CSS containers (`.scope-selector-container`, `.scope-pill-active`, `.scope-pill-disabled`, `.scope-tag-coming-soon`). The active pill renders with emerald accent styling, while the disabled pill renders with a dashed border, muted colors, a lock icon, `cursor: not-allowed`, and an accessible tooltip explaining that All 37 Chapters is scheduled for the v2.0 milestone. Ensure session state and case attributes (`case.scope_chapter = "MIND"`) are strictly enforced.
 
+### 8.28 Vector Store `path` vs `rubric_path` Key & `ENGINE_OPTIONS` Location
+`RubricVectorStore.query()` returns dictionaries containing `"rubric_id"` and `"path"`, never `"rubric_path"` or `"id"`. Meanwhile `ENGINE_OPTIONS` is defined in `src/dashboard/session.py` (re-exported in `app.py`), not `src/dashboard/constants.py`.
+- **Root Cause**: Evaluation scripts (`evaluate_ensemble.py`, `evaluate_llm.py`) previously queried `"rubric_path"`, causing exact path matching against ChromaDB results to evaluate empty strings, while cross-component imports looking in `constants.py` for `ENGINE_OPTIONS` raised `ImportError`.
+- **Verified Workaround**: Read `r.get("path") or r.get("rubric_path") or ""` normalized through `clean_repertory_ocr_text()`, and import `ENGINE_OPTIONS` from `src.dashboard.session`.
+
+### 8.29 `faster-whisper` Lazy Initialization & `st.toast()` ASCII Guard
+Eagerly instantiating `WhisperModel(...)` inside module startup downloads/loads ~500 MB weights and stalls dashboard tests; separately, `tests/test_app_smoke.py` enforces an AST guard requiring every `st.toast(...)` argument in `src/dashboard/` to be strictly ASCII.
+- **Verified Workaround**: Keep `SpeechTranscriber._model = None` until first `transcribe_audio(...)` call, respect `KENT_MOCK_PIPELINE=1`, and keep all `st.toast(...)` strings ASCII-only (`icon=None` when omitting icons).
+
 ---
 
 ## 9. Multi-Model GPU Training & HuggingFace Gotchas
@@ -348,6 +357,10 @@ When fine-tuning DeBERTa-v3 (`microsoft/deberta-v3-base`) using HuggingFace `Tra
 Recent versions of `huggingface_hub` install `hf-xet` which replaces standard HTTP range requests with a Content Addressable Storage (CAS) client opening dozens of concurrent chunk connections. On university/institutional networks with deep packet inspection or rate-limiting firewalls, this causes transfers to crawl at 30–50 KB/s.
 - **Root Cause**: Concurrent CAS chunk connection throttling.
 - **Verified Workaround**: Set `export HF_HUB_DISABLE_XET=1` in your shell environment and scripts. Standard direct streaming via HTTPS immediately downloads weights at full line speed (>65 MB/s).
+
+### 9.3 `deberta_homeoNER` Saved NaN/Inf Checkpoint Quarantine & Save Guard
+Inspecting `data/models/deberta_homeoNER` revealed all `200/200` parameter tensors contain `NaN`/`Inf`, emitting all-`O` predictions (`0.00%` BIO F1, `0.00%` 4/4 ensemble unanimity) and masking true retrieval performance via narrative fallback.
+- **Verified Workaround**: `SymptomNER` checks `has_finite_weights()` on load and rejects corrupted weights; `EnsembleNER` excludes `deberta_homeoNER` by default and renormalizes weights across the 3 healthy encoders (`BioLinkBERT`, `PubMedBERT`, `Bio_ClinicalBERT`). `NERTrainer.train()` verifies finite parameters and `eval_f1 > 0` before overwriting checkpoints on disk.
 
 ---
 

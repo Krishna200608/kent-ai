@@ -256,15 +256,17 @@ class NERTrainer:
         lr = learning_rate or float(self.training_cfg.get("learning_rate", 2e-5))
         weight_decay = float(self.training_cfg.get("weight_decay", 0.01))
         warmup_ratio = float(self.training_cfg.get("warmup_ratio", 0.1))
+        max_grad_norm = float(self.training_cfg.get("max_grad_norm", 1.0))
         total_steps = (len(train_dataset) // max(1, per_device_batch_size)) * num_epochs
         warmup_steps = int(total_steps * warmup_ratio)
         patience = int(self.training_cfg.get("early_stopping_patience", 3))
 
-        # Precision strategy: DeBERTa has a known issue with FP16 GradScaler; use BF16 when available
+        # Precision strategy: DeBERTa-v3 has a known instability with FP16 GradScaler;
+        # prefer BF16 only when explicitly allowed on Ampere+ GPUs, else safe FP32.
         is_deberta = "deberta" in self.model_name.lower()
         supports_bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
         if is_deberta:
-            use_bf16 = supports_bf16
+            use_bf16 = supports_bf16 and bool(self.training_cfg.get("deberta_allow_bf16", True))
             use_fp16 = False
         else:
             use_bf16 = False
@@ -280,6 +282,7 @@ class NERTrainer:
             num_train_epochs=num_epochs,
             weight_decay=weight_decay,
             warmup_steps=warmup_steps,
+            max_grad_norm=max_grad_norm,
             logging_steps=int(self.training_cfg.get("logging_steps", 50)),
             load_best_model_at_end=True,
             metric_for_best_model="f1",
@@ -318,13 +321,30 @@ class NERTrainer:
         logger.info("Beginning fine-tuning (%d epochs, batch size %d, fp16=%s)...", num_epochs, per_device_batch_size, use_fp16)
         train_result = trainer.train(resume_from_checkpoint=latest_checkpoint)
 
-        # Save final best model and tokenizer
+        # Verify model parameters are finite before persisting weights to disk
+        for name, param in trainer.model.named_parameters():
+            if param.is_floating_point() and not torch.isfinite(param).all():
+                raise RuntimeError(
+                    f"Aborting save: parameter '{name}' contains NaN or Inf values after training."
+                )
+
+        # Final evaluation before saving so collapsed checkpoints are caught cleanly
+        eval_metrics = trainer.evaluate()
+        logger.info("Final Validation Metrics: %s", json.dumps(eval_metrics, indent=2))
+        eval_f1 = float(eval_metrics.get("eval_f1", 0.0))
+        if eval_f1 <= 0.0 and len(val_dataset) > 0:
+            logger.error(
+                "Final validation F1 is %.4f (all-'O' collapse detected); refusing to overwrite %s.",
+                eval_f1,
+                self.output_dir,
+            )
+            raise RuntimeError(
+                f"Training collapsed to eval_f1={eval_f1:.4f}; checkpoint not saved to {self.output_dir}."
+            )
+
+        # Save final best model and tokenizer only after passing health gates
         logger.info("Saving best model to %s...", self.output_dir)
         trainer.save_model(str(self.output_dir))
         tokenizer.save_pretrained(str(self.output_dir))
-
-        # Final evaluation
-        eval_metrics = trainer.evaluate()
-        logger.info("Final Validation Metrics: %s", json.dumps(eval_metrics, indent=2))
 
         return eval_metrics

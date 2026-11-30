@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 import streamlit as st
 
 from src.dashboard.components.extraction_preview import render_extraction_preview
 from src.dashboard.components.icons import get_icon
 from src.dashboard.examples import CLINICAL_VIGNETTES, get_vignette_by_title
+from src.dashboard.session import ENGINE_OPTIONS
 from src.dashboard.utils import esc, safe_rerun_fragment
+from src.data.bio_tagger import BIOTagger
 from src.data.case_store import save_case
 from src.models.case import CANONICAL_DIMENSIONS, ClinicalCase
 from src.pipeline.narrative import derive_chief_complaint
@@ -17,6 +19,74 @@ from src.pipeline.safety import screen_red_flags
 
 if TYPE_CHECKING:
     from src.chatbot.dialogue_manager import DialogueManager
+
+
+def build_text_extracted_items(
+    clean_text: str,
+    profile_or_dims: Any,
+    raw_spans: Optional[List[Dict[str, Any]]] = None,
+    origin: str = "text",
+    confidence_overrides: Optional[Dict[str, float]] = None,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Build Case extraction_meta items with aligned narrative highlight offsets."""
+    new_items: Dict[str, List[Dict[str, Any]]] = {k: [] for k in CANONICAL_DIMENSIONS}
+    spans_pool = raw_spans or []
+    tagger = BIOTagger(allow_unknown_labels=True)
+    overrides = confidence_overrides or {}
+
+    for dim_key in CANONICAL_DIMENSIONS:
+        if isinstance(profile_or_dims, dict):
+            dim_vals = profile_or_dims.get(dim_key, []) or []
+        else:
+            dim_vals = getattr(profile_or_dims, dim_key, []) or []
+
+        for val in dim_vals:
+            v_clean = str(val).strip()
+            if not v_clean:
+                continue
+            v_low = v_clean.lower()
+            sp = next(
+                (
+                    s for s in spans_pool
+                    if str(s.get("text", "")).strip().lower() == v_low
+                ),
+                None,
+            )
+            if sp is None:
+                sp = next(
+                    (
+                        s for s in spans_pool
+                        if v_low in str(s.get("text", "")).strip().lower()
+                        or str(s.get("text", "")).strip().lower() in v_low
+                    ),
+                    {},
+                )
+
+            start_pos = sp.get("start")
+            end_pos = sp.get("end")
+            if start_pos is None or end_pos is None:
+                aligned = tagger.align_entity_offsets(
+                    clean_text, {"text": v_clean, "label": dim_key}
+                )
+                if aligned is not None:
+                    start_pos = aligned.start
+                    end_pos = aligned.end
+
+            raw_conf = sp.get("score") if sp.get("score") is not None else sp.get("confidence")
+            item_conf = overrides.get(
+                v_low,
+                float(raw_conf) if raw_conf is not None else 0.90,
+            )
+            new_items[dim_key].append(
+                {
+                    "text": v_clean,
+                    "confidence": float(item_conf),
+                    "start": start_pos,
+                    "end": end_pos,
+                    "origin": origin,
+                }
+            )
+    return new_items
 
 
 def _on_example_pill_change() -> None:
@@ -116,7 +186,8 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
                     st.session_state["_models_warmed"] = True
 
                     raw_spans = getattr(profile, "raw_entities", []) or []
-                    status_box.write(f"Encoded clinical text with BioLinkBERT · Extracted {len(raw_spans)} symptom entities")
+                    active_engine = st.session_state.get("inference_engine", ENGINE_OPTIONS[0])
+                    status_box.write(f"Encoded clinical text with {active_engine} · Extracted {len(raw_spans)} symptom entities")
                     if getattr(profile, "negated", None):
                         status_box.write(f"Filtered {len(profile.negated)} negated findings")
                     found_count = sum(1 for k in CANONICAL_DIMENSIONS if getattr(profile, k, []))
@@ -144,27 +215,10 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
                         "and what makes it better or worse."
                     )
                 else:
-                    new_text_items: Dict[str, List[Dict[str, Any]]] = {k: [] for k in CANONICAL_DIMENSIONS}
                     raw_spans = getattr(profile, "raw_entities", []) or []
-
-                    for dim_key in CANONICAL_DIMENSIONS:
-                        dim_vals = getattr(profile, dim_key, []) or []
-                        for v in dim_vals:
-                            v_clean = str(v).strip()
-                            sp = next(
-                                (
-                                    s for s in raw_spans
-                                    if s.get("text", "").strip().lower() == v_clean.lower()
-                                ),
-                                {},
-                            )
-                            new_text_items[dim_key].append({
-                                "text": v_clean,
-                                "confidence": sp.get("score") or sp.get("confidence") or 0.95,
-                                "start": sp.get("start"),
-                                "end": sp.get("end"),
-                                "origin": "text",
-                            })
+                    new_text_items = build_text_extracted_items(
+                        clean_text, profile, raw_spans=raw_spans, origin="text"
+                    )
 
                     # Screen safety red flags
                     red_flags = screen_red_flags(clean_text)

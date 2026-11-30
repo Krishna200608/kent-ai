@@ -107,8 +107,8 @@ def build_case_generation_prompt(
 
 RESOLVER_SYSTEM_PROMPT = """You are a clinical reasoning engine resolving patient symptom extractions into Kent's 7-dimension profile.
 Analyze the conversation transcript and raw entity spans.
-Filter out negated entities (symptoms denied by patient), link coreferences, and aggregate modalities.
-Output a clean, structured JSON document with keys: location, sensation, modality_agg, modality_amel, concomitant, temporal, mental.
+Filter out negated entities (symptoms denied by patient) into the 'negated' array, identify 'chief_complaint', link coreferences, and aggregate modalities cleanly by clause.
+Output ONLY valid JSON with keys: chief_complaint, location, sensation, modality_agg, modality_amel, concomitant, temporal, mental, negated.
 """
 
 RESOLVER_USER_PROMPT = """Patient Transcript:

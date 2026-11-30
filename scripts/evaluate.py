@@ -29,8 +29,10 @@ import seqeval.metrics
 
 from src.config import get_project_root
 from src.data.bio_tagger import BIOTagger
+from src.models.llm_dataset import CANONICAL_DIMENSIONS, extract_7dim_slots_from_case
 from src.models.resolver import SymptomProfile, SymptomResolver
 from src.models.symptom_ner import SymptomNER
+from src.models.text_rules import clean_repertory_ocr_text, compute_jaccard_set_overlap
 from src.pipeline.orchestrator import PipelineOrchestrator
 from src.search.embedder import RubricEmbedder
 from src.search.ranker import RemedyRanker
@@ -120,6 +122,9 @@ class PipelineEvaluator:
         # Data collection containers
         all_gold_bio: List[List[str]] = []
         all_pred_bio: List[List[str]] = []
+        set_tp_total = 0
+        set_fp_total = 0
+        set_fn_total = 0
 
         retrieval_hits_1 = 0
         retrieval_hits_5 = 0
@@ -146,7 +151,23 @@ class PipelineEvaluator:
             # Stage 1: HomeoNER Evaluation
             # -------------------------------------------------------------
             pred_entities = self.ner.extract_entities(narrative)
-            
+
+            # Accumulate Jaccard-0.5 set metrics alongside strict SeqEval
+            gold_slots = extract_7dim_slots_from_case(case)
+            pred_slots_set: Dict[str, List[str]] = {d: [] for d in CANONICAL_DIMENSIONS}
+            for ent in pred_entities:
+                lbl = str(ent.get("label", "")).upper()
+                txt = str(ent.get("text", "")).strip()
+                if lbl in pred_slots_set and txt:
+                    pred_slots_set[lbl].append(txt)
+            for dim in CANONICAL_DIMENSIONS:
+                tp_d, fp_d, fn_d = compute_jaccard_set_overlap(
+                    set(pred_slots_set[dim]), set(gold_slots.get(dim, [])), threshold=0.5
+                )
+                set_tp_total += tp_d
+                set_fp_total += fp_d
+                set_fn_total += fn_d
+
             # If gold tokens/BIO exist, align predicted entities to gold tokens
             if gold_tokens and gold_bio:
                 _, pred_bio = self.tagger.tag_tokens(narrative, pred_entities)
@@ -173,7 +194,9 @@ class PipelineEvaluator:
             cand_dict: Dict[int, Dict[str, Any]] = {}
             for q in search_queries[:5]:
                 try:
-                    cands = self.vector_store.query(q, top_k=20, section_id=1)
+                    cands = self.vector_store.query(
+                        clean_repertory_ocr_text(q), top_k=20, section_id=1
+                    )
                     for cand in cands:
                         r_id = cand["rubric_id"]
                         if r_id not in cand_dict or cand["similarity"] > cand_dict[r_id]["similarity"]:
@@ -268,6 +291,22 @@ class PipelineEvaluator:
         rem_acc_3 = (float(remedy_hits_3) / remedy_eval_cases) if remedy_eval_cases > 0 else 0.0
         rem_acc_5 = (float(remedy_hits_5) / remedy_eval_cases) if remedy_eval_cases > 0 else 0.0
 
+        set_precision = (
+            set_tp_total / (set_tp_total + set_fp_total)
+            if (set_tp_total + set_fp_total) > 0
+            else 0.0
+        )
+        set_recall = (
+            set_tp_total / (set_tp_total + set_fn_total)
+            if (set_tp_total + set_fn_total) > 0
+            else 0.0
+        )
+        set_micro_f1 = (
+            (2 * set_precision * set_recall) / (set_precision + set_recall)
+            if (set_precision + set_recall) > 0
+            else 0.0
+        )
+
         results: Dict[str, Any] = {
             "dataset": str(path),
             "total_cases": total_cases,
@@ -279,6 +318,9 @@ class PipelineEvaluator:
                 "token_accuracy": round(token_accuracy, 4),
                 "bio_precision": round(bio_precision, 4),
                 "bio_recall": round(bio_recall, 4),
+                "set_micro_f1": round(set_micro_f1, 4),
+                "set_precision": round(set_precision, 4),
+                "set_recall": round(set_recall, 4),
                 "top1_rubric_recall": round(top1_recall, 4),
                 "top5_rubric_recall": round(top5_recall, 4),
                 "top10_rubric_recall": round(top10_recall, 4),

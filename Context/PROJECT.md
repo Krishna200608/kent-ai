@@ -1,7 +1,7 @@
 # Kent-AI — Project Context
 
-> Last updated: 2026-11-06 by Antigravity
-> Phase: Complete through Phase 22 (Master Repository Audit, Stabilization & End-to-End Master Workflows Integration; 200 Unit, Integration & Smoke Tests Passing across 23 Test Modules, 0 Errors)
+> Last updated: 2026-11-30 by Antigravity
+> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul, Sliding-Window/Soft-Voting Ensemble, Clause Negation & ASR Pipeline; 234 Tests Passing across 26 Modules, 0 Errors)
 
 ---
 
@@ -24,9 +24,10 @@ It takes a patient's natural-language symptom description, extracts structured c
 
 | Component | Technology | Purpose |
 |---|---|---|
-| Biomedical Encoders | `BioLinkBERT`, `PubMedBERT`, `Bio_ClinicalBERT`, `DeBERTa-v3` | Fast token-level sequence classification (BIO tagging, ~18 ms) |
+| Biomedical Encoders | `BioLinkBERT`, `PubMedBERT`, `Bio_ClinicalBERT` (`DeBERTa-v3` quarantined for NaN weights) | Sliding-window (>256 token) BIO tagging with word-boundary snapping & orphan `I-` promotion |
+| Speech Intake (ASR) | `faster-whisper` (`small.en` INT8) + `SpeechNormalizer` | 100% local voice dictation, spoken time/self-repair normalization & ASR×NER confidence |
 | Generative Decoders | `BioMistral 7B` (PMC-adapted), `Qwen 2.5 7B Instruct` (4-bit QLoRA) | Contextual 7-dimension structured extraction & reasoning |
-| Multi-Model Ensemble | Weighted Majority Voting & Two-Stage Hybrid Arbitration | High-recall span mining + LLM contextual arbitration |
+| Multi-Model Ensemble | Healthy 3-Encoder Soft-Probability Voting & Hybrid Arbitration | Canonical word softmax averaging + clause/offset-aware negation resolution |
 | Vector Search | ChromaDB + `all-MiniLM-L6-v2` | Semantic rubric matching (74,513 Kent rubrics) |
 | Text Search | SQLite FTS5 | Prefix token rubric search |
 | Dashboard | Streamlit | Doctor-facing clinical UI with Totality Matrix |
@@ -86,6 +87,7 @@ It takes a patient's natural-language symptom description, extracts structured c
 | 20 | Repertory Scope Lock to MIND Focus & Coming Soon v2.0 Badges | ✅ Complete (Locked repertory scope strictly to Chapter 1: MIND [4,933 rubrics], disabled All 37 Chapters pills with lock icons and v2.0 roadmap tooltips) | 41 |
 | 21 | Fresh Case Startup FSM Greeting Fix & Context Sync | ✅ Complete (Dialogue manager startup fix ensuring fresh cases start at IntakeState.GREETING 1/10; 195/195 tests passing) | 41 |
 | 22 | Master Repository Audit, Stabilization & End-to-End Master Workflows | ✅ Complete (Eliminated SyntaxWarnings, fixed operator precedence, implemented master integration test suite for Workflows A–E; 200/200 tests passing) | 42 |
+| 23 | 7-Dimension Text & Speech Extraction Overhaul (P0 + P1 + P2) & Metrics Sync | ✅ Complete (Sliding-window chunking, word snapping, NaN guard & DeBERTa exclusion, word softmax Ensemble voting, clause negation/modality split, cooldown Ollama retry, intake metadata sync, `faster-whisper` Voice Dictation pipeline, eval retrieval path fix, verified N=1,973 metrics sync; 234 tests passing across 26 modules) | 43 |
 
 Full roadmap & phase tracking details: [`Context/PROGRESS.md`](PROGRESS.md)
 

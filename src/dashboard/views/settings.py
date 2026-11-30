@@ -79,6 +79,21 @@ def render_settings_view() -> None:
                 help="Derived from configs/chatbot.yaml",
             )
 
+            from src.dashboard.session import ENGINE_OPTIONS
+
+            current_engine = st.session_state.get("inference_engine", ENGINE_OPTIONS[0])
+            engine_idx = ENGINE_OPTIONS.index(current_engine) if current_engine in ENGINE_OPTIONS else 0
+            selected_engine = st.selectbox(
+                "Active Symptom Extraction Engine:",
+                ENGINE_OPTIONS,
+                index=engine_idx,
+                key="settings_inference_engine",
+                help="Select single-encoder fast mode, 3-encoder soft-voting Ensemble, or Hybrid arbitration.",
+            )
+            if selected_engine != current_engine:
+                st.session_state["inference_engine"] = selected_engine
+                set_app_setting("inference_engine", selected_engine)
+
             c_test, c_status = st.columns([1.2, 2], vertical_alignment="center")
             with c_test:
                 slot_test = st.empty()

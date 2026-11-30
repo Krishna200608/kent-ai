@@ -20,12 +20,13 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-# Redirect HuggingFace caches to /DATA
-os.environ["HF_HOME"] = os.environ.get("HF_HOME", "/DATA/narya/cache/huggingface")
-os.environ["TRANSFORMERS_CACHE"] = os.environ.get(
-    "TRANSFORMERS_CACHE", "/DATA/narya/cache/huggingface"
-)
-os.environ["TMPDIR"] = os.environ.get("TMPDIR", "/DATA/narya/tmp")
+# Redirect HuggingFace caches to /DATA only when running on cluster node
+if Path("/DATA/narya").exists():
+    os.environ["HF_HOME"] = os.environ.get("HF_HOME", "/DATA/narya/cache/huggingface")
+    os.environ["TRANSFORMERS_CACHE"] = os.environ.get(
+        "TRANSFORMERS_CACHE", "/DATA/narya/cache/huggingface"
+    )
+    os.environ["TMPDIR"] = os.environ.get("TMPDIR", "/DATA/narya/tmp")
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -33,13 +34,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import torch
-from peft import PeftModel
 from tqdm import tqdm
-from transformers import (
-    AutoModelForCausalLM,
-    AutoTokenizer,
-    BitsAndBytesConfig,
-)
 
 from src.models.llm_dataset import (
     CANONICAL_DIMENSIONS,
@@ -50,6 +45,7 @@ from src.models.llm_dataset import (
     load_instruction_dataset,
 )
 from src.models.resolver import SymptomProfile
+from src.models.text_rules import clean_repertory_ocr_text
 from src.search.vector_store import RubricVectorStore
 
 logging.basicConfig(
@@ -109,6 +105,11 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def extract_retrieved_rubric_path(item: Dict[str, Any]) -> str:
+    """Return canonical rubric path from RubricVectorStore result payloads."""
+    return str(item.get("path") or item.get("rubric_path") or item.get("text", "")).strip()
+
+
 def calculate_set_overlap(
     pred_set: Set[str], gold_set: Set[str]
 ) -> Tuple[int, int, int]:
@@ -143,6 +144,9 @@ def calculate_set_overlap(
 
 
 def main():
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
     args = parse_args()
     logger.info("=" * 70)
     logger.info("Kent-AI Generative LLM Quantitative Evaluation Suite")
@@ -295,14 +299,15 @@ def main():
                     queries = [narrative[:120]]
 
                 # Query top 20 candidates
+                norm_true_path = clean_repertory_ocr_text(true_rubric_path).lower()
                 matched_rank = None
                 for q in queries[:3]:
                     ret_results = vector_store.query(q, top_k=20)
                     for r_idx, item in enumerate(ret_results, start=1):
                         r_id = item.get("rubric_id")
-                        r_path = item.get("rubric_path") or item.get("text", "")
+                        r_path = clean_repertory_ocr_text(extract_retrieved_rubric_path(item)).lower()
                         if r_id == true_rubric_id or (
-                            true_rubric_path and true_rubric_path in r_path
+                            norm_true_path and norm_true_path in r_path
                         ):
                             if matched_rank is None or r_idx < matched_rank:
                                 matched_rank = r_idx

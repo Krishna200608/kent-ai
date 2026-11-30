@@ -113,3 +113,99 @@ def test_hybrid_pipeline_process_transcript():
     assert "MENT" in report.dimensions
     assert len(report.search_queries) > 0
 
+
+
+
+class TestEnsembleHealthAndSoftVoting:
+    """TDD tests verifying corrupted DeBERTa exclusion, weight renormalization, and soft prob voting."""
+
+    def test_default_weights_exclude_corrupted_deberta(self):
+        """DeBERTa NaN checkpoint must not dilute healthy encoder weights."""
+        from src.models.ensemble import DEFAULT_MODEL_WEIGHTS
+
+        assert DEFAULT_MODEL_WEIGHTS.get("deberta_homeoNER", 0.0) == 0.0
+        healthy_sum = sum(
+            w for k, w in DEFAULT_MODEL_WEIGHTS.items() if k != "deberta_homeoNER"
+        )
+        assert abs(healthy_sum - 1.0) < 1e-5
+
+    def test_ensemble_skips_nonfinite_model_and_renormalizes_weights(self, tmp_path):
+        """Corrupted non-finite NER models passed explicitly are skipped and remaining weights sum to 1.0."""
+        import torch
+        from src.models.ensemble import EnsembleNER
+        from src.models.symptom_ner import ID2LABEL, SymptomNER
+
+        healthy = SymptomNER(mock_mode=True)
+        healthy.mock_mode = False
+        healthy.id2label = ID2LABEL
+        healthy.model = torch.nn.Linear(4, 15)
+
+        corrupted = SymptomNER(mock_mode=True)
+        corrupted.mock_mode = False
+        corrupted.id2label = ID2LABEL
+        bad_lin = torch.nn.Linear(4, 15)
+        with torch.no_grad():
+            bad_lin.weight.fill_(float("nan"))
+        corrupted.model = bad_lin
+
+        ens = EnsembleNER(
+            models={"biolinkbert_homeoNER": healthy, "deberta_homeoNER": corrupted},
+            weights={"biolinkbert_homeoNER": 0.5, "deberta_homeoNER": 0.5},
+            mock_mode=False,
+        )
+        assert "deberta_homeoNER" not in ens.models
+        assert "biolinkbert_homeoNER" in ens.models
+        assert abs(sum(ens.weights.values()) - 1.0) < 1e-6
+
+    def test_ensemble_soft_probability_voting_recovers_consensus(self):
+        """Verify weighted softmax probability averaging resolves split sub-votes cleanly."""
+        import numpy as np
+        from src.models.ensemble import EnsembleNER
+        from src.models.symptom_ner import ID2LABEL, LABEL2ID
+
+        class StubDistNER:
+            mock_mode = False
+
+            def __init__(self, probs_by_word):
+                self._probs = probs_by_word
+
+            def has_finite_weights(self):
+                return True
+
+            def predict_word_distributions(self, text):
+                return self._probs
+
+            def predict_entities(self, text):
+                return []
+
+        text = "throbbing pain"
+        words = [("throbbing", 0, 9), ("pain", 10, 14)]
+
+        # Model A strongly backs B-SEN on 'throbbing', mild I-SEN on 'pain'
+        p_a = np.zeros((2, len(ID2LABEL)), dtype=float)
+        p_a[0, LABEL2ID["B-SEN"]] = 0.80
+        p_a[0, LABEL2ID["O"]] = 0.20
+        p_a[1, LABEL2ID["I-SEN"]] = 0.55
+        p_a[1, LABEL2ID["O"]] = 0.45
+
+        # Model B backs B-SEN on 'throbbing', slightly leans O on 'pain' (0.51 vs 0.49)
+        p_b = np.zeros((2, len(ID2LABEL)), dtype=float)
+        p_b[0, LABEL2ID["B-SEN"]] = 0.70
+        p_b[0, LABEL2ID["O"]] = 0.30
+        p_b[1, LABEL2ID["I-SEN"]] = 0.49
+        p_b[1, LABEL2ID["O"]] = 0.51
+
+        # Weighted avg on 'pain': I-SEN = 0.52 > O = 0.48 -> full span 'throbbing pain' recovered!
+        dist_a = {"words": words, "probs": p_a}
+        dist_b = {"words": words, "probs": p_b}
+
+        ens = EnsembleNER(
+            models={"m1": StubDistNER(dist_a), "m2": StubDistNER(dist_b)},
+            weights={"m1": 0.5, "m2": 0.5},
+            mock_mode=False,
+        )
+        entities = ens.extract_entities(text, min_votes=1, min_confidence=0.2)
+        assert len(entities) == 1
+        assert entities[0]["text"] == "throbbing pain"
+        assert entities[0]["label"] == "SEN"
+        assert entities[0]["votes"] == 2

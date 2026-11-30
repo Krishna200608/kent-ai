@@ -11,12 +11,13 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, BinaryIO, Dict, List, Optional, Union
 
 from src.config import get_project_root
 from src.models.ensemble import EnsembleNER
 from src.models.llm_dataset import CANONICAL_DIMENSIONS, clean_llm_json_response
 from src.models.resolver import SymptomProfile, SymptomResolver
+from src.models.text_rules import is_span_negated
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
 from src.search.ranker import RemedyRanker
 from src.search.vector_store import RubricVectorStore
@@ -75,7 +76,7 @@ class HybridPipelineOrchestrator:
         narrative: str,
         candidates: List[Dict[str, Any]],
     ) -> HybridArbitrationResult:
-        """Stage 2: Reconcile candidate spans, resolve ambiguities, and output verified 7-dim profile.
+        """Stage 2: Reconcile candidate spans via live LLM resolver when online, else clause consensus.
 
         Args:
             narrative: Raw clinical dialogue or narrative.
@@ -93,31 +94,50 @@ class HybridPipelineOrchestrator:
             else:
                 contested.append(c)
 
-        # Base dictionary initialized with empty slots
         profile: Dict[str, List[str]] = {dim: [] for dim in CANONICAL_DIMENSIONS}
         negated_list: List[str] = []
 
-        # In mock mode or fallback mode, combine unanimous + high confidence contested
+        # Attempt live LLM arbitration when enabled and reachable
+        if not self.mock_mode and self.fallback_resolver is not None:
+            resolved = self.fallback_resolver.resolve(narrative, raw_entities=candidates)
+            if getattr(self.fallback_resolver, "last_call_used_llm", False):
+                profile["LOC"] = list(resolved.location)
+                profile["SEN"] = list(resolved.sensation)
+                profile["MOD_AGG"] = list(resolved.modality_agg)
+                profile["MOD_AMEL"] = list(resolved.modality_amel)
+                profile["CONC"] = list(resolved.concomitant)
+                profile["TEMP"] = list(resolved.temporal)
+                profile["MENT"] = list(resolved.mental)
+                return HybridArbitrationResult(
+                    raw_candidate_entities=candidates,
+                    unanimous_entities=unanimous,
+                    contested_entities=contested,
+                    arbitrated_profile=profile,
+                    negated_entities=list(resolved.negated),
+                    arbitration_mode="llm",
+                )
+
+        # Clause- and offset-aware deterministic fallback arbitration
         for c in candidates:
             dim = c.get("label", "MENT")
             text = c.get("text", "").strip()
             if not text:
                 continue
 
-            # Basic negation filter: check if preceding text contains 'no', 'not', 'denies', 'without'
-            lower_text = text.lower()
-            idx = narrative.lower().find(lower_text)
-            is_negated = False
-            if idx > 0:
-                preceding = narrative.lower()[max(0, idx - 20) : idx]
-                if any(neg in preceding.split() for neg in ["no", "not", "denies", "without", "never"]):
-                    is_negated = True
+            conf = float(c.get("confidence", 0.5))
+            if not c.get("is_unanimous", False) and conf < 0.25 and int(c.get("votes", 1)) <= 1:
+                continue
 
-            if is_negated:
-                negated_list.append(text)
-            else:
-                if dim in profile and text not in profile[dim]:
-                    profile[dim].append(text)
+            if is_span_negated(
+                narrative,
+                text,
+                span_start=c.get("start"),
+                span_end=c.get("end"),
+            ):
+                if text not in negated_list:
+                    negated_list.append(text)
+            elif dim in profile and text not in profile[dim]:
+                profile[dim].append(text)
 
         return HybridArbitrationResult(
             raw_candidate_entities=candidates,
@@ -160,6 +180,25 @@ class HybridPipelineOrchestrator:
             mental=profile_dict.get("MENT", []),
             negated=arbitration.negated_entities,
             raw_entities=candidates,
+        )
+
+    def extract_profile_from_audio(
+        self,
+        audio_input: Union[str, Path, bytes, BinaryIO],
+        transcriber: Optional[Any] = None,
+        section_id: Optional[int] = None,
+        initial_prompt: Optional[str] = None,
+    ) -> Any:
+        """Transcribe audio locally and extract 7 dimensions via Hybrid Ensemble + Arbitrator."""
+        from src.speech.transcriber import run_speech_extraction
+
+        return run_speech_extraction(
+            profile_extractor=self.extract_profile,
+            audio_input=audio_input,
+            transcriber=transcriber,
+            section_id=section_id,
+            initial_prompt=initial_prompt,
+            mock_mode=self.mock_mode,
         )
 
     def process_transcript(

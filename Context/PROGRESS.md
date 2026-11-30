@@ -1,7 +1,7 @@
 # Kent-AI — Progress Tracker
 
-> Last updated: 2026-11-06 by Antigravity
-> Phase: Complete through Phase 22 (Master Repository Audit, Stabilization & End-to-End Master Workflows Integration; 200/200 Unit, Integration & Smoke Tests Passing across 23 Test Modules, 0 Errors)
+> Last updated: 2026-11-30 by Antigravity
+> Phase: Complete through Phase 23 (7-Dimension Text & Speech Extraction Overhaul, Sliding-Window/Soft-Voting Ensemble, Clause Negation & Local ASR; 234/234 Unit, Integration & Smoke Tests Passing across 26 Test Modules, 0 Errors)
 
 ---
 
@@ -561,10 +561,25 @@ pytest tests/ -v
   - Added comprehensive test suite `tests/test_chat_suggestions_sync.py` (14 unit tests).
 
 ---
+## Phase 23 — 7-Dimension Text & Speech Extraction Overhaul (P0–P2) & Metrics Sync ✅
+
+**Status**: Complete
+**Date**: 2026-11-30
+**Agent**: Antigravity
+
+### Key Deliverables
+- **Core NER & Ensemble Hardening (P0):** Added sliding-window chunking (>256 tokens, stride 64), word-boundary snapping, orphan `I-` promotion, adjacent same-label merge, NaN/Inf checkpoint quarantine excluding `deberta_homeoNER`, canonical word-level softmax voting in `EnsembleNER`, and `NERTrainer` finite-weight / zero-F1 save gates.
+- **Clause Negation & Hybrid Arbitration (P1):** Created shared `src/models/text_rules.py` (`split_clinical_clauses`, `is_span_negated`, `clean_repertory_ocr_text`, `compute_jaccard_set_overlap`), upgraded Tier-1/Tier-2/Tier-3 `slot_extractor.py` (clause-isolated modalities, 0.38 calibrated cutoff, cached singleton NER), added 30s cooldown retry and time-abbreviation-safe sentence splitting in `SymptomResolver`, updated `RESOLVER_SYSTEM_PROMPT`, and connected live resolver/offset-aware fallback inside `HybridPipelineOrchestrator`.
+- **Intake Metadata & Evaluation Alignment (P1):** Synced `extraction_meta['confidence']` and `['provenance']` across `ClinicalCase`, `DialogueManager`, and `case_snapshot.py`; recovered highlight offsets in `step1_paste.py` via `BIOTagger`; fixed `RubricVectorStore.query()` `'path'` key lookup, 7-dim search queries, lazy PEFT imports, and dual SeqEval/Set-F1 metrics in evaluation scripts.
+- **Local Speech Intake Pipeline (P2):** Installed `faster-whisper` (`1.2.1`), created `configs/speech.yaml`, `src/speech/normalizer.py`, `src/speech/transcriber.py`, and `src/dashboard/components/voice_intake.py` (`st.audio_input` + audio upload in Step 1), fusing ASR × NER confidence cleanly.
+- **Benchmarks & Docs Reconciliation:** Updated `EVALUATION_METRICS` (`src/dashboard/constants.py`), `docs/PROJECT_STATUS_REPORT.md` (SQLite 679 remedies; N=1,973 test benchmarks), wired engine selector in `settings.py`, and synchronized `Context/` docs (234/234 tests across 26 modules passing).
+
+---
 ## Changelog
 
 | Date | Phase | Agent | Change |
 |---|---|---|---|
+| 2026-11-30 | 23 / P0-P2 | Antigravity | 7-Dimension Text & Speech Extraction Overhaul: P0 sliding-window/word-snapped NER, NaN quarantine & soft-voting Ensemble; P1 shared clause negation/modality split, cooldown Ollama retry, intake metadata sync, eval `path` + dual metric fixes; P2 local `faster-whisper` speech ASR intake + clinical normalizer; verified N=1,973 metrics sync; 234/234 tests passing across 26 modules. |
 | 2026-11-02 | 17 / Chat | Antigravity | Chat Suggestions Synchronization Overhaul: eliminated UI dict shadowing, resolved chief complaint temporal corruption, broadened prompt intent classification, fixed bare 'what brings' modality collision, monotonic st.pills widget keys, and added 14 sync unit tests (tests/test_chat_suggestions_sync.py); 193/193 tests passing. |
 | 2026-11-02 | 17 / Model | Antigravity | Case Model Section ID & Scope Chapter Hardening: resolved AttributeError on integer scope_chapter=1 in ClinicalCase.section_id property getter and orchestrator; added tests/test_case_section_id.py (4 tests); 179/179 tests passing. |
 

@@ -129,6 +129,9 @@ LUCIDE_PATHS: dict[str, str] = {
     "lock": (
         '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
     ),
+    "mic": (
+        '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>'
+    ),
 }
 
 SVG_PATHS = LUCIDE_PATHS  # Maintain backward compatibility alias

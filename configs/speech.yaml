@@ -1,0 +1,22 @@
+# Speech Recognition & Clinical Transcript Normalization Config (P2 Local Voice Intake)
+asr:
+  backend: "faster-whisper"
+  # small.en gives strong clinical/medical accuracy on CPU (~1-3s per clip); base.en is faster fallback
+  model_size: "small.en"
+  device: "cpu"
+  compute_type: "int8"
+  beam_size: 5
+  language: "en"
+  vad_filter: true
+  word_timestamps: true
+  initial_prompt: >
+    Homeopathic clinical intake consultation: throbbing headache, forehead, temples,
+    burning, stitching, pressing, photophobia, nausea, vertigo, chills, sweat,
+    aggravation, amelioration, worse from motion, worse alone, better from warmth,
+    better open air, anxiety, restlessness, weeping, 3 a.m., 11 a.m.
+
+normalization:
+  strip_fillers: true
+  resolve_self_repairs: true
+  normalize_spoken_time: true
+  strip_clinician_turns: true

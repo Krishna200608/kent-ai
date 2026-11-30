@@ -472,6 +472,14 @@ llm_extraction:
     Leave arrays empty [] if that dimension was not mentioned. Use lowercase strings.
 
 # =============================================================================
+# Fine-Tuned BioLinkBERT / ClinicalBERT NER Settings (Tier 2)
+# =============================================================================
+tier2_ner:
+  # Calibrated softmax threshold for retaining fine-tuned encoder spans in chat
+  confidence_threshold: 0.38
+  min_word_count: 2
+
+# =============================================================================
 # Generate Repertorization Button — unlock condition
 # =============================================================================
 generate_button:
