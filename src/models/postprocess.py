@@ -24,6 +24,14 @@ from src.models.boundary_rules import (
     enforce_boundary_invariant,
 )
 from src.models.modality_rules import extract_modality_and_temporal_spans
+from src.models.span_constants import (
+    _AMEL_MISLABELED_RE,
+    CANONICAL_DIM_KEYS,
+    DIM_KEY_TO_LABEL,
+    LABEL_TO_DIM_KEY,
+    _SENSATION_INDICATORS,
+    _STOPWORDS,
+)
 from src.models.span_repair import filter_entities_by_confidence, repair_spans
 from src.models.span_rules import (
     apply_mind_only_concomitant_rule,
@@ -33,88 +41,6 @@ from src.models.span_rules import (
 from src.models.text_rules import (
     find_negated_phrases,
     is_span_negated,
-)
-
-CANONICAL_DIM_KEYS: Tuple[str, ...] = (
-    "location",
-    "sensation",
-    "modality_agg",
-    "modality_amel",
-    "concomitant",
-    "temporal",
-    "mental",
-)
-
-LABEL_TO_DIM_KEY: Dict[str, str] = {
-    "LOC": "location",
-    "SEN": "sensation",
-    "MOD_AGG": "modality_agg",
-    "MOD_AMEL": "modality_amel",
-    "CONC": "concomitant",
-    "TEMP": "temporal",
-    "MENT": "mental",
-}
-
-DIM_KEY_TO_LABEL: Dict[str, str] = {v: k for k, v in LABEL_TO_DIM_KEY.items()}
-
-_STOPWORDS: Set[str] = {
-    "worse than",
-    "worse than that",
-    "than that",
-    "actually",
-    "it's",
-    "it is",
-    "yes",
-    "no",
-    "yeah",
-    "yep",
-    "not really",
-    "that's it",
-    "nothing else",
-    "i feel",
-    "i have",
-    "patient has",
-    "doctor",
-    "please",
-    "help",
-    "thank you",
-    "everything",
-    "covers it",
-    "all of it",
-    "that is all",
-    "it",
-    "that",
-    "this",
-    "more",
-    "much",
-    "very",
-    "severe",
-    "increasing",
-    "escalating",
-    "terrible",
-    "bad",
-}
-
-_SENSATION_INDICATORS: Set[str] = {
-    "sharp",
-    "stab",
-    "stabbing",
-    "stabs",
-    "electric",
-    "throbbing",
-    "pounding",
-    "burning",
-    "splitting",
-    "pulsating",
-    "pulsing",
-    "stitching",
-    "heavy",
-    "tight",
-}
-
-_AMEL_MISLABELED_RE = re.compile(
-    r"\b(?:better\s+(?:with|from|by|when|after)|reliev\w*\s+by|sooth\w*\s+by|ameliorat\w*)\b",
-    re.IGNORECASE,
 )
 
 

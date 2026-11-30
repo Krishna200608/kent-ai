@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import List, Optional
 import uuid
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 from src.dashboard.components.case_dialogs import show_first_run_disclaimer_dialog
 from src.dashboard.components.busy import busy_slot
@@ -42,14 +45,15 @@ def _sync_tray_to_case(case: Optional[ClinicalCase]) -> None:
                 int_id = int(rid)
                 if int_id not in new_ids:
                     new_ids.append(int_id)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError) as err:
+                logger.debug("Skipping invalid tray rubric id '%s': %s", rid, err)
                 continue
     case.selected_rubric_ids = new_ids
     if not case.is_blank or new_ids:
         try:
             save_case(case)
-        except Exception:
-            pass
+        except Exception as err:
+            logger.warning("Failed to persist synced tray on case %s: %s", case.case_id, err)
 
 
 def render_sidebar_active_case_card(case: Optional[ClinicalCase]) -> None:
@@ -253,8 +257,8 @@ def render_sidebar_scope_control(case: Optional[ClinicalCase]) -> None:
         case.scope_chapter = "MIND"
         try:
             save_case(case)
-        except Exception:
-            pass
+        except Exception as err:
+            logger.warning("Failed to persist scope reset on case %s: %s", case.case_id, err)
 
     st.html(f"""
         <div class="sidebar-section-label">Repertory Scope</div>

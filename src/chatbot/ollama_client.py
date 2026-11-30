@@ -28,7 +28,8 @@ def is_ollama_online(api_base: str = "http://127.0.0.1:11434") -> bool:
             with opener.open(req, timeout=0.4) as resp:
                 if resp.status == 200:
                     return True
-        except Exception:
+        except Exception as err:
+            logger.debug("Ollama tag probe failed for %s: %s", base, err)
             continue
     return False
 
@@ -84,7 +85,8 @@ def call_ollama_chat_stream(
                 continue
             try:
                 chunk = json.loads(line_str)
-            except json.JSONDecodeError:
+            except json.JSONDecodeError as err:
+                logger.debug("Skipping malformed JSON chunk from Ollama stream: %s", err)
                 continue
             piece = chunk.get("message", {}).get("content", "")
             if piece:

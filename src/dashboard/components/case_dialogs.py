@@ -7,6 +7,7 @@ Provides:
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import streamlit as st
@@ -15,6 +16,8 @@ from src.dashboard.components.busy import busy_slot
 from src.dashboard.utils import esc
 from src.data.case_store import save_case, set_app_setting
 from src.models.case import ClinicalCase
+
+logger = logging.getLogger(__name__)
 
 
 @st.dialog("Patient Information")
@@ -229,8 +232,8 @@ def show_remedy_dialog(remedy_id_or_abbr: int | str, db: Any) -> None:
                                 cur_c.selected_rubric_ids.append(kn_id)
                             try:
                                 save_case(cur_c)
-                            except Exception:
-                                pass
+                            except Exception as err:
+                                logger.warning("Failed to persist case after adding keynote rubric %s: %s", kn_id, err)
                         st.toast(f"Added '{leaf}' to tray.")
                         st.rerun()
 

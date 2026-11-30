@@ -16,7 +16,7 @@ from src.chatbot.slot_extractor import (
 )
 from src.chatbot.state_machine import IntakeState
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.resolver import SymptomResolver
 
 

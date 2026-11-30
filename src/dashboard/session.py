@@ -16,7 +16,7 @@ from src.data.case_store import generate_case_id, get_app_setting
 from src.models.case import ClinicalCase
 from src.models.symptom_ner import SymptomNER
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
 from src.search.embedder import RubricEmbedder
 from src.search.ranker import RemedyRanker
@@ -161,8 +161,8 @@ def initialize_session() -> None:
     try:
         if str(st.query_params.get("dev", "")).strip() == "1":
             st.session_state.show_dev_details = True
-    except Exception:
-        pass
+    except Exception as err:
+        logger.debug("Optional ?dev query param check skipped: %s", err)
     if "ui_theme" not in st.session_state:
         st.session_state.ui_theme = str(get_app_setting("ui_theme", "light")).lower()
     if "ranking_sort_mode" not in st.session_state:

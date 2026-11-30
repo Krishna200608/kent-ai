@@ -162,7 +162,7 @@ class TestSpeechTranscriberAndPipelineIntegration:
         assert out.span_confidences["forehead"] > 0.80
 
     def test_hybrid_pipeline_extract_profile_from_audio(self):
-        from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+        from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
         from src.speech.transcriber import SpeechTranscriber
 
         hybrid = HybridPipelineOrchestrator(mock_mode=True)

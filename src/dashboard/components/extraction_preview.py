@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any, Dict, List
 import streamlit as st
 
@@ -9,6 +10,8 @@ from src.dashboard.components.icons import get_icon
 from src.dashboard.dimensions import KENT_DIMENSIONS_ORDERED
 from src.dashboard.utils import esc, safe_rerun_fragment
 from src.pipeline.narrative import missing_recommended_dimensions
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from src.chatbot.dialogue_manager import DialogueManager
@@ -56,7 +59,8 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
                             "secondary_codes": sec_codes,
                         }
                     )
-            except (ValueError, TypeError):
+            except (ValueError, TypeError) as err:
+                logger.debug("Skipping extraction span with invalid offsets (%s): %s", sp, err)
                 continue
 
     if not valid_spans:

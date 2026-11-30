@@ -8,7 +8,7 @@ from src.chatbot.prompts import (
     CHATBOT_TURN_PROMPT,
 )
 from src.chatbot.fallbacks import PATIENT_GREETING, PRACTITIONER_GREETING
-from src.chatbot.state_machine import ConversationStateMachine
+from src.chatbot.state_machine import ConversationStateMachine, IntakeState
 from src.models.case import ClinicalCase
 
 
@@ -135,3 +135,185 @@ def apply_undo_last_turn(
                                 case.extraction_meta["items"][dim_key] = [
                                     x for x in case.extraction_meta["items"][dim_key] if x.get("text") != item
                                 ]
+
+
+def record_skip_turn(
+    state_machine: ConversationStateMachine,
+    history: List[Dict[str, Any]],
+    turn_id: str,
+) -> None:
+    """Record a skipped intake question and advance to the next slot."""
+    state_machine.turn_count += 1
+    state_machine.skip_current_slot()
+    history.append(
+        {
+            "role": "user",
+            "content": "Skip",
+            "turn_id": turn_id,
+            "captured": {},
+        }
+    )
+
+
+def record_denial_turn(
+    state_machine: ConversationStateMachine,
+    history: List[Dict[str, Any]],
+    case: Optional[ClinicalCase],
+    turn_id: str,
+) -> None:
+    """Record a 'None of these' patient denial for the active intake state."""
+    state_machine.turn_count += 1
+    curr_state = state_machine.current_state
+    dim_map = {
+        IntakeState.LOCATION: "location",
+        IntakeState.SENSATION: "sensation",
+        IntakeState.MODALITY: "modality_agg",
+        IntakeState.CONCOMITANT: "concomitant",
+        IntakeState.TEMPORAL: "temporal",
+        IntakeState.MENTAL: "mental",
+    }
+    dim_key = dim_map.get(curr_state)
+    if dim_key:
+        state_machine.denied_slots.add(dim_key)
+        if case is not None and isinstance(case.extraction_meta, dict):
+            negated = case.extraction_meta.setdefault("negated", [])
+            if dim_key not in negated:
+                negated.append(dim_key)
+
+    state_machine.skip_current_slot()
+    history.append(
+        {
+            "role": "user",
+            "content": "None of these",
+            "turn_id": turn_id,
+            "captured": {},
+        }
+    )
+
+
+def record_captured_turn(
+    user_utterance: str,
+    new_slots: Dict[str, List[str]],
+    extracted_slots: Dict[str, List[str]],
+    history: List[Dict[str, Any]],
+    case: Optional[ClinicalCase],
+    turn_id: str,
+) -> Dict[str, List[str]]:
+    """Merge newly extracted slots into extracted_slots, history, and case provenance metadata."""
+    captured_diff: Dict[str, List[str]] = {}
+    for k, v in new_slots.items():
+        new_items = []
+        for item in v:
+            if item not in extracted_slots.setdefault(k, []):
+                extracted_slots[k].append(item)
+                new_items.append(item)
+        if new_items:
+            captured_diff[k] = new_items
+
+    history.append(
+        {
+            "role": "user",
+            "content": user_utterance,
+            "turn_id": turn_id,
+            "captured": captured_diff,
+        }
+    )
+
+    if case is not None and captured_diff and isinstance(case.extraction_meta, dict):
+        meta_items = case.extraction_meta.setdefault("items", {})
+        for dim_k, items_list in captured_diff.items():
+            dim_meta = meta_items.setdefault(dim_k, [])
+            for it in items_list:
+                dim_meta.append(
+                    {
+                        "text": it,
+                        "confidence": 1.0,
+                        "start": None,
+                        "end": None,
+                        "origin": "chat",
+                    }
+                )
+    return captured_diff
+
+
+def format_full_transcript(history: List[Dict[str, Any]]) -> str:
+    """Format conversation history as a human-readable clinical transcript."""
+    lines = []
+    for turn in history:
+        role = "Kent-AI" if turn.get("role") == "assistant" else "Patient"
+        lines.append(f"{role}: {turn.get('content', '')}")
+    return "\n".join(lines)
+
+
+def sync_case_state(
+    target_case: Optional[ClinicalCase],
+    extracted_slots: Dict[str, List[str]],
+    history: List[Dict[str, Any]],
+    intake_mode: str,
+) -> ClinicalCase:
+    """Synchronize dialogue slots and history into a typed ClinicalCase instance."""
+    c = target_case or ClinicalCase()
+    for k in c.dimensions:
+        if k in extracted_slots:
+            c.set_dimension_values(k, extracted_slots[k])
+    c.dialogue_history = list(history)
+    if not c.chief_complaint and history:
+        for turn in history:
+            if turn.get("role") == "user":
+                c.chief_complaint = str(turn.get("content", ""))[:120]
+                break
+    has_user_turns = any(turn.get("role") == "user" for turn in history)
+    c.transcript = format_full_transcript(history) if has_user_turns else ""
+    if not hasattr(c, "extraction_meta") or not isinstance(c.extraction_meta, dict):
+        c.extraction_meta = {}
+    c.extraction_meta["intake_mode"] = intake_mode
+    if hasattr(c, "sync_summary_metadata"):
+        c.sync_summary_metadata()
+    return c
+
+
+def load_case_state(
+    source_case: ClinicalCase,
+    extracted_slots: Dict[str, List[str]],
+    filled_slots: Set[str],
+) -> List[Dict[str, Any]]:
+    """Populate extracted_slots and filled_slots from a ClinicalCase and return dialogue history."""
+    for k, vals in source_case.dimensions.items():
+        if k in extracted_slots:
+            extracted_slots[k] = list(vals)
+            if vals:
+                filled_slots.add(k)
+    return list(source_case.dialogue_history) if source_case.dialogue_history else []
+
+
+def record_safety_flags(
+    flags: List[Any],
+    history: List[Dict[str, Any]],
+    case: Optional[ClinicalCase],
+    safety_response_text: str,
+) -> None:
+    """Append safety response message and persist detected red flags onto case metadata."""
+    history.append(
+        {
+            "role": "assistant",
+            "content": safety_response_text,
+            "origin": "safety",
+        }
+    )
+    if case is not None and isinstance(case.extraction_meta, dict):
+        rf_list = case.extraction_meta.setdefault("red_flags", [])
+        for fl in flags:
+            rf_list.append({"category": fl.category, "snippet": fl.snippet})
+
+
+def merge_bot_slots(
+    bot_extracted: Dict[str, List[str]],
+    extracted_slots: Dict[str, List[str]],
+    state_machine: ConversationStateMachine,
+) -> None:
+    """Merge SLOT_UPDATE items emitted by the assistant into slots and state machine."""
+    for k, v in bot_extracted.items():
+        for item in v:
+            if item not in extracted_slots.setdefault(k, []):
+                extracted_slots[k].append(item)
+    state_machine.update_slots(bot_extracted)

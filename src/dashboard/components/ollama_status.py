@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 import urllib.request
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 
 @st.cache_data(ttl=2, show_spinner=False)
@@ -31,7 +34,8 @@ def get_ollama_latency(api_base: str = "http://127.0.0.1:11434") -> tuple[bool, 
                 if resp.status == 200:
                     ms = max(1, int((time.perf_counter() - start) * 1000))
                     return True, ms
-        except Exception:
+        except Exception as err:
+            logger.debug("Ollama status probe failed for %s: %s", base, err)
             continue
     return False, 0
 

@@ -21,7 +21,7 @@ from tqdm import tqdm
 from src.config import get_project_root
 from src.data.bio_tagger import BIOTagger
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.llm_dataset import (
     CANONICAL_DIMENSIONS,
     calculate_grounding_rate,

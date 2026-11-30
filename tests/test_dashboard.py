@@ -210,7 +210,7 @@ def test_dashboard_engine_options_and_pipeline():
     """Verify that dashboard ENGINE_OPTIONS are correctly defined and get_pipeline supports them."""
     from src.dashboard.app import ENGINE_OPTIONS, get_pipeline
     from src.pipeline.orchestrator import PipelineOrchestrator
-    from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+    from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 
     assert len(ENGINE_OPTIONS) == 4
     assert any("BioLinkBERT" in opt for opt in ENGINE_OPTIONS)

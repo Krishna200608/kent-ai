@@ -11,7 +11,7 @@ from src.chatbot.slot_extractor import (
     sanitize_extracted_slots,
 )
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.postprocess import (
     entities_to_dimension_slots,
     filter_negated_entities,

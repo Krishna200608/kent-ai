@@ -11,9 +11,12 @@ Provides:
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Dict, List, Optional
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 from src.dashboard.components.rubric_tree import render_rubric_card
 from src.dashboard.constants import (
@@ -65,7 +68,8 @@ def hybrid_rubric_search(
             continue
         try:
             r_id = int(str(raw_id).replace("rubric_", "").strip())
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as err:
+            logger.debug("Skipping invalid rubric id '%s' in explorer: %s", raw_id, err)
             continue
         candidates[r_id] = {
             **r,
@@ -82,7 +86,8 @@ def hybrid_rubric_search(
             continue
         try:
             r_id = int(str(raw_id).replace("rubric_", "").strip())
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as err:
+            logger.debug("Skipping invalid rubric id '%s' in explorer: %s", raw_id, err)
             continue
 
         path_lower = (r.get("path") or "").lower()
@@ -349,7 +354,8 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
                         raw_id = sel_r.get("id") or sel_r.get("rubric_id")
                         try:
                             sel_id = int(str(raw_id).replace("rubric_", "").strip())
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError) as err:
+                            logger.debug("Skipping invalid selected rubric id '%s': %s", raw_id, err)
                             continue
 
                         in_tray = any(
@@ -375,8 +381,8 @@ def render_rubric_explorer(db: KentDB, pipeline: Any) -> None:
                     if cur_c is not None and added_count > 0:
                         try:
                             save_case(cur_c)
-                        except Exception:
-                            pass
+                        except Exception as err:
+                            logger.warning("Failed to save case after explorer bulk add: %s", err)
 
                     st.toast(f"Added {added_count} rubrics to Case Tray.")
                     st.rerun()

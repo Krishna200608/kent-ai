@@ -17,7 +17,7 @@ from src.chatbot.prompts import (
     CHATBOT_TURN_PROMPT,
 )
 from src.chatbot.state_machine import ConversationStateMachine, IntakeState
-from src.models.case import ClinicalCase
+from src.models.case import CANONICAL_DIMENSIONS, ClinicalCase
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
 from src.pipeline.safety import screen_red_flags
 
@@ -56,7 +56,15 @@ from src.chatbot.turn_history import (
     apply_undo_capture,
     apply_undo_last_turn,
     build_turn_prompt,
+    format_full_transcript,
+    load_case_state,
+    merge_bot_slots,
+    record_captured_turn,
+    record_denial_turn,
+    record_safety_flags,
+    record_skip_turn,
     seed_opener_for_case,
+    sync_case_state,
 )
 
 logger = logging.getLogger("dialogue_manager")
@@ -109,15 +117,7 @@ class DialogueManager:
         self.case = case
 
         self.history: List[Dict[str, Any]] = []
-        self.extracted_slots: Dict[str, List[str]] = {
-            "location": [],
-            "sensation": [],
-            "modality_agg": [],
-            "modality_amel": [],
-            "concomitant": [],
-            "temporal": [],
-            "mental": [],
-        }
+        self.extracted_slots: Dict[str, List[str]] = {k: [] for k in CANONICAL_DIMENSIONS}
         self.patient_report: Optional[PatientReport] = None
         self.current_suggestions: List[str] = []
         self.last_call_failed: bool = False
@@ -128,35 +128,19 @@ class DialogueManager:
 
     def sync_to_case(self, target_case: Optional[ClinicalCase] = None) -> ClinicalCase:
         """Synchronize dialogue manager slots and history into the typed ClinicalCase."""
-        c = target_case or self.case or ClinicalCase()
-        for k in c.dimensions:
-            if k in self.extracted_slots:
-                c.set_dimension_values(k, self.extracted_slots[k])
-        c.dialogue_history = list(self.history)
-        if not c.chief_complaint and self.history:
-            for turn in self.history:
-                if turn.get("role") == "user":
-                    c.chief_complaint = str(turn.get("content", ""))[:120]
-                    break
-        has_user_turns = any(turn.get("role") == "user" for turn in self.history)
-        c.transcript = self.get_full_transcript() if has_user_turns else ""
-        if not hasattr(c, "extraction_meta") or not isinstance(c.extraction_meta, dict):
-            c.extraction_meta = {}
-        c.extraction_meta["intake_mode"] = getattr(self, "intake_mode", "patient")
-        if hasattr(c, "sync_summary_metadata"):
-            c.sync_summary_metadata()
-        return c
+        return sync_case_state(
+            target_case=target_case or self.case,
+            extracted_slots=self.extracted_slots,
+            history=self.history,
+            intake_mode=getattr(self, "intake_mode", "patient"),
+        )
 
     def load_from_case(self, source_case: ClinicalCase) -> None:
         """Hydrate dialogue state and history from an existing ClinicalCase."""
         self.case = source_case
-        for k, vals in source_case.dimensions.items():
-            if k in self.extracted_slots:
-                self.extracted_slots[k] = list(vals)
-                if vals:
-                    self.state_machine.filled_slots.add(k)
-        if source_case.dialogue_history:
-            self.history = list(source_case.dialogue_history)
+        loaded_history = load_case_state(source_case, self.extracted_slots, self.state_machine.filled_slots)
+        if loaded_history:
+            self.history = loaded_history
 
     def resume_from_case(self, case: ClinicalCase) -> None:
         """Resume or initialize consultation from an existing ClinicalCase.
@@ -198,15 +182,7 @@ class DialogueManager:
     @property
     def detected_dimensions(self) -> Dict[str, bool]:
         """Expose dimension detection flags covering Kent's 7 canonical totality dimensions."""
-        return {
-            "location": bool(self.extracted_slots.get("location")),
-            "sensation": bool(self.extracted_slots.get("sensation")),
-            "modality_agg": bool(self.extracted_slots.get("modality_agg")),
-            "modality_amel": bool(self.extracted_slots.get("modality_amel")),
-            "concomitant": bool(self.extracted_slots.get("concomitant")),
-            "temporal": bool(self.extracted_slots.get("temporal")),
-            "mental": bool(self.extracted_slots.get("mental")),
-        }
+        return {k: bool(self.extracted_slots.get(k)) for k in self.extracted_slots}
 
     def get_greeting(self) -> str:
         """Return opening message and add to history if starting fresh."""
@@ -367,101 +343,31 @@ class DialogueManager:
         # 1. Non-blocking safety screening
         flags = screen_red_flags(user_utterance)
         if flags:
-            self.history.append(
-                {
-                    "role": "assistant",
-                    "content": SAFETY_RESPONSE_TEXT,
-                    "origin": "safety",
-                }
-            )
-            if self.case is not None and isinstance(self.case.extraction_meta, dict):
-                rf_list = self.case.extraction_meta.setdefault("red_flags", [])
-                for fl in flags:
-                    rf_list.append({"category": fl.category, "snippet": fl.snippet})
+            record_safety_flags(flags, self.history, self.case, SAFETY_RESPONSE_TEXT)
 
         # 2. Handle 'Skip'
         cleaned_input = user_utterance.strip().lower()
         if cleaned_input == "skip":
-            self.state_machine.turn_count += 1
-            self.state_machine.skip_current_slot()
-            self.history.append(
-                {
-                    "role": "user",
-                    "content": "Skip",
-                    "turn_id": turn_id,
-                    "captured": {},
-                }
-            )
+            record_skip_turn(self.state_machine, self.history, turn_id)
             self.sync_to_case()
             return ""
 
         # 3. Handle 'None of these' / denial
         if cleaned_input in ("none of these", "none"):
-            self.state_machine.turn_count += 1
-            curr_state = self.state_machine.current_state
-            dim_map = {
-                IntakeState.LOCATION: "location",
-                IntakeState.SENSATION: "sensation",
-                IntakeState.MODALITY: "modality_agg",
-                IntakeState.CONCOMITANT: "concomitant",
-                IntakeState.TEMPORAL: "temporal",
-                IntakeState.MENTAL: "mental",
-            }
-            dim_key = dim_map.get(curr_state)
-            if dim_key:
-                self.state_machine.denied_slots.add(dim_key)
-                if self.case is not None and isinstance(self.case.extraction_meta, dict):
-                    negated = self.case.extraction_meta.setdefault("negated", [])
-                    if dim_key not in negated:
-                        negated.append(dim_key)
-
-            self.state_machine.skip_current_slot()
-            self.history.append(
-                {
-                    "role": "user",
-                    "content": "None of these",
-                    "turn_id": turn_id,
-                    "captured": {},
-                }
-            )
+            record_denial_turn(self.state_machine, self.history, self.case, turn_id)
             self.sync_to_case()
             return ""
 
         # 4. Standard turn: extract slots and compute diff
         new_slots = self._extract_all_slots(user_utterance)
-        captured_diff: Dict[str, List[str]] = {}
-        for k, v in new_slots.items():
-            new_items = []
-            for item in v:
-                if item not in self.extracted_slots.setdefault(k, []):
-                    self.extracted_slots[k].append(item)
-                    new_items.append(item)
-            if new_items:
-                captured_diff[k] = new_items
-
-        self.history.append(
-            {
-                "role": "user",
-                "content": user_utterance,
-                "turn_id": turn_id,
-                "captured": captured_diff,
-            }
+        record_captured_turn(
+            user_utterance=user_utterance,
+            new_slots=new_slots,
+            extracted_slots=self.extracted_slots,
+            history=self.history,
+            case=self.case,
+            turn_id=turn_id,
         )
-
-        if self.case is not None and captured_diff and isinstance(self.case.extraction_meta, dict):
-            meta_items = self.case.extraction_meta.setdefault("items", {})
-            for dim_k, items_list in captured_diff.items():
-                dim_meta = meta_items.setdefault(dim_k, [])
-                for it in items_list:
-                    dim_meta.append(
-                        {
-                            "text": it,
-                            "confidence": 1.0,
-                            "start": None,
-                            "end": None,
-                            "origin": "chat",
-                        }
-                    )
 
         # Advance state machine
         self.state_machine.next_state(user_utterance, extracted_slots=new_slots)
@@ -498,11 +404,7 @@ class DialogueManager:
         clean_text, bot_extracted = self._parse_and_strip_slot_update(clean_text)
 
         if bot_extracted:
-            for k, v in bot_extracted.items():
-                for item in v:
-                    if item not in self.extracted_slots.setdefault(k, []):
-                        self.extracted_slots[k].append(item)
-            self.state_machine.update_slots(bot_extracted)
+            merge_bot_slots(bot_extracted, self.extracted_slots, self.state_machine)
 
         clean_text = self.clean_message_text(clean_text)
         origin = "llm"
@@ -569,11 +471,7 @@ class DialogueManager:
 
     def get_full_transcript(self) -> str:
         """Return human-readable conversation transcript."""
-        transcript_lines = []
-        for turn in self.history:
-            role = "Kent-AI" if turn.get("role") == "assistant" else "Patient"
-            transcript_lines.append(f"{role}: {turn.get('content', '')}")
-        return "\n".join(transcript_lines)
+        return format_full_transcript(self.history)
 
     def get_patient_report(self) -> Optional[PatientReport]:
         """Lazily compute patient report if requested and orchestrator is present."""

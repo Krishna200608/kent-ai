@@ -9,9 +9,12 @@ Implements classical printed repertory layout:
 
 from __future__ import annotations
 
+import logging
 from typing import Dict, List, Optional
 
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 from src.dashboard.constants import format_rubric_path, get_rubric_page_label
 from src.dashboard.utils import esc
@@ -80,7 +83,8 @@ def render_classical_totality_matrix(
             continue
         try:
             r_id = int(str(raw_id).replace("rubric_", "").strip())
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as err:
+            logger.debug("Skipping non-integer rubric id '%s': %s", raw_id, err)
             continue
         entries = db.get_remedies(r_id)
         rubric_remedy_map[r_id] = {

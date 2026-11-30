@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.models.ensemble import EnsembleEntity, EnsembleNER
-from src.models.hybrid_pipeline import HybridArbitrationResult, HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridArbitrationResult, HybridPipelineOrchestrator
 from src.pipeline.orchestrator import PatientReport
 
 

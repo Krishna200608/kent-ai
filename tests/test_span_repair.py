@@ -6,7 +6,7 @@ from scripts.score_extraction import StubFragmentNER, load_gold_cases
 from src.chatbot.slot_extractor import extract_slots_clinicalbert
 from src.config import get_inference_config
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.span_repair import repair_spans
 
 

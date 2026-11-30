@@ -6,7 +6,7 @@ import json
 from typing import Any, Dict, List
 
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.modality_rules import extract_modality_and_temporal_spans
 from src.models.postprocess import postprocess_extraction
 from src.models.resolver import SymptomResolver

@@ -15,6 +15,7 @@ import numpy as np
 import torch
 
 from src.config import get_model_config, get_project_root
+from src.models.mock_ner import mock_extract_entities
 
 logger = logging.getLogger("symptom_ner")
 
@@ -424,83 +425,4 @@ class SymptomNER:
 
     def _mock_extract(self, text: str) -> List[Dict[str, Any]]:
         """Deterministic keyword-based entity extraction for testing without fine-tuned weights."""
-        patterns = {
-            "LOC": [
-                "head",
-                "forehead",
-                "temple",
-                "stomach",
-                "chest",
-                "throat",
-                "right side",
-                "left side",
-            ],
-            "SEN": [
-                "throbbing",
-                "burning",
-                "stitching",
-                "pressing",
-                "sharp pain",
-                "dull ache",
-                "heaviness",
-            ],
-            "MOD_AGG": [
-                "worse morning",
-                "worse alone",
-                "worse cold",
-                "worse motion",
-                "worse night",
-                "worse dark",
-            ],
-            "MOD_AMEL": [
-                "better rest",
-                "better pressure",
-                "better fresh air",
-                "better open air",
-                "better warm",
-            ],
-            "TEMP": [
-                "morning",
-                "night",
-                "midnight",
-                "evening",
-                "twilight",
-                "afternoon",
-            ],
-            "MENT": [
-                "anxiety",
-                "fear",
-                "restless",
-                "weeping",
-                "irritable",
-                "absent-minded",
-                "depressed",
-                "grief",
-            ],
-            "CONC": ["nausea", "vertigo", "chills", "sweat", "trembling"],
-        }
-
-        extracted: List[Dict[str, Any]] = []
-        text_lower = text.lower()
-
-        for label, keywords in patterns.items():
-            for kw in keywords:
-                start_idx = 0
-                while True:
-                    idx = text_lower.find(kw, start_idx)
-                    if idx == -1:
-                        break
-                    extracted.append(
-                        {
-                            "text": text[idx : idx + len(kw)],
-                            "label": label,
-                            "start": idx,
-                            "end": idx + len(kw),
-                            "confidence": 0.95,
-                        }
-                    )
-                    start_idx = idx + len(kw)
-
-        # Sort by character start offset
-        extracted.sort(key=lambda e: e["start"])
-        return extracted
+        return mock_extract_entities(text)

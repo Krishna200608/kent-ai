@@ -183,8 +183,8 @@ def clean_llm_json_response(raw_text: str) -> Tuple[Optional[Dict[str, List[str]
         data = json.loads(cleaned)
         if isinstance(data, dict):
             return _normalize_parsed_slots(data), True
-    except json.JSONDecodeError:
-        pass
+    except json.JSONDecodeError as err:
+        logger.debug("Direct LLM JSON parse failed, attempting brace recovery: %s", err)
 
     # 3. Fallback: find outermost curly braces
     start_idx = cleaned.find("{")
@@ -195,8 +195,8 @@ def clean_llm_json_response(raw_text: str) -> Tuple[Optional[Dict[str, List[str]
             data = json.loads(bracketed)
             if isinstance(data, dict):
                 return _normalize_parsed_slots(data), False
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError as err:
+            logger.debug("Bracketed LLM JSON parse failed, attempting regex recovery: %s", err)
 
     # 4. Regex-based key-value recovery fallback
     recovered: Dict[str, List[str]] = {dim: [] for dim in CANONICAL_DIMENSIONS}

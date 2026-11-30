@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from src.config import get_inference_config
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.span_repair import filter_entities_by_confidence
 from src.pipeline.orchestrator import PipelineOrchestrator
 

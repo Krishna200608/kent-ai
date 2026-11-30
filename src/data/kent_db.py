@@ -7,6 +7,7 @@ Repertory rubrics, hierarchical trees, and remedy associations.
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
 import sqlite3
 from pathlib import Path
@@ -19,6 +20,8 @@ from src.data.kent_models import (
     get_connection,
     get_db_path,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class KentDB:
@@ -38,8 +41,8 @@ class KentDB:
                     conn.execute(
                         "CREATE INDEX IF NOT EXISTS idx_rubric_remedies_remedy_id ON rubric_remedies(remedy_id)"
                     )
-        except sqlite3.OperationalError:
-            pass  # Read-only filesystem or locked db
+        except sqlite3.OperationalError as err:
+            logger.debug("Skipping repertory index creation (read-only/locked DB): %s", err)
 
     def connect(self) -> Generator[sqlite3.Connection, None, None]:
         """Open a context-managed read-only connection."""
@@ -416,8 +419,8 @@ def search_rubrics(
                 """
                 cursor.execute(fts_query, [fts_expression] + section_args + [limit, offset])
                 return [dict(row) for row in cursor.fetchall()]
-            except sqlite3.OperationalError:
-                pass  # Fall back to LIKE query
+            except sqlite3.OperationalError as err:
+                logger.debug("FTS5 search failed for '%s', falling back to LIKE: %s", fts_expression, err)
 
         # Fallback LIKE search
         like_term = "%" + query_clean.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

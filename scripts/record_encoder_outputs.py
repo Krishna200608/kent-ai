@@ -22,7 +22,7 @@ if str(_REPO_ROOT) not in sys.path:
 from scripts.score_extraction import ReplayNER, SPLIT_TO_FIXTURE, load_gold_cases
 from src.config import get_project_root
 from src.models.ensemble import EnsembleNER
-from src.models.hybrid_pipeline import HybridPipelineOrchestrator
+from src.pipeline.hybrid_orchestrator import HybridPipelineOrchestrator
 from src.models.symptom_ner import SymptomNER
 
 SUPPORTED_ENGINES = ("biolinkbert", "pubmedbert", "ensemble", "hybrid")

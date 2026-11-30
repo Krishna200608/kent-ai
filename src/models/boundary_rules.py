@@ -6,164 +6,20 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from src.config import get_inference_config
+from src.models.span_constants import (
+    _BARE_NUMBER_WORDS_RE,
+    _DEFAULT_ANATOMICAL_HIERARCHY,
+    _DEFAULT_BARE_TRIGGERS,
+    _DEFAULT_FUNCTION_WORDS,
+    _DURATION_TAIL_RE,
+    LABEL_KEYS as _LABEL_KEYS,
+    _LEADING_BOUNDARY_CONJ_RE,
+    _NON_LOC_PARTICIPLES,
+    _SUBSUMPTION_STOPWORDS,
+    _TRIGGER_STOP_RE,
+)
 from src.models.span_repair import repair_spans
 from src.models.text_rules import split_clinical_clauses
-
-_LABEL_KEYS: Tuple[str, ...] = (
-    "LOC",
-    "SEN",
-    "MOD_AGG",
-    "MOD_AMEL",
-    "CONC",
-    "TEMP",
-    "MENT",
-)
-
-_SUBSUMPTION_STOPWORDS: frozenset[str] = frozenset(
-    {
-        "i",
-        "feel",
-        "am",
-        "of",
-        "to",
-        "the",
-        "a",
-        "an",
-        "with",
-        "at",
-        "in",
-        "for",
-        "about",
-        "by",
-        "from",
-        "on",
-        "when",
-        "it",
-        "is",
-        "are",
-        "was",
-        "be",
-        "being",
-        "my",
-        "me",
-        "and",
-        "or",
-        "over",
-        "around",
-        "that",
-        "as",
-    }
-)
-
-_LEADING_BOUNDARY_CONJ_RE = re.compile(
-    r"^(?:and|but|or|so|then|to|yet|although|though)\b\s*",
-    re.IGNORECASE,
-)
-
-_TRIGGER_STOP_RE = re.compile(
-    r"\b(?:when|whenever|where|while|because|since|although|though|unless|if|until|"
-    r"but|however|so|then|as\s+if)\b|"
-    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the|get|got|feel|felt|have|had|am|was|keep|kept|become|became|start|started|react|try|lack|prefer|rather|don't|didn't)\b|"
-    r"\bi\s+(?:feel|felt|have|had|am|was|get|got|keep|kept|can't|cannot|don't|do)\b",
-    re.IGNORECASE,
-)
-
-_NON_LOC_PARTICIPLES: Set[str] = {
-    "extending",
-    "radiating",
-    "spreading",
-    "moving",
-    "passing",
-    "going",
-    "coming",
-    "lasting",
-    "occurring",
-    "throbbing",
-    "pressing",
-    "aching",
-    "burning",
-    "pulsating",
-    "stabbing",
-}
-
-_BARE_NUMBER_WORDS_RE = re.compile(
-    r"^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})$",
-    re.IGNORECASE,
-)
-
-_DURATION_TAIL_RE = re.compile(
-    r"^(?:\s+(?:to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\s+)?)?(?:hours?|days?|weeks?|months?|years?|minutes?)\b",
-    re.IGNORECASE,
-)
-
-_DEFAULT_FUNCTION_WORDS: Set[str] = {
-    "of",
-    "to",
-    "the",
-    "a",
-    "an",
-    "with",
-    "at",
-    "in",
-    "on",
-    "for",
-    "about",
-    "by",
-    "from",
-    "that",
-    "my",
-    "his",
-    "her",
-    "their",
-    "because",
-    "as",
-    "than",
-    "if",
-    "when",
-    "or",
-    "and",
-    "but",
-    "so",
-}
-
-_DEFAULT_BARE_TRIGGERS: Set[str] = {
-    "afraid",
-    "scared",
-    "frightened",
-    "terrified",
-    "fear",
-    "fearful",
-    "dread",
-    "worry",
-    "worried",
-    "anxious",
-    "apprehensive",
-    "poor",
-    "weak",
-    "low",
-    "blank",
-    "check",
-    "count",
-    "rearrange",
-    "worse",
-    "better",
-    "unable",
-    "can't",
-    "cannot",
-    "bear",
-    "stand",
-    "tolerate",
-    "dislike",
-    "hate",
-}
-
-_DEFAULT_ANATOMICAL_HIERARCHY: Dict[str, List[str]] = {
-    "head": ["forehead", "temple", "temples", "scalp", "occiput", "vertex", "jaw"],
-    "back": ["shoulder blade", "spine", "lumbar"],
-    "eye": ["eyelid", "pupil"],
-    "hand": ["palm", "finger", "wrist", "nail", "nails"],
-    "foot": ["heel", "sole", "ankle", "toe"],
-}
 
 
 def _content_token_set(phrase: str) -> Set[str]:

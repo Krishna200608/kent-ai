@@ -147,7 +147,8 @@ class NERTrainer:
                     continue
                 try:
                     records.append(json.loads(line))
-                except json.JSONDecodeError:
+                except json.JSONDecodeError as err:
+                    logger.warning("Skipping malformed JSONL line %d in %s: %s", idx + 1, path, err)
                     continue
 
         if not records:

@@ -10,8 +10,11 @@ Provides:
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 from src.dashboard.components.busy import busy_slot
 from src.dashboard.constants import (
@@ -277,8 +280,8 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                                             c_instance = ClinicalCase.from_dict(item)
                                             save_case(c_instance)
                                             imported_count += 1
-                                        except Exception:
-                                            pass
+                                        except Exception as err:
+                                            logger.warning("Skipping malformed imported case record: %s", err)
                                     st.toast(f"Successfully imported {imported_count} cases.")
                                     st.rerun()
                 except Exception as err:

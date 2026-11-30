@@ -146,8 +146,8 @@ class SpeechTranscriber:
                 if hasattr(audio_input, "seek"):
                     try:
                         audio_input.seek(0)
-                    except Exception:
-                        pass
+                    except Exception as err:
+                        logger.debug("Could not rewind audio buffer stream: %s", err)
                 fd, tmp_name = tempfile.mkstemp(suffix=suffix)
                 os.close(fd)
                 temp_path = Path(tmp_name)
@@ -210,8 +210,8 @@ class SpeechTranscriber:
             if temp_path is not None and temp_path.exists():
                 try:
                     temp_path.unlink()
-                except OSError:
-                    pass
+                except OSError as err:
+                    logger.debug("Failed to remove temp audio file %s: %s", temp_path, err)
 
     @staticmethod
     def get_span_asr_confidence(result: TranscriptionResult, span_text: str) -> float:

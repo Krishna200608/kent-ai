@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-# Re-export case-generation and resolver prompts from their owning layers
-from src.data.case_prompts import (
-    CASE_GENERATION_SYSTEM_PROMPT,
-    FEW_SHOT_EXAMPLES,
-    build_case_generation_prompt,
-)
+# Re-export resolver prompts from their owning layer
 from src.models.resolver_prompts import (
     RESOLVER_JSON_SCHEMA,
     RESOLVER_SYSTEM_PROMPT,

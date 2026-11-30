@@ -176,8 +176,8 @@ class SymptomResolver:
             if match:
                 try:
                     return json.loads(match.group(1))
-                except Exception:
-                    pass
+                except Exception as err:
+                    logger.debug("Regex JSON recovery failed for resolver output: %s", err)
             return {}
 
     def _mock_resolve(self, transcript: str, raw_entities: Optional[List[Dict[str, Any]]] = None) -> SymptomProfile:
