@@ -44,3 +44,43 @@ labels:
     - "I-TEMP"
     - "B-MENT"
     - "I-MENT"
+
+inference:
+  span_repair:
+    enabled: true
+    max_extend_tokens: 8
+    bare_modifier_max_clause_tokens: 14
+    dangling_end_words:
+      - of
+      - to
+      - the
+      - a
+      - an
+      - with
+      - at
+      - in
+      - for
+      - about
+      - by
+      - from
+      - that
+      - my
+      - his
+      - her
+      - their
+      - because
+    bare_modifier_words:
+      - poor
+      - weak
+      - bad
+      - low
+      - blank
+      - easily
+      - angrier
+      - worse
+      - better
+      - less
+      - more
+      - hard
+      - difficult
+      - unable

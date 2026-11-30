@@ -9,8 +9,10 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, BinaryIO, Dict, List, Optional, Union
 from pathlib import Path
 
+from src.config import get_inference_config
 from src.data.kent_db import KentDB
 from src.models.case import ClinicalCase
+from src.models.span_repair import repair_spans
 from src.models.symptom_ner import SymptomNER
 from src.models.resolver import SymptomProfile, SymptomResolver
 from src.pipeline.case_summarizer import CaseSummarizer
@@ -94,10 +96,16 @@ class PipelineOrchestrator:
             try:
                 raw_entities = self.ner.extract_entities(transcript)
             except Exception as err:
-                logger.warning("NER extraction failed (%s), proceeding with empty entities.", err)
+                logger.warning(
+                    "NER extraction failed (%s), proceeding with empty entities.", err
+                )
                 raw_entities = []
 
-        profile: SymptomProfile = self.resolver.resolve(transcript, raw_entities=raw_entities)
+        repair_cfg = get_inference_config().get("span_repair", {})
+        repaired_entities = repair_spans(transcript, raw_entities, repair_cfg)
+        profile: SymptomProfile = self.resolver.resolve(
+            transcript, raw_entities=repaired_entities
+        )
         return profile
 
     def extract_profile_from_audio(
@@ -128,21 +136,23 @@ class PipelineOrchestrator:
         section_id: Optional[int] = None,
     ) -> PatientReport:
         """Execute end-to-end repertorization on transcript.
-        
+
         Args:
             transcript: Patient symptom description or dialogue transcript.
             patient_id: Unique patient identifier (default auto-generated UUID).
             top_rubrics_per_query: Number of candidate rubrics to retrieve per generated query.
             top_remedies: Number of top candidate remedies to rank.
             section_id: Optional Kent chapter filter (e.g. 1 for MIND).
-            
+
         Returns:
             Structured PatientReport instance.
         """
         pid = patient_id or f"PT-{uuid.uuid4().hex[:8].upper()}"
 
         # 1 & 2. Extract profile (NER + resolver)
-        profile: SymptomProfile = self.extract_profile(transcript, section_id=section_id)
+        profile: SymptomProfile = self.extract_profile(
+            transcript, section_id=section_id
+        )
         queries = profile.get_search_queries()
 
         # 3. Retrieve candidate rubrics across generated queries
@@ -161,7 +171,10 @@ class PipelineOrchestrator:
                         matched_rubrics_dict[r_id] = cand
                     else:
                         # Keep maximum similarity score
-                        if cand["similarity"] > matched_rubrics_dict[r_id]["similarity"]:
+                        if (
+                            cand["similarity"]
+                            > matched_rubrics_dict[r_id]["similarity"]
+                        ):
                             matched_rubrics_dict[r_id] = cand
             except Exception:
                 continue
@@ -240,7 +253,9 @@ class PipelineOrchestrator:
                     if r_id not in matched_rubrics_dict:
                         matched_rubrics_dict[r_id] = cand
                     else:
-                        if cand.get("similarity", 0) > matched_rubrics_dict[r_id].get("similarity", 0):
+                        if cand.get("similarity", 0) > matched_rubrics_dict[r_id].get(
+                            "similarity", 0
+                        ):
                             matched_rubrics_dict[r_id] = cand
             except Exception:
                 continue
@@ -256,7 +271,9 @@ class PipelineOrchestrator:
         all_matched_rubrics.sort(key=lambda x: x.get("similarity", 0.0), reverse=True)
 
         active_rubrics = [r for r in all_matched_rubrics if not r.get("muted")]
-        elim_rubrics = [i for i in (case.eliminatory_rubric_ids or []) if i not in muted_set]
+        elim_rubrics = [
+            i for i in (case.eliminatory_rubric_ids or []) if i not in muted_set
+        ]
 
         # 4. Rank remedies according to case ranking_mode and active eliminatory rubrics
         ranked_remedies = self.ranker.rank(
@@ -268,11 +285,15 @@ class PipelineOrchestrator:
 
         # 5. Synthesize clinical case summary (Physician Brief) if not already generated
         if not getattr(case, "clinical_summary", ""):
-            case.clinical_summary = self.summarizer.generate_summary(case, use_llm=not self.mock_mode)
+            case.clinical_summary = self.summarizer.generate_summary(
+                case, use_llm=not self.mock_mode
+            )
 
         report = PatientReport(
             patient_id=case.case_id,
-            transcript=case.transcript or case.chief_complaint or "Structured clinical intake",
+            transcript=case.transcript
+            or case.chief_complaint
+            or "Structured clinical intake",
             dimensions=dict(case.dimensions),
             matched_rubrics=all_matched_rubrics,
             ranked_remedies=ranked_remedies,
@@ -307,7 +328,9 @@ def rescore_report(
         ranking_mode=case.ranking_mode,
         eliminatory_rubric_ids=elim,
     )
-    if not getattr(report, "clinical_summary", "") and getattr(case, "clinical_summary", ""):
+    if not getattr(report, "clinical_summary", "") and getattr(
+        case, "clinical_summary", ""
+    ):
         report.clinical_summary = getattr(case, "clinical_summary", "")
     case.report_data = report.to_dict()
     return report

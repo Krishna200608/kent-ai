@@ -60,10 +60,6 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
         assert summary["negation_false_positives"] == 0
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Pending WP2: implement span_repair for dangling/modifier spans",
-    )
     def test_wp2_zero_spans_end_in_function_word(self):
         summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
         assert summary["function_word_ending_pct"] == 0.0

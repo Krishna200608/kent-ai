@@ -17,6 +17,8 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 
 from src.chatbot.state_machine import IntakeState
+from src.config import get_inference_config
+from src.models.span_repair import repair_spans
 from src.models.text_rules import (
     has_unnegated_pattern_match,
     is_span_negated,
@@ -28,6 +30,7 @@ try:
 except ImportError:
     import importlib
     import src.config as _config_mod
+
     importlib.reload(_config_mod)
     try:
         from src.config import get_chatbot_config, get_extraction_vocabulary
@@ -36,6 +39,7 @@ except ImportError:
 
         def get_extraction_vocabulary(filepath: Optional[str] = None) -> Dict[str, Any]:
             return load_config("extraction_vocabulary.yaml")
+
 
 logger = logging.getLogger("slot_extractor")
 
@@ -199,12 +203,18 @@ def extract_slots_heuristic(
 
     for c_start, c_end, clause in split_clinical_clauses(text):
         c_low = clause.lower()
-        clause_is_agg = any(has_unnegated_pattern_match(c_low, p) for p in agg_trigger_patterns)
-        clause_is_amel = any(has_unnegated_pattern_match(c_low, p) for p in amel_trigger_patterns)
+        clause_is_agg = any(
+            has_unnegated_pattern_match(c_low, p) for p in agg_trigger_patterns
+        )
+        clause_is_amel = any(
+            has_unnegated_pattern_match(c_low, p) for p in amel_trigger_patterns
+        )
 
         if (clause_is_agg or is_in_modality_state) and not clause_is_amel:
             for agg_term in vocab.get("modality_agg", []):
-                for m in re.finditer(r"\b" + re.escape(agg_term) + r"\b", clause, re.IGNORECASE):
+                for m in re.finditer(
+                    r"\b" + re.escape(agg_term) + r"\b", clause, re.IGNORECASE
+                ):
                     if not is_span_negated(
                         text,
                         agg_term,
@@ -227,12 +237,16 @@ def extract_slots_heuristic(
                 )
                 abs_s = c_start + m_x_worse.start(1)
                 abs_e = c_start + m_x_worse.end(1)
-                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
+                if phrase and not is_span_negated(
+                    text, phrase, span_start=abs_s, span_end=abs_e
+                ):
                     _append_unique(found, "modality_agg", phrase)
 
         if clause_is_amel:
             for amel_term in vocab.get("modality_amel", []):
-                for m in re.finditer(r"\b" + re.escape(amel_term) + r"\b", clause, re.IGNORECASE):
+                for m in re.finditer(
+                    r"\b" + re.escape(amel_term) + r"\b", clause, re.IGNORECASE
+                ):
                     if not is_span_negated(
                         text,
                         amel_term,
@@ -254,7 +268,9 @@ def extract_slots_heuristic(
                 )
                 abs_s = c_start + m_x_better.start(1)
                 abs_e = c_start + m_x_better.end(1)
-                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
+                if phrase and not is_span_negated(
+                    text, phrase, span_start=abs_s, span_end=abs_e
+                ):
                     _append_unique(found, "modality_amel", phrase)
 
     return found
@@ -297,7 +313,9 @@ def extract_slots_clinicalbert(
     }
     found: Dict[str, List[str]] = {}
     try:
-        ner_ents = ner.extract_entities(text)
+        raw_ents = ner.extract_entities(text)
+        repair_cfg = get_inference_config().get("span_repair", {})
+        ner_ents = repair_spans(text, raw_ents, repair_cfg)
         for ent in ner_ents:
             slot_k = lbl_map.get(ent.get("label", "").upper())
             ent_text = ent.get("text", "").strip().lower()
@@ -381,11 +399,21 @@ def extract_slots_llm(
             if not raw_content:
                 return {}
             parsed = json.loads(raw_content)
-            valid_keys = {"location", "sensation", "modality_agg", "modality_amel", "concomitant", "temporal", "mental"}
+            valid_keys = {
+                "location",
+                "sensation",
+                "modality_agg",
+                "modality_amel",
+                "concomitant",
+                "temporal",
+                "mental",
+            }
             found: Dict[str, List[str]] = {}
             for k, vals in parsed.items():
                 if k in valid_keys and isinstance(vals, list):
-                    clean_vals = [str(v).strip().lower() for v in vals if str(v).strip()]
+                    clean_vals = [
+                        str(v).strip().lower() for v in vals if str(v).strip()
+                    ]
                     if clean_vals:
                         found[k] = clean_vals
             return found
@@ -403,28 +431,89 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
     - Performs subsumption deduplication (e.g. keeps 'utterly hopeless', drops redundant 'hopeless' / 'hopelessness').
     """
     if not slots:
-        return {k: [] for k in ["location", "sensation", "modality_agg", "modality_amel", "concomitant", "temporal", "mental"]}
+        return {
+            k: []
+            for k in [
+                "location",
+                "sensation",
+                "modality_agg",
+                "modality_amel",
+                "concomitant",
+                "temporal",
+                "mental",
+            ]
+        }
 
     cleaned: Dict[str, List[str]] = {
         k: [str(item).strip().lower() for item in slots.get(k, []) if str(item).strip()]
-        for k in ["location", "sensation", "modality_agg", "modality_amel", "concomitant", "temporal", "mental"]
+        for k in [
+            "location",
+            "sensation",
+            "modality_agg",
+            "modality_amel",
+            "concomitant",
+            "temporal",
+            "mental",
+        ]
     }
 
     # 1. Conversational stopword removal
     STOPWORDS = {
-        "worse than", "worse than that", "than that", "actually", "it's", "it is",
-        "yes", "no", "yeah", "yep", "not really", "that's it", "nothing else",
-        "i feel", "i have", "patient has", "doctor", "please", "help", "thank you",
-        "everything", "covers it", "all of it", "that is all", "it", "that", "this",
-        "more", "much", "very", "severe", "increasing", "escalating", "terrible", "bad"
+        "worse than",
+        "worse than that",
+        "than that",
+        "actually",
+        "it's",
+        "it is",
+        "yes",
+        "no",
+        "yeah",
+        "yep",
+        "not really",
+        "that's it",
+        "nothing else",
+        "i feel",
+        "i have",
+        "patient has",
+        "doctor",
+        "please",
+        "help",
+        "thank you",
+        "everything",
+        "covers it",
+        "all of it",
+        "that is all",
+        "it",
+        "that",
+        "this",
+        "more",
+        "much",
+        "very",
+        "severe",
+        "increasing",
+        "escalating",
+        "terrible",
+        "bad",
     }
     for k in cleaned:
         cleaned[k] = [v for v in cleaned[k] if v not in STOPWORDS and len(v) >= 2]
 
     # 2. Sensation vs Aggravation & Amelioration vs Aggravation resolution
     SENSATION_INDICATORS = {
-        "sharp", "stab", "stabbing", "stabs", "electric", "throbbing", "pounding",
-        "burning", "splitting", "pulsating", "pulsing", "stitching", "heavy", "tight"
+        "sharp",
+        "stab",
+        "stabbing",
+        "stabs",
+        "electric",
+        "throbbing",
+        "pounding",
+        "burning",
+        "splitting",
+        "pulsating",
+        "pulsing",
+        "stitching",
+        "heavy",
+        "tight",
     }
     _AMEL_MISLABELED_RE = re.compile(
         r"\b(?:better\s+(?:with|from|by|when|after)|reliev\w*\s+by|sooth\w*\s+by|ameliorat\w*)\b",
@@ -432,7 +521,10 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
     )
     filtered_agg: List[str] = []
     for term in cleaned["modality_agg"]:
-        is_sensation = any(re.search(r"\b" + re.escape(si) + r"\b", term) for si in SENSATION_INDICATORS)
+        is_sensation = any(
+            re.search(r"\b" + re.escape(si) + r"\b", term)
+            for si in SENSATION_INDICATORS
+        )
         if is_sensation:
             if term not in cleaned["sensation"]:
                 cleaned["sensation"].append(term)
@@ -444,9 +536,14 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
     cleaned["modality_agg"] = filtered_agg
 
     # 3. 'worse alone' vs 'alone' resolution
-    has_worse_alone = any("worse alone" in a or "alone" in a for a in cleaned["modality_agg"])
+    has_worse_alone = any(
+        "worse alone" in a or "alone" in a for a in cleaned["modality_agg"]
+    )
     if has_worse_alone:
-        if "worse alone" in cleaned["modality_agg"] and "alone" in cleaned["modality_agg"]:
+        if (
+            "worse alone" in cleaned["modality_agg"]
+            and "alone" in cleaned["modality_agg"]
+        ):
             cleaned["modality_agg"].remove("alone")
         if "alone" in cleaned["mental"]:
             cleaned["mental"].remove("alone")
@@ -463,15 +560,21 @@ def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]
         for item in sorted_by_len:
             is_sub = False
             for keeper in pruned:
-                if item in keeper.split() or (item in keeper and len(item) < len(keeper)):
+                if item in keeper.split() or (
+                    item in keeper and len(item) < len(keeper)
+                ):
                     is_sub = True
                     break
                 # Root / morphological stem match (e.g. 'hopelessness' subsumed by 'utterly hopeless')
-                keeper_words = [w for w in re.findall(r"\b\w+\b", keeper) if len(w) >= 4]
+                keeper_words = [
+                    w for w in re.findall(r"\b\w+\b", keeper) if len(w) >= 4
+                ]
                 item_words = [w for w in re.findall(r"\b\w+\b", item) if len(w) >= 4]
                 for kw in keeper_words:
                     for iw in item_words:
-                        if (kw.startswith(iw) or iw.startswith(kw)) and min(len(kw), len(iw)) >= 4:
+                        if (kw.startswith(iw) or iw.startswith(kw)) and min(
+                            len(kw), len(iw)
+                        ) >= 4:
                             is_sub = True
                             break
                     if is_sub:

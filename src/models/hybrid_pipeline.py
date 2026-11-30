@@ -13,10 +13,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, Dict, List, Optional, Union
 
-from src.config import get_project_root
+from src.config import get_inference_config, get_project_root
 from src.models.ensemble import EnsembleNER
 from src.models.llm_dataset import CANONICAL_DIMENSIONS, clean_llm_json_response
 from src.models.resolver import SymptomProfile, SymptomResolver
+from src.models.span_repair import repair_spans
 from src.models.text_rules import is_span_negated
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
 from src.search.ranker import RemedyRanker
@@ -64,7 +65,9 @@ class HybridPipelineOrchestrator:
         self.ensemble = ensemble or EnsembleNER(mock_mode=mock_mode)
 
         # 2. Stage 2: Local LLM Arbitrator or Fallback Resolver
-        self.llm_model_path = Path(llm_model_path or (self.root / "data" / "models" / "qwen_homeoQLoRA"))
+        self.llm_model_path = Path(
+            llm_model_path or (self.root / "data" / "models" / "qwen_homeoQLoRA")
+        )
         self.fallback_resolver = SymptomResolver(mock_mode=mock_mode)
 
         # 3. Downstream Vector Store and Ranker
@@ -99,7 +102,9 @@ class HybridPipelineOrchestrator:
 
         # Attempt live LLM arbitration when enabled and reachable
         if not self.mock_mode and self.fallback_resolver is not None:
-            resolved = self.fallback_resolver.resolve(narrative, raw_entities=candidates)
+            resolved = self.fallback_resolver.resolve(
+                narrative, raw_entities=candidates
+            )
             if getattr(self.fallback_resolver, "last_call_used_llm", False):
                 profile["LOC"] = list(resolved.location)
                 profile["SEN"] = list(resolved.sensation)
@@ -125,7 +130,11 @@ class HybridPipelineOrchestrator:
                 continue
 
             conf = float(c.get("confidence", 0.5))
-            if not c.get("is_unanimous", False) and conf < 0.25 and int(c.get("votes", 1)) <= 1:
+            if (
+                not c.get("is_unanimous", False)
+                and conf < 0.25
+                and int(c.get("votes", 1)) <= 1
+            ):
                 continue
 
             if is_span_negated(
@@ -164,6 +173,8 @@ class HybridPipelineOrchestrator:
         """
         # Stage 1: Mine candidate entities using Encoder Ensemble (< 40ms)
         candidates = self.ensemble.extract_entities(transcript, min_votes=1)
+        repair_cfg = get_inference_config().get("span_repair", {})
+        candidates = repair_spans(transcript, candidates, repair_cfg)
 
         # Stage 2: Contextual Arbitration and Negation Filtering
         arbitration = self.arbitrate_candidates(transcript, candidates)
@@ -234,7 +245,9 @@ class HybridPipelineOrchestrator:
         seen_rubric_ids = set()
 
         for query in search_queries:
-            results = self.vector_store.query(query, top_k=top_rubrics_per_query, section_id=section_id)
+            results = self.vector_store.query(
+                query, top_k=top_rubrics_per_query, section_id=section_id
+            )
             for r in results:
                 rid = r.get("id") or r.get("rubric_id")
                 if rid not in seen_rubric_ids:
