@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 @dataclass
 class TokenSpan:
     """Represents a token and its character offsets in original text."""
+
     token: str
     start: int
     end: int
@@ -22,6 +23,7 @@ class TokenSpan:
 @dataclass
 class EntitySpan:
     """Normalized character entity annotation."""
+
     text: str
     label: str
     start: int
@@ -50,7 +52,7 @@ class BIOTagger:
         allow_unknown_labels: bool = False,
     ) -> None:
         """Initialize tagger with allowed categories.
-        
+
         Args:
             categories: List of symptom categories. Defaults to the 7 Kent dimensions.
             allow_unknown_labels: If True, does not raise error on unknown labels.
@@ -63,10 +65,10 @@ class BIOTagger:
 
     def tokenize_with_offsets(self, text: str) -> List[TokenSpan]:
         """Split text into tokens while preserving exact character offsets.
-        
+
         Args:
             text: Raw input text.
-            
+
         Returns:
             List of TokenSpan objects with token string and character slice [start, end].
         """
@@ -85,11 +87,11 @@ class BIOTagger:
         self, text: str, entity: Dict[str, Any]
     ) -> Optional[EntitySpan]:
         """Verify and repair character offsets if LLM generation drifted slightly.
-        
+
         Args:
             text: Full narrative string.
             entity: Entity dictionary containing 'text', 'label', and optional 'start', 'end'.
-            
+
         Returns:
             Aligned EntitySpan or None if entity text could not be located in narrative.
         """
@@ -106,6 +108,7 @@ class BIOTagger:
 
         start = entity.get("start")
         end = entity.get("end")
+        hint_pos = entity.get("hint_pos", start)
 
         # 1. Check if provided offsets are already exact
         if (
@@ -131,25 +134,51 @@ class BIOTagger:
                     end=real_start + len(ent_text),
                 )
 
-        # 3. Global search for exact substring
-        idx = text.find(ent_text)
-        if idx != -1:
+        # 3. Collect all exact occurrences (choosing closest to hint_pos if given)
+        exact_hits: List[int] = []
+        pos = 0
+        while True:
+            hit = text.find(ent_text, pos)
+            if hit == -1:
+                break
+            exact_hits.append(hit)
+            pos = hit + 1
+        if exact_hits:
+            chosen = (
+                min(exact_hits, key=lambda idx: abs(idx - int(hint_pos)))
+                if isinstance(hint_pos, int)
+                else exact_hits[0]
+            )
             return EntitySpan(
                 text=ent_text,
                 label=label,
-                start=idx,
-                end=idx + len(ent_text),
+                start=chosen,
+                end=chosen + len(ent_text),
             )
 
-        # 4. Case-insensitive fallback search
-        lower_idx = text.lower().find(ent_text.lower())
-        if lower_idx != -1:
-            actual_text = text[lower_idx : lower_idx + len(ent_text)]
+        # 4. Collect all case-insensitive occurrences (closest to hint_pos if given)
+        low_text = text.lower()
+        low_ent = ent_text.lower()
+        ci_hits: List[int] = []
+        pos = 0
+        while True:
+            hit = low_text.find(low_ent, pos)
+            if hit == -1:
+                break
+            ci_hits.append(hit)
+            pos = hit + 1
+        if ci_hits:
+            chosen = (
+                min(ci_hits, key=lambda idx: abs(idx - int(hint_pos)))
+                if isinstance(hint_pos, int)
+                else ci_hits[0]
+            )
+            actual_text = text[chosen : chosen + len(ent_text)]
             return EntitySpan(
                 text=actual_text,
                 label=label,
-                start=lower_idx,
-                end=lower_idx + len(ent_text),
+                start=chosen,
+                end=chosen + len(ent_text),
             )
 
         return None
@@ -158,11 +187,11 @@ class BIOTagger:
         self, text: str, entities: List[Dict[str, Any]]
     ) -> Tuple[List[str], List[str]]:
         """Tokenize text and generate parallel BIO label sequence.
-        
+
         Args:
             text: Narrative clinical sentence or paragraph.
             entities: List of dicts with 'text', 'label', and optional 'start', 'end'.
-            
+
         Returns:
             Tuple of (tokens, bio_tags).
         """
@@ -216,11 +245,11 @@ class BIOTagger:
         self, tokens: List[str], bio_tags: List[str]
     ) -> List[Dict[str, Any]]:
         """Reconstruct entity spans from parallel tokens and BIO tags.
-        
+
         Args:
             tokens: List of token strings.
             bio_tags: List of corresponding BIO tags.
-            
+
         Returns:
             List of dicts with 'text', 'label', 'token_start', 'token_end'.
         """
@@ -232,12 +261,14 @@ class BIOTagger:
         for i, (tok, tag) in enumerate(zip(tokens, bio_tags)):
             if tag.startswith("B-"):
                 if current_label and current_tokens:
-                    spans.append({
-                        "text": " ".join(current_tokens),
-                        "label": current_label,
-                        "token_start": start_idx,
-                        "token_end": i,
-                    })
+                    spans.append(
+                        {
+                            "text": " ".join(current_tokens),
+                            "label": current_label,
+                            "token_start": start_idx,
+                            "token_end": i,
+                        }
+                    )
                 current_label = tag[2:]
                 current_tokens = [tok]
                 start_idx = i
@@ -245,22 +276,26 @@ class BIOTagger:
                 current_tokens.append(tok)
             else:
                 if current_label and current_tokens:
-                    spans.append({
-                        "text": " ".join(current_tokens),
-                        "label": current_label,
-                        "token_start": start_idx,
-                        "token_end": i,
-                    })
+                    spans.append(
+                        {
+                            "text": " ".join(current_tokens),
+                            "label": current_label,
+                            "token_start": start_idx,
+                            "token_end": i,
+                        }
+                    )
                 current_label = None
                 current_tokens = []
 
         if current_label and current_tokens:
-            spans.append({
-                "text": " ".join(current_tokens),
-                "label": current_label,
-                "token_start": start_idx,
-                "token_end": len(tokens),
-            })
+            spans.append(
+                {
+                    "text": " ".join(current_tokens),
+                    "label": current_label,
+                    "token_start": start_idx,
+                    "token_end": len(tokens),
+                }
+            )
 
         return spans
 
@@ -274,7 +309,7 @@ class BIOTagger:
         tag_to_id: Optional[Dict[str, int]] = None,
     ) -> List[int | str]:
         """Align character entity spans with HuggingFace FastTokenizer offset mappings.
-        
+
         Args:
             subword_offsets: List of (start_char, end_char) from tokenizer offset_mapping.
             entities: List of raw entity dicts.
@@ -282,7 +317,7 @@ class BIOTagger:
             ignore_index: PyTorch label ignore index for special tokens (default -100).
             mask_continuation_subwords: If True, set subsequent subwords of an entity to ignore_index.
             tag_to_id: Optional mapping of BIO string tags to integer label IDs.
-            
+
         Returns:
             List of BIO tag strings or integer IDs aligned with subword tokens.
         """

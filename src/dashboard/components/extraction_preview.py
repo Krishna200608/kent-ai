@@ -46,6 +46,12 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
                 clamped_s = max(0, min(s_int, text_len))
                 clamped_e = max(clamped_s, min(e_int, text_len))
                 if clamped_e > clamped_s:
+                    sec_raw = (
+                        sp.get("secondary_codes") or sp.get("secondary_labels") or []
+                    )
+                    sec_codes = [
+                        str(sc).strip().upper() for sc in sec_raw if str(sc).strip()
+                    ]
                     valid_spans.append(
                         {
                             "start": clamped_s,
@@ -53,6 +59,7 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
                             "code": str(
                                 sp.get("code") or sp.get("label") or "DIM"
                             ).upper(),
+                            "secondary_codes": sec_codes,
                         }
                     )
             except (ValueError, TypeError):
@@ -64,11 +71,21 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
     # Sort spans by start asc, end desc
     valid_spans.sort(key=lambda x: (x["start"], -x["end"]))
 
-    # Resolve overlaps greedily (first span wins)
+    # Resolve overlaps greedily (first span wins); merge identical [start, end) multi-label spans
     non_overlapping: List[Dict[str, Any]] = []
     cur_end = 0
     for sp in valid_spans:
-        if sp["start"] >= cur_end:
+        if (
+            non_overlapping
+            and sp["start"] == non_overlapping[-1]["start"]
+            and sp["end"] == non_overlapping[-1]["end"]
+        ):
+            prev = non_overlapping[-1]
+            candidates = [sp["code"], *sp.get("secondary_codes", [])]
+            for cand in candidates:
+                if cand != prev["code"] and cand not in prev["secondary_codes"]:
+                    prev["secondary_codes"].append(cand)
+        elif sp["start"] >= cur_end:
             non_overlapping.append(sp)
             cur_end = sp["end"]
 
@@ -82,9 +99,14 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
         code = esc(sp["code"])
         cls_code = f"mark-{code.lower()}"
         span_content = esc(text[s:e])
+        sec_tags = "".join(
+            f'<span class="mark-tag mark-tag-secondary">{esc(sc)}</span>'
+            for sc in sp.get("secondary_codes", [])
+            if sc != sp["code"]
+        )
         parts.append(
             f'<mark class="dim-mark {cls_code}">{span_content}'
-            f'<span class="mark-tag">{code}</span></mark>'
+            f'<span class="mark-tag">{code}</span>{sec_tags}</mark>'
         )
         last_idx = e
 
@@ -109,6 +131,11 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                         "start": it["start"],
                         "end": it["end"],
                         "code": dim.code,
+                        "secondary_codes": [
+                            str(sc).upper()
+                            for sc in (it.get("secondary_labels") or [])
+                            if str(sc).strip()
+                        ],
                     }
                 )
 
@@ -167,10 +194,10 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                     has_any = True
                     chips_html = []
                     for v in vals:
-                        c_val = conf_map.get(v.strip().lower(), 1.0)
+                        c_val = conf_map.get(v.strip().lower())
                         check_badge = (
                             '<span class="badge-flag-warn">Review</span>'
-                            if c_val < 0.5
+                            if c_val is not None and c_val < 0.5
                             else ""
                         )
                         chips_html.append(
@@ -185,6 +212,14 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
 
             if not has_any:
                 st.caption("No symptom dimensions captured.")
+            elif (
+                case.dimensions.get("mental")
+                and not case.dimensions.get("location")
+                and not case.dimensions.get("sensation")
+            ):
+                st.caption(
+                    "Location / Sensation not mentioned (expected for mind-only)."
+                )
 
             # Negated findings
             negated = meta.get("negated", [])

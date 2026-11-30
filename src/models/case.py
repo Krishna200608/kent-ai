@@ -295,13 +295,16 @@ class ClinicalCase:
         current_items = self.extraction_meta.get("items", {})
         merged_items: Dict[str, List[Dict[str, Any]]] = {}
         target_origin = "voice" if source == "voice" else "text"
+        replaceable_origins = (
+            {"voice"} if source == "voice" else {"text", "rule", "llm", "encoder"}
+        )
 
         for k in CANONICAL_DIMENSIONS:
-            # Preserve existing items from other modalities (manual, chat, or text/voice)
+            # Preserve existing items from manual/chat/other modalities cleanly
             preserved = [
                 it
                 for it in current_items.get(k, [])
-                if it.get("origin") != target_origin
+                if it.get("origin") not in replaceable_origins
             ]
             # Add incoming items (tagging origin cleanly)
             incoming = []

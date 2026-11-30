@@ -21,6 +21,62 @@ if TYPE_CHECKING:
     from src.chatbot.dialogue_manager import DialogueManager
 
 
+def _dim_code_for_key(dim_key: str) -> str:
+    return {
+        "location": "LOC",
+        "sensation": "SEN",
+        "modality_agg": "MOD_AGG",
+        "modality_amel": "MOD_AMEL",
+        "concomitant": "CONC",
+        "temporal": "TEMP",
+        "mental": "MENT",
+    }.get(dim_key, dim_key.upper())
+
+
+def _nearest_clause_hint(clean_text: str, phrase: str, dim_key: str) -> Optional[int]:
+    """Estimate character offset of the clause most relevant to phrase/dimension."""
+    from src.models.text_rules import split_clinical_clauses
+
+    p_low = phrase.strip().lower()
+    dim_cues = {
+        "modality_agg": (
+            "worse",
+            "aggrav",
+            "can't stand",
+            "can't tolerate",
+            "can't bear",
+            "angrier",
+        ),
+        "modality_amel": ("better", "reliev", "sooth", "eas"),
+        "temporal": (
+            "morning",
+            "evening",
+            "dusk",
+            "night",
+            "dark",
+            "midnight",
+            "a.m.",
+            "p.m.",
+            "am",
+            "pm",
+        ),
+        "location": ("pain", "stomach", "head", "temple", "chest", "forehead"),
+        "sensation": ("pain", "burning", "throbbing", "sharp", "ache", "stitching"),
+    }.get(dim_key, ())
+
+    best_pos: Optional[int] = None
+    best_score = -1
+    for c_start, _, clause in split_clinical_clauses(clean_text):
+        c_low = clause.lower()
+        if p_low not in c_low:
+            continue
+        score = sum(1 for cue in dim_cues if cue in c_low)
+        if score > best_score:
+            best_score = score
+            best_pos = c_start + c_low.find(p_low)
+    return best_pos
+
+
 def build_text_extracted_items(
     clean_text: str,
     profile_or_dims: Any,
@@ -28,68 +84,119 @@ def build_text_extracted_items(
     origin: str = "text",
     confidence_overrides: Optional[Dict[str, float]] = None,
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Build Case extraction_meta items with aligned narrative highlight offsets."""
+    """Build Case extraction_meta items carrying direct entity offsets without fake confidence."""
     new_items: Dict[str, List[Dict[str, Any]]] = {k: [] for k in CANONICAL_DIMENSIONS}
-    spans_pool = raw_spans or []
+    spans_pool = [s for s in (raw_spans or []) if isinstance(s, dict)]
     tagger = BIOTagger(allow_unknown_labels=True)
     overrides = confidence_overrides or {}
+    ext_mode = str(getattr(profile_or_dims, "extraction_mode", "") or "").lower()
+    fallback_origin = (
+        "llm" if ext_mode == "llm" else ("voice" if origin == "voice" else "rule")
+    )
 
     for dim_key in CANONICAL_DIMENSIONS:
+        dim_code = _dim_code_for_key(dim_key)
         if isinstance(profile_or_dims, dict):
             dim_vals = profile_or_dims.get(dim_key, []) or []
         else:
             dim_vals = getattr(profile_or_dims, dim_key, []) or []
 
         for val in dim_vals:
-            v_clean = str(val).strip()
+            val_obj = val if isinstance(val, dict) else {"text": str(val)}
+            v_clean = str(val_obj.get("text", "")).strip()
             if not v_clean:
                 continue
             v_low = v_clean.lower()
-            sp = next(
-                (
-                    s
-                    for s in spans_pool
-                    if str(s.get("text", "")).strip().lower() == v_low
-                ),
-                None,
-            )
-            if sp is None:
+            v_start = val_obj.get("start")
+            v_end = val_obj.get("end")
+
+            # 1. Exact text or explicit offset overlap match against arbitrated spans (no loose substring!)
+            sp: Optional[Dict[str, Any]] = None
+            exact_candidates = [
+                s for s in spans_pool if str(s.get("text", "")).strip().lower() == v_low
+            ]
+            if exact_candidates:
                 sp = next(
                     (
                         s
-                        for s in spans_pool
-                        if v_low in str(s.get("text", "")).strip().lower()
-                        or str(s.get("text", "")).strip().lower() in v_low
+                        for s in exact_candidates
+                        if dim_code
+                        in [
+                            str(lb).upper()
+                            for lb in (s.get("labels") or [s.get("label", "")])
+                        ]
                     ),
-                    {},
+                    exact_candidates[0],
                 )
+            elif v_start is not None and v_end is not None:
+                overlap_candidates = [
+                    s
+                    for s in spans_pool
+                    if s.get("start") is not None
+                    and s.get("end") is not None
+                    and max(int(v_start), int(s["start"]))
+                    < min(int(v_end), int(s["end"]))
+                ]
+                if overlap_candidates:
+                    sp = next(
+                        (
+                            s
+                            for s in overlap_candidates
+                            if dim_code
+                            in [
+                                str(lb).upper()
+                                for lb in (s.get("labels") or [s.get("label", "")])
+                            ]
+                        ),
+                        overlap_candidates[0],
+                    )
 
-            start_pos = sp.get("start")
-            end_pos = sp.get("end")
-            if start_pos is None or end_pos is None:
+            start_pos = v_start
+            end_pos = v_end
+            secondary_labels: List[str] = []
+            raw_conf: Optional[float] = None
+            item_origin = fallback_origin
+
+            if sp is not None:
+                if sp.get("start") is not None and sp.get("end") is not None:
+                    start_pos = sp["start"]
+                    end_pos = sp["end"]
+                span_labels = [
+                    str(lb).upper()
+                    for lb in (sp.get("labels") or [sp.get("label", "")])
+                    if str(lb).strip()
+                ]
+                secondary_labels = [lb for lb in span_labels if lb != dim_code]
+                raw_conf_val = (
+                    sp.get("score")
+                    if sp.get("score") is not None
+                    else sp.get("confidence")
+                )
+                if raw_conf_val is not None:
+                    raw_conf = float(raw_conf_val)
+                item_origin = str(sp.get("origin") or origin)
+            else:
+                # 2. Only fall back to align_entity_offsets when no offset span matched (e.g. LLM text)
+                hint = _nearest_clause_hint(clean_text, v_clean, dim_key)
                 aligned = tagger.align_entity_offsets(
-                    clean_text, {"text": v_clean, "label": dim_key}
+                    clean_text,
+                    {"text": v_clean, "label": dim_key, "hint_pos": hint},
                 )
                 if aligned is not None:
                     start_pos = aligned.start
                     end_pos = aligned.end
 
-            raw_conf = (
-                sp.get("score") if sp.get("score") is not None else sp.get("confidence")
-            )
-            item_conf = overrides.get(
-                v_low,
-                float(raw_conf) if raw_conf is not None else 0.90,
-            )
-            new_items[dim_key].append(
-                {
-                    "text": v_clean,
-                    "confidence": float(item_conf),
-                    "start": start_pos,
-                    "end": end_pos,
-                    "origin": origin,
-                }
-            )
+            item_conf: Optional[float] = overrides.get(v_low, raw_conf)
+            item_dict: Dict[str, Any] = {
+                "text": v_clean,
+                "confidence": float(item_conf) if item_conf is not None else None,
+                "start": start_pos,
+                "end": end_pos,
+                "origin": item_origin,
+            }
+            if secondary_labels:
+                item_dict["secondary_labels"] = secondary_labels
+            new_items[dim_key].append(item_dict)
     return new_items
 
 
