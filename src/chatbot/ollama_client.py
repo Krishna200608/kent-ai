@@ -54,6 +54,7 @@ def call_ollama_chat_stream(
         "model": model_name,
         "messages": messages,
         "stream": True,
+        "keep_alive": "10m",
         "options": {
             "temperature": temperature,
             "top_p": 0.9,
@@ -69,7 +70,14 @@ def call_ollama_chat_stream(
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    with opener.open(req, timeout=120) as resp:
+    try:
+        from src.config import get_generation_config
+
+        chat_timeout = float(get_generation_config().get("generation", {}).get("timeout_seconds", 180.0))
+    except Exception:
+        chat_timeout = 180.0
+
+    with opener.open(req, timeout=chat_timeout) as resp:
         for line in resp:
             line_str = line.decode("utf-8").strip()
             if not line_str:

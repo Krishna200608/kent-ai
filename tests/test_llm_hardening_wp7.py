@@ -7,7 +7,7 @@ import urllib.error
 from typing import Any, Dict
 
 from src.chatbot.prompts import RESOLVER_JSON_SCHEMA, RESOLVER_SYSTEM_PROMPT
-from src.chatbot.slot_extractor import extract_slots_llm
+from src.chatbot.slot_extractor import extract_slots_llm, load_llm_extraction_config
 from src.config import get_generation_config
 from src.models.case import ClinicalCase
 from src.models.resolver import SymptomResolver
@@ -175,7 +175,9 @@ class TestWP7LLNHardeningAndVerification:
         monkeypatch.setattr("urllib.request.build_opener", lambda *args: ChatOpener())
         slots = extract_slots_llm(utterance, api_base="http://127.0.0.1:11434", model_name="llama3:8b")
 
-        assert seen_options["timeout"] == 45.0
+        expected_chat_timeout = float(load_llm_extraction_config().get("timeout_seconds", 45.0))
+        assert seen_options["timeout"] == expected_chat_timeout
+        assert seen_options["timeout"] >= 45.0
         assert seen_options["num_predict"] >= 256
         assert "throbbing pain" in slots.get("sensation", [])
         assert "forehead" in slots.get("location", [])

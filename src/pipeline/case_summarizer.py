@@ -26,11 +26,19 @@ class CaseSummarizer:
         self,
         api_base: str = "http://127.0.0.1:11434",
         model_name: str = "llama3:8b",
-        timeout: float = 40.0,
+        timeout: Optional[float] = None,
     ) -> None:
         self.api_base = api_base
         self.model_name = model_name
-        self.timeout = timeout
+        if timeout is None:
+            try:
+                from src.config import get_generation_config
+
+                self.timeout = float(get_generation_config().get("generation", {}).get("timeout_seconds", 120.0))
+            except Exception:
+                self.timeout = 120.0
+        else:
+            self.timeout = float(timeout)
 
     def generate_summary(
         self,
@@ -68,6 +76,7 @@ class CaseSummarizer:
             "model": self.model_name,
             "prompt": prompt,
             "stream": False,
+            "keep_alive": "10m",
             "options": {
                 "temperature": 0.25,
                 "num_predict": 220,
@@ -153,7 +162,7 @@ class CaseSummarizer:
         # Remove markdown quotes or code blocks
         cleaned = re.sub(r"^```(?:markdown)?\s*", "", cleaned)
         cleaned = re.sub(r"\s*```$", "", cleaned)
-        cleaned = cleaned.strip(' "\'\n\r')
+        cleaned = cleaned.strip(" \"'\n\r")
 
         return cleaned
 

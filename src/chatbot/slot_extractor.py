@@ -519,6 +519,7 @@ def extract_slots_llm(
                 {"role": "user", "content": user_msg},
             ],
             "stream": False,
+            "keep_alive": "10m",
             "format": fmt,
             "options": {
                 "temperature": temperature,
