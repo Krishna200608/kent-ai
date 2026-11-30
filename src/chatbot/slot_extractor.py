@@ -18,7 +18,12 @@ from typing import Any, Dict, List, Optional
 
 from src.chatbot.state_machine import IntakeState
 from src.config import get_inference_config
-from src.models.span_repair import repair_spans
+from src.models.postprocess import (
+    _content_token_set,
+    postprocess_extraction,
+    sanitize_dimension_slots,
+    slots_to_entities,
+)
 from src.models.text_rules import (
     has_unnegated_pattern_match,
     is_span_negated,
@@ -396,34 +401,28 @@ def extract_slots_clinicalbert(
     if ner is None or getattr(ner, "mock_mode", False) is True:
         return {}
 
-    lbl_map = {
-        "LOC": "location",
-        "SEN": "sensation",
-        "MOD_AGG": "modality_agg",
-        "MOD_AMEL": "modality_amel",
-        "CONC": "concomitant",
-        "TEMP": "temporal",
-        "MENT": "mental",
-    }
     found: Dict[str, List[str]] = {}
     try:
         raw_ents = ner.extract_entities(text)
         repair_cfg = get_inference_config().get("span_repair", {})
-        ner_ents = repair_spans(text, raw_ents, repair_cfg)
-        for ent in ner_ents:
-            slot_k = lbl_map.get(ent.get("label", "").upper())
-            ent_text = ent.get("text", "").strip().lower()
-            confidence = float(ent.get("confidence", 0.0))
-            if not (slot_k and ent_text and confidence >= conf_threshold):
-                continue
-            if is_span_negated(
-                text,
-                ent_text,
-                span_start=ent.get("start"),
-                span_end=ent.get("end"),
-            ):
-                continue
-            _append_unique(found, slot_k, ent_text)
+        pp = postprocess_extraction(
+            text,
+            raw_ents,
+            mode="chat",
+            repair=True,
+            repair_config=repair_cfg,
+            apply_confidence_floor=True,
+            min_confidence=conf_threshold,
+            multi_vote_bypass=2,
+            inject_modalities=False,
+            apply_concomitant_rule=False,
+            filter_negation=True,
+            sanitize_slots=False,
+            preserve_case=False,
+        )
+        for slot_k, vals in pp.dimensions.items():
+            for val in vals:
+                _append_unique(found, slot_k, val)
     except Exception as err:
         logger.debug("Transformer NER extraction failed (Tier 2): %s", err)
 
@@ -563,199 +562,12 @@ def extract_slots_llm(
         return {}
 
 
-_SUBSUMPTION_STOPWORDS = frozenset(
-    {
-        "of",
-        "to",
-        "the",
-        "a",
-        "an",
-        "with",
-        "at",
-        "in",
-        "for",
-        "about",
-        "by",
-        "from",
-        "on",
-        "when",
-        "it",
-        "is",
-        "are",
-        "was",
-        "be",
-        "being",
-        "my",
-        "me",
-        "and",
-        "or",
-        "over",
-        "around",
-        "that",
-        "as",
-    }
-)
-
-
-def _content_token_set(phrase: str) -> set[str]:
-    """Extract normalized content tokens for strict token-subset subsumption."""
-    raw_toks = re.findall(r"[a-z0-9']+", phrase.lower())
-    content = [t for t in raw_toks if t not in _SUBSUMPTION_STOPWORDS] or raw_toks
-    return {t[:-4] if (t.endswith("ness") and len(t) > 5) else t for t in content}
-
-
 def sanitize_extracted_slots(slots: Dict[str, List[str]]) -> Dict[str, List[str]]:
     """Clean, deduplicate, and resolve cross-dimension conflicts in extracted symptom slots.
 
-    - Drops conversational stopwords & non-symptoms (e.g. 'actually', 'worse than', 'than that').
-    - Resolves sensation vs aggravation conflict (e.g. 'sharp, electric stabs' belongs in sensation, not modality_agg).
-    - Resolves 'worse alone' vs 'alone' conflict (removes 'alone' from mental when 'worse alone' is in modality_agg).
-    - Performs subsumption deduplication (e.g. keeps 'utterly hopeless', drops redundant 'hopeless' / 'hopelessness').
+    Delegates directly to `src.models.postprocess.sanitize_dimension_slots`.
     """
-    if not slots:
-        return {
-            k: []
-            for k in [
-                "location",
-                "sensation",
-                "modality_agg",
-                "modality_amel",
-                "concomitant",
-                "temporal",
-                "mental",
-            ]
-        }
-
-    cleaned: Dict[str, List[str]] = {
-        k: [str(item).strip().lower() for item in slots.get(k, []) if str(item).strip()]
-        for k in [
-            "location",
-            "sensation",
-            "modality_agg",
-            "modality_amel",
-            "concomitant",
-            "temporal",
-            "mental",
-        ]
-    }
-
-    # 1. Conversational stopword removal
-    STOPWORDS = {
-        "worse than",
-        "worse than that",
-        "than that",
-        "actually",
-        "it's",
-        "it is",
-        "yes",
-        "no",
-        "yeah",
-        "yep",
-        "not really",
-        "that's it",
-        "nothing else",
-        "i feel",
-        "i have",
-        "patient has",
-        "doctor",
-        "please",
-        "help",
-        "thank you",
-        "everything",
-        "covers it",
-        "all of it",
-        "that is all",
-        "it",
-        "that",
-        "this",
-        "more",
-        "much",
-        "very",
-        "severe",
-        "increasing",
-        "escalating",
-        "terrible",
-        "bad",
-    }
-    for k in cleaned:
-        cleaned[k] = [v for v in cleaned[k] if v not in STOPWORDS and len(v) >= 2]
-
-    # 2. Sensation vs Aggravation & Amelioration vs Aggravation resolution
-    SENSATION_INDICATORS = {
-        "sharp",
-        "stab",
-        "stabbing",
-        "stabs",
-        "electric",
-        "throbbing",
-        "pounding",
-        "burning",
-        "splitting",
-        "pulsating",
-        "pulsing",
-        "stitching",
-        "heavy",
-        "tight",
-    }
-    _AMEL_MISLABELED_RE = re.compile(
-        r"\b(?:better\s+(?:with|from|by|when|after)|reliev\w*\s+by|sooth\w*\s+by|ameliorat\w*)\b",
-        re.IGNORECASE,
-    )
-    filtered_agg: List[str] = []
-    for term in cleaned["modality_agg"]:
-        is_sensation = any(
-            re.search(r"\b" + re.escape(si) + r"\b", term)
-            for si in SENSATION_INDICATORS
-        )
-        if is_sensation:
-            if term not in cleaned["sensation"]:
-                cleaned["sensation"].append(term)
-        elif _AMEL_MISLABELED_RE.search(term) and "worse" not in term:
-            if term not in cleaned["modality_amel"]:
-                cleaned["modality_amel"].append(term)
-        else:
-            filtered_agg.append(term)
-    cleaned["modality_agg"] = filtered_agg
-
-    # 3. 'worse alone' vs 'alone' resolution
-    has_worse_alone = any(
-        "worse alone" in a or "alone" in a for a in cleaned["modality_agg"]
-    )
-    if has_worse_alone:
-        if (
-            "worse alone" in cleaned["modality_agg"]
-            and "alone" in cleaned["modality_agg"]
-        ):
-            cleaned["modality_agg"].remove("alone")
-        if "alone" in cleaned["mental"]:
-            cleaned["mental"].remove("alone")
-
-    # 4. Token-subset subsumption within the same dimension only
-    # (drop item B iff ALL content tokens of B are present in A)
-    for k in cleaned:
-        unique_vals = list(dict.fromkeys(cleaned[k]))
-        if len(unique_vals) <= 1:
-            cleaned[k] = unique_vals
-            continue
-
-        sorted_by_richness = sorted(
-            unique_vals,
-            key=lambda s: (len(_content_token_set(s)), len(s)),
-            reverse=True,
-        )
-        pruned: List[str] = []
-        pruned_tokens: List[set[str]] = []
-        for item in sorted_by_richness:
-            item_toks = _content_token_set(item)
-            if any(
-                item_toks and item_toks.issubset(k_toks) for k_toks in pruned_tokens
-            ):
-                continue
-            pruned.append(item)
-            pruned_tokens.append(item_toks)
-        cleaned[k] = pruned
-
-    return cleaned
+    return sanitize_dimension_slots(slots, preserve_case=False)
 
 
 def extract_all_slots(
@@ -767,24 +579,19 @@ def extract_all_slots(
     mock_mode: bool = False,
     is_llm_online: bool = False,
 ) -> Dict[str, List[str]]:
-    """Execute the 3-tier extraction pipeline and return newly extracted slots."""
-    new_slots: Dict[str, List[str]] = {}
-
-    def _merge_tier(tier_result: Dict[str, List[str]]) -> None:
-        for k, vals in tier_result.items():
-            for v in vals:
-                v_clean = v.strip().lower()
-                if v_clean and v_clean not in new_slots.setdefault(k, []):
-                    new_slots[k].append(v_clean)
+    """Execute the 3-tier extraction pipeline and return normalized post-processed slots."""
+    combined_entities: List[Dict[str, Any]] = []
 
     # Tier 1: Fast YAML heuristic (<1ms)
     t1 = extract_slots_heuristic(user_utterance, current_state=current_state)
-    _merge_tier(t1)
+    combined_entities.extend(slots_to_entities(user_utterance, t1, origin="rule"))
 
     # Tier 2: Bio_ClinicalBERT NER (~0.5-1.5s)
     if not mock_mode:
         t2 = extract_slots_clinicalbert(user_utterance, orchestrator=orchestrator)
-        _merge_tier(t2)
+        combined_entities.extend(
+            slots_to_entities(user_utterance, t2, origin="encoder")
+        )
 
     # Tier 3: LLaMA 3 zero-shot JSON extraction (~2-4s)
     if not mock_mode and is_llm_online:
@@ -794,11 +601,17 @@ def extract_all_slots(
             model_name=model_name,
             current_state=current_state,
         )
-        filtered_t3: Dict[str, List[str]] = {}
-        for k, vals in t3.items():
-            kept = [v for v in vals if not is_span_negated(user_utterance, v)]
-            if kept:
-                filtered_t3[k] = kept
-        _merge_tier(filtered_t3)
+        combined_entities.extend(slots_to_entities(user_utterance, t3, origin="llm"))
 
-    return sanitize_extracted_slots(new_slots)
+    return postprocess_extraction(
+        user_utterance,
+        combined_entities,
+        mode="chat",
+        repair=False,
+        apply_confidence_floor=False,
+        inject_modalities=False,
+        apply_concomitant_rule=False,
+        filter_negation=True,
+        sanitize_slots=True,
+        preserve_case=False,
+    ).dimensions

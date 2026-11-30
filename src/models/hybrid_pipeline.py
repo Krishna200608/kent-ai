@@ -16,14 +16,8 @@ from typing import Any, BinaryIO, Dict, List, Optional, Union
 from src.config import get_inference_config, get_project_root
 from src.models.ensemble import EnsembleNER
 from src.models.llm_dataset import CANONICAL_DIMENSIONS, clean_llm_json_response
-from src.models.modality_rules import extract_modality_and_temporal_spans
+from src.models.postprocess import postprocess_extraction
 from src.models.resolver import SymptomProfile, SymptomResolver
-from src.models.span_repair import repair_spans
-from src.models.span_rules import (
-    apply_mind_only_concomitant_rule,
-    merge_modality_and_model_spans,
-)
-from src.models.text_rules import is_span_negated
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
 from src.search.ranker import RemedyRanker
 from src.search.vector_store import RubricVectorStore
@@ -127,37 +121,21 @@ class HybridPipelineOrchestrator:
                     arbitration_mode="llm",
                 )
 
-        # Clause- and offset-aware deterministic fallback arbitration
+        # Clause- and offset-aware deterministic fallback arbitration via unified postprocess
         # Keep contested spans visible (contested=True) instead of silently dropping them
         min_conf_floor = float(get_inference_config().get("min_confidence", 0.38))
         for c in candidates:
-            labels = [
-                str(lb).strip().upper()
-                for lb in (c.get("labels") or [c.get("label", "MENT")])
-                if str(lb).strip()
-            ]
-            text = c.get("text", "").strip()
-            if not text or not labels:
+            if not str(c.get("text", "")).strip():
                 continue
-
             conf = float(c.get("confidence", 0.5))
             c["contested"] = bool(
                 c.get("contested", not c.get("is_unanimous", False))
                 or (conf < min_conf_floor and int(c.get("votes", 1)) < 2)
             )
 
-            if is_span_negated(
-                narrative,
-                text,
-                span_start=c.get("start"),
-                span_end=c.get("end"),
-            ):
-                if text not in negated_list:
-                    negated_list.append(text)
-            else:
-                for dim in labels:
-                    if dim in profile and text not in profile[dim]:
-                        profile[dim].append(text)
+        pp = postprocess_extraction(narrative, candidates, mode="arbitrate")
+        profile = pp.to_label_dict()
+        negated_list = pp.negated
 
         return HybridArbitrationResult(
             raw_candidate_entities=candidates,
@@ -202,12 +180,13 @@ class HybridPipelineOrchestrator:
                 not is_unanimous
                 or (conf < cfg_min_conf and int(cand.get("votes", 1)) < 2)
             )
-        candidates = repair_spans(transcript, candidates, repair_cfg)
-        mod_entities = extract_modality_and_temporal_spans(transcript)
-        candidates = merge_modality_and_model_spans(
-            transcript, candidates, mod_entities
-        )
-        candidates = apply_mind_only_concomitant_rule(candidates)
+        candidates = postprocess_extraction(
+            transcript,
+            candidates,
+            mode="hybrid",
+            repair_config=repair_cfg,
+            filter_negation=False,
+        ).entities
 
         # Stage 2: Contextual Arbitration and Negation Filtering
         arbitration = self.arbitrate_candidates(transcript, candidates)

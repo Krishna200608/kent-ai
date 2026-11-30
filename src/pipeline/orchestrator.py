@@ -9,15 +9,9 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, BinaryIO, Dict, List, Optional, Union
 from pathlib import Path
 
-from src.config import get_inference_config
 from src.data.kent_db import KentDB
 from src.models.case import ClinicalCase
-from src.models.modality_rules import extract_modality_and_temporal_spans
-from src.models.span_repair import filter_entities_by_confidence, repair_spans
-from src.models.span_rules import (
-    apply_mind_only_concomitant_rule,
-    merge_modality_and_model_spans,
-)
+from src.models.postprocess import postprocess_extraction
 from src.models.symptom_ner import SymptomNER
 from src.models.resolver import SymptomProfile, SymptomResolver
 from src.pipeline.case_summarizer import CaseSummarizer
@@ -106,21 +100,9 @@ class PipelineOrchestrator:
                 )
                 raw_entities = []
 
-        inf_cfg = get_inference_config()
-        repair_cfg = inf_cfg.get("span_repair", {})
-        repaired_entities = repair_spans(transcript, raw_entities, repair_cfg)
-        filtered_entities = filter_entities_by_confidence(
-            repaired_entities,
-            min_confidence=float(inf_cfg.get("min_confidence", 0.38)),
-            multi_vote_bypass=int(inf_cfg.get("multi_vote_bypass", 2)),
-        )
-        mod_entities = extract_modality_and_temporal_spans(transcript)
-        merged_entities = merge_modality_and_model_spans(
-            transcript, filtered_entities, mod_entities
-        )
-        arbitrated_entities = apply_mind_only_concomitant_rule(merged_entities)
+        pp = postprocess_extraction(transcript, raw_entities, mode="pipeline")
         profile: SymptomProfile = self.resolver.resolve(
-            transcript, raw_entities=arbitrated_entities
+            transcript, raw_entities=pp.entities
         )
         ner_is_real = self.ner is not None and not getattr(self.ner, "mock_mode", True)
         if self.mock_mode:

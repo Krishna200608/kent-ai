@@ -26,10 +26,10 @@ from src.chatbot.prompts import (
 )
 from src.config import get_chromadb_config, get_generation_config
 from src.data.bio_tagger import BIOTagger
+from src.models.postprocess import postprocess_extraction
 from src.models.text_rules import (
     extract_first_sentence,
     find_insight_spans,
-    find_negated_phrases,
     is_span_negated,
 )
 from src.search.query_normalizer import (
@@ -317,57 +317,21 @@ class SymptomResolver:
     def _mock_resolve(
         self, transcript: str, raw_entities: Optional[List[Dict[str, Any]]] = None
     ) -> SymptomProfile:
-        """Rule-based clause- and offset-aware resolution for testing and fallback."""
-        profile = SymptomProfile(
+        """Rule-based clause- and offset-aware resolution via shared postprocess."""
+        pp = postprocess_extraction(transcript, raw_entities or [], mode="arbitrate")
+        dims = pp.dimensions
+        return SymptomProfile(
             chief_complaint=extract_first_sentence(transcript) if transcript else "",
-            raw_entities=raw_entities or [],
+            location=list(dims.get("location", [])),
+            sensation=list(dims.get("sensation", [])),
+            modality_agg=list(dims.get("modality_agg", [])),
+            modality_amel=list(dims.get("modality_amel", [])),
+            concomitant=list(dims.get("concomitant", [])),
+            temporal=list(dims.get("temporal", [])),
+            mental=list(dims.get("mental", [])),
+            negated=list(pp.negated),
+            raw_entities=list(pp.entities),
         )
-
-        negated_phrases = set(find_negated_phrases(transcript))
-
-        if raw_entities:
-            for ent in raw_entities:
-                text = ent.get("text", "").strip()
-                labels = [
-                    str(lb).strip().upper()
-                    for lb in (ent.get("labels") or [ent.get("label", "")])
-                    if str(lb).strip()
-                ]
-                if not text or not labels:
-                    continue
-
-                is_neg = is_span_negated(
-                    transcript,
-                    text,
-                    span_start=ent.get("start"),
-                    span_end=ent.get("end"),
-                )
-                if not is_neg and ent.get("start") is None and negated_phrases:
-                    low = text.lower()
-                    is_neg = any(neg in low or low in neg for neg in negated_phrases)
-
-                if is_neg:
-                    if text not in profile.negated:
-                        profile.negated.append(text)
-                    continue
-
-                for label in labels:
-                    if label == "LOC" and text not in profile.location:
-                        profile.location.append(text)
-                    elif label == "SEN" and text not in profile.sensation:
-                        profile.sensation.append(text)
-                    elif label == "MOD_AGG" and text not in profile.modality_agg:
-                        profile.modality_agg.append(text)
-                    elif label == "MOD_AMEL" and text not in profile.modality_amel:
-                        profile.modality_amel.append(text)
-                    elif label == "CONC" and text not in profile.concomitant:
-                        profile.concomitant.append(text)
-                    elif label == "TEMP" and text not in profile.temporal:
-                        profile.temporal.append(text)
-                    elif label == "MENT" and text not in profile.mental:
-                        profile.mental.append(text)
-
-        return profile
 
     def resolve(
         self,

@@ -105,7 +105,7 @@ def merge_modality_and_model_spans(
 def apply_mind_only_concomitant_rule(
     entities: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Remap CONC -> MENT when no LOC or SEN span exists in the narrative.
+    """Remap CONC -> MENT in mind-only narratives (MENT present and no LOC or SEN).
 
     Concomitants are clinically valid only alongside a physical/other-sphere complaint.
     """
@@ -113,7 +113,8 @@ def apply_mind_only_concomitant_rule(
         return []
 
     has_physical = any(bool(set(_get_labels(ent)) & {"LOC", "SEN"}) for ent in entities)
-    if has_physical:
+    has_mental = any("MENT" in _get_labels(ent) for ent in entities)
+    if has_physical or not has_mental:
         return [dict(ent) for ent in entities]
 
     remapped: List[Dict[str, Any]] = []
