@@ -56,9 +56,6 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         assert "weeping" in neg_low
         assert any("anxious in crowds" in m for m in ment_low)
 
-    @pytest.mark.xfail(
-        strict=True, reason="Pending WP1: remove can't/cannot from _NEGATION_CUE_RE"
-    )
     def test_wp1_case_a_and_c_zero_negation_false_positives(self):
         summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
         assert summary["negation_false_positives"] == 0

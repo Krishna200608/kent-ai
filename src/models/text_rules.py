@@ -6,7 +6,7 @@ import re
 from typing import List, Optional, Tuple
 
 _CLAUSE_SPLIT_RE = re.compile(
-    r"[,;\n!?]+"
+    r"[,;\n!?]+|:(?!\d)"
     r"|(?<!\ba\.m)(?<!\bp\.m)(?<!\ba)(?<!\bp)(?<!\bdr)(?<!\bmr)(?<!\bmrs)(?<!\d)\.(?!m\b|\d)"
     r"|\b(?:but|however|although|except|whereas|while|yet)\b"
     r"|\band\s+(?=(?:worse|better|aggrav\w*|relie\w*|sooth\w*|eas\w*|improv\w*|makes?\s+it\s+(?:worse|better)))",
@@ -20,28 +20,76 @@ _SENTENCE_SPLIT_RE = re.compile(
 )
 
 _NEGATION_CUE_RE = re.compile(
-    r"\b(?:no|not|never|without|denies|denied|deny|free of|neither|nor|"
-    r"absence of|lack of|no sign of|don['’]?t|doesn['’]?t|didn['’]?t|"
-    r"haven['’]?t|hasn['’]?t|isn['’]?t|aren['’]?t|wasn['’]?t|weren['’]?t|"
-    r"won['’]?t|cannot|can['’]?t)\b",
+    r"\b(?:"
+    r"no(?:\s+sign\s+of)?"
+    r"|not\s+(?!(?:only|just|sure|really\s+sure|very\s+(?:much|often))\b)"
+    r"|never"
+    r"|without"
+    r"|denies|denied|deny"
+    r"|free\s+of"
+    r"|neither|nor"
+    r"|absence\s+of|lack\s+of"
+    r"|(?:don['’]?t|doesn['’]?t|didn['’]?t|haven['’]?t|hasn['’]?t)\s+(?:have|had|feel|felt|get|got|experience[sd]?|notice[sd]?)"
+    r"|(?:do|does|did|have|has)\s+not\s+(?:have|had|feel|felt|get|got|experience[sd]?|notice[sd]?)"
+    r"|(?:isn['’]?t|aren['’]?t|wasn['’]?t|weren['’]?t)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Insight / reality-testing qualifiers must never trigger clinical symptom denial.
+_INSIGHT_QUALIFIER_RE = re.compile(
+    r"(?:"
+    r"(?:even\s+)?(?:though|although)\s+i\s+(?:know|knew|realize[sd]?|tell\s+myself|told\s+myself)\b[^.!?;]*"
+    r"|\bi\s+(?:know|knew|realize[sd]?)\s+(?:(?:that\s+)?(?:it['’]?s|it\s+is|that['’]?s|this\s+is)\s+)?"
+    r"(?:irrational|not\s+real|unfounded|silly|foolish|all\s+in\s+my\s+head|just\s+(?:my\s+)?imagination|"
+    r"nothing\s+(?:is|was)\s+there|nobody\s+(?:is|was)\s+there|no\s+one\s+(?:is|was)\s+there)[^.!?;]*"
+    r"|\b(?:logically|rationally|intellectually)\s+i\s+know\b[^.!?;]*"
+    r")",
     re.IGNORECASE,
 )
 
 # Pseudo-negation phrases or scope-terminating shifts inside a clause
-_PSEUDO_NEGATION_RE = re.compile(r"\b(?:not\s+only|not\s+just|no\s+wonder)\b", re.IGNORECASE)
+_PSEUDO_NEGATION_RE = re.compile(
+    r"\b(?:not\s+only|not\s+just|no\s+wonder|not\s+sure|not\s+really\s+sure)\b",
+    re.IGNORECASE,
+)
 _SCOPE_TERMINATOR_RE = re.compile(
-    r"\b(?:only|except|instead|rather|later|now|suddenly)\b"
+    r"\b(?:only|except|instead|rather|later|now|suddenly|but|however|although)\b"
     r"|\b(?:at\s+(?:\d|midnight|noon|night|morning|evening)|in\s+the\s+(?:morning|afternoon|evening|forenoon)|every\s+(?:morning|night|evening|day)|when\b|after\b|before\b)"
-    r"|\band\s+(?:i\s+(?:feel|have|am|noticed|get)|my\s+|there\s+is|it\s+(?:is|feels)|"
+    r"|\band\s+(?:i\s+\w+|my\s+|there\s+is|it\s+(?:is|feels)|"
     r"she\s+(?:has|is|feels)|he\s+(?:has|is|feels))\b",
     re.IGNORECASE,
 )
 
 _MODALITY_NEGATION_PREFIX_RE = re.compile(
     r"\b(?:no|not|never|hardly|barely|without|don['’]?t|doesn['’]?t|didn['’]?t|"
-    r"won['’]?t|can['’]?t|cannot|does\s+not|did\s+not|do\s+not|will\s+not|fails?\s+to)\s*$",
+    r"won['’]?t|(?:can['’]?t|cannot)(?:\s+(?:get|feel|seem|become|stay))?|"
+    r"does\s+not|did\s+not|do\s+not|will\s+not|fails?\s+to)\s*$",
     re.IGNORECASE,
 )
+
+_INTOLERANCE_VERB_RE = re.compile(
+    r"^(?:(?:can['’]?t|cannot)\s+)?(?:stand|tolerate|bear|endure|handle|cope\s+with)\b",
+    re.IGNORECASE,
+)
+
+
+def find_insight_spans(text: str) -> List[Tuple[int, int, str]]:
+    """Detect reality-testing / insight qualifier spans that must not create denials."""
+    if not text:
+        return []
+    spans: List[Tuple[int, int, str]] = []
+    for m in _INSIGHT_QUALIFIER_RE.finditer(text):
+        seg = m.group(0).strip()
+        if not seg:
+            continue
+        lead_ws = len(m.group(0)) - len(m.group(0).lstrip())
+        trail_ws = len(m.group(0)) - len(m.group(0).rstrip())
+        s = m.start() + lead_ws
+        e = m.end() - trail_ws
+        if e > s:
+            spans.append((s, e, text[s:e]))
+    return spans
 
 
 def extract_first_sentence(text: str) -> str:
@@ -82,9 +130,13 @@ def extract_negated_spans(text: str) -> List[Tuple[int, int, str]]:
     """Return character intervals (start, end, substring) within forward negation scope."""
     if not text:
         return []
+    insight_spans = find_insight_spans(text)
     negated_ranges: List[Tuple[int, int, str]] = []
     for c_start, c_end, clause in split_clinical_clauses(text):
         for cue in _NEGATION_CUE_RE.finditer(clause):
+            abs_start = c_start + cue.start()
+            if any(ins_s <= abs_start < ins_e for ins_s, ins_e, _ in insight_spans):
+                continue
             snippet_after = clause[cue.start() :]
             if _PSEUDO_NEGATION_RE.match(snippet_after):
                 continue
@@ -92,7 +144,9 @@ def extract_negated_spans(text: str) -> List[Tuple[int, int, str]]:
             term_match = _SCOPE_TERMINATOR_RE.search(clause, pos=cue.end())
             if term_match:
                 scope_end = c_start + term_match.start()
-            abs_start = c_start + cue.start()
+            for ins_s, _, _ in insight_spans:
+                if abs_start < ins_s < scope_end:
+                    scope_end = ins_s
             if scope_end > abs_start:
                 negated_ranges.append((abs_start, scope_end, text[abs_start:scope_end]))
     return negated_ranges
@@ -132,28 +186,37 @@ def is_span_negated(
         return any(n_s <= span_start and span_start < n_e for n_s, n_e, _ in neg_ranges)
 
     # Without explicit offsets, return True only when EVERY occurrence in text is negated
-    matches = list(re.finditer(r"\b" + re.escape(span_text.strip()) + r"\b", text, re.IGNORECASE))
+    matches = list(
+        re.finditer(r"\b" + re.escape(span_text.strip()) + r"\b", text, re.IGNORECASE)
+    )
     if not matches:
         clean_low = span_text.strip().lower()
-        return all(
-            clean_low in scope_txt.lower()
-            for _, _, scope_txt in neg_ranges
-        ) if neg_ranges and any(clean_low in st.lower() for _, _, st in neg_ranges) else False
+        return (
+            all(clean_low in scope_txt.lower() for _, _, scope_txt in neg_ranges)
+            if neg_ranges and any(clean_low in st.lower() for _, _, st in neg_ranges)
+            else False
+        )
 
     return all(
-        any(n_s <= m.start() < n_e for n_s, n_e, _ in neg_ranges)
-        for m in matches
+        any(n_s <= m.start() < n_e for n_s, n_e, _ in neg_ranges) for m in matches
     )
 
 
 def has_unnegated_pattern_match(text: str, pattern: str) -> bool:
     """Return True if at least one match of pattern inside text is NOT directly negated."""
+    insight_spans = find_insight_spans(text)
     for m in re.finditer(pattern, text, re.IGNORECASE):
-        prefix = text[max(0, m.start() - 24) : m.start()]
+        if any(ins_s <= m.start() < ins_e for ins_s, ins_e, _ in insight_spans):
+            return True
+        if _INTOLERANCE_VERB_RE.match(text[m.start() :]):
+            return True
+        prefix = text[max(0, m.start() - 32) : m.start()]
         if _MODALITY_NEGATION_PREFIX_RE.search(prefix.rstrip()):
             continue
         # Also skip "gives no relief" / "offers no help" forms
-        if re.search(r"\b(?:no|not|without|never)\s+(?:\w+\s+){0,2}$", prefix, re.IGNORECASE):
+        if re.search(
+            r"\b(?:no|not|without|never)\s+(?:\w+\s+){0,2}$", prefix, re.IGNORECASE
+        ):
             continue
         return True
     return False
@@ -163,7 +226,9 @@ def clean_repertory_ocr_text(text: str) -> str:
     """Normalize scanned Kent Repertory rubric paths by repairing OCR glyphs and abbreviations."""
     if not text:
         return ""
-    cleaned = text.replace("’", "'").replace("‘", "'").replace("”", '"').replace("“", '"')
+    cleaned = (
+        text.replace("’", "'").replace("‘", "'").replace("”", '"').replace("“", '"')
+    )
     cleaned = re.sub(r"[®©™¥§¶†‡°•]", " ", cleaned)
     # Restore missing trailing periods on standard Kent time tokens (11 a.m -> 11 a.m.)
     cleaned = re.sub(r"\b([ap]\.m)(?!\.)", r"\1.", cleaned, flags=re.IGNORECASE)
