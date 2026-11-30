@@ -1,0 +1,415 @@
+{
+  "version": "1.0",
+  "jaccard_threshold": 0.5,
+  "cases": [
+    {
+      "id": "dev_01_grief_silent",
+      "description": "Mind-only silent grief and indifference with duration trap, unable positive, and explicit denials.",
+      "mind_only": true,
+      "narrative": "Ever since my sister passed away six months ago, I sit staring at the wall in a deep silent grief, utterly indifferent to invitations or hobbies. I'm unable to sleep past dawn because painful memories rush back, and cheerful music makes me far sadder. I find a bit of relief when walking briskly by myself at sunrise. I have no hallucinations and no suicidal thoughts.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "cheerful music makes me far sadder"
+        ],
+        "MOD_AMEL": [
+          "walking briskly by myself"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "at sunrise"
+        ],
+        "MENT": [
+          "deep silent grief",
+          "utterly indifferent to invitations or hobbies",
+          "unable to sleep past dawn",
+          "painful memories rush back"
+        ],
+        "NEGATED": [
+          "hallucinations",
+          "suicidal thoughts"
+        ]
+      },
+      "optional": {
+        "TEMP": ["past dawn"]
+      },
+      "aliases": {
+        "MOD_AGG": {
+          "cheerful music makes me far sadder": ["cheerful music"]
+        },
+        "MENT": {
+          "deep silent grief": ["silent grief", "grief"],
+          "utterly indifferent to invitations or hobbies": ["indifferent to invitations or hobbies", "indifferent"],
+          "unable to sleep past dawn": ["unable to sleep"]
+        }
+      },
+      "forbidden": {
+        "TEMP": ["six months ago", "six months"],
+        "MENT": ["hallucinations", "suicidal thoughts"]
+      }
+    },
+    {
+      "id": "dev_02_jealousy_suspicion",
+      "description": "Casual spoken jealousy and paranoid delusion with month-name trap and evening clock time.",
+      "mind_only": true,
+      "narrative": "Honestly my jealousy feels out of control since January. Whenever my partner checks his watch, I get furiously suspicious and imagine he is secretly planning to abandon me. I keep checking his coat pockets every evening at seven, and being trapped in a hot muggy elevator makes my panic worse. Stepping outside into cool fresh breeze settles me down, though I have no palpitations and no dizziness.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "hot muggy elevator"
+        ],
+        "MOD_AMEL": [
+          "cool fresh breeze"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "every evening at seven"
+        ],
+        "MENT": [
+          "jealousy feels out of control",
+          "furiously suspicious",
+          "imagine he is secretly planning to abandon me",
+          "keep checking his coat pockets"
+        ],
+        "NEGATED": [
+          "palpitations",
+          "dizziness"
+        ]
+      },
+      "optional": {
+        "MOD_AGG": ["partner checks his watch"],
+        "MENT": ["panic"]
+      },
+      "aliases": {
+        "MOD_AGG": {
+          "hot muggy elevator": ["trapped in a hot muggy elevator makes my panic worse", "being trapped in a hot muggy elevator"]
+        },
+        "MOD_AMEL": {
+          "cool fresh breeze": ["Stepping outside into cool fresh breeze"]
+        },
+        "TEMP": {
+          "every evening at seven": ["evening at seven", "evening"]
+        },
+        "MENT": {
+          "jealousy feels out of control": ["jealousy"],
+          "keep checking his coat pockets": ["checking his coat pockets"]
+        }
+      },
+      "forbidden": {
+        "TEMP": ["since January", "January"],
+        "CONC": ["palpitations", "dizziness"]
+      }
+    },
+    {
+      "id": "dev_03_anger_vertigo_phys_ment",
+      "description": "Physical temple ache with sweating concomitant, touchy anger, and inability positive.",
+      "mind_only": false,
+      "narrative": "My right temple pulses with a fierce hammering ache that flares up badly when I lean forward or hear loud slamming doors, better only when I press a firm cold cloth against it. Every afternoon around three I turn extraordinarily touchy, cursing out loud over minor delays, and I can't hold a calm conversation when frustrated. Sweating breaks out on my neck during these episodes. No nausea and no blurred vision.",
+      "expected": {
+        "LOC": [
+          "right temple"
+        ],
+        "SEN": [
+          "fierce hammering ache"
+        ],
+        "MOD_AGG": [
+          "lean forward",
+          "loud slamming doors"
+        ],
+        "MOD_AMEL": [
+          "press a firm cold cloth"
+        ],
+        "CONC": [
+          "sweating"
+        ],
+        "TEMP": [
+          "Every afternoon around three"
+        ],
+        "MENT": [
+          "extraordinarily touchy",
+          "cursing out loud over minor delays",
+          "can't hold a calm conversation"
+        ],
+        "NEGATED": [
+          "nausea",
+          "blurred vision"
+        ]
+      },
+      "optional": {
+        "LOC": ["neck", "temple"],
+        "MOD_AGG": ["frustrated"]
+      },
+      "aliases": {
+        "LOC": {
+          "right temple": ["temple"]
+        },
+        "SEN": {
+          "fierce hammering ache": ["hammering ache", "pulses with a fierce hammering ache"]
+        },
+        "CONC": {
+          "sweating": ["Sweating breaks out"]
+        },
+        "TEMP": {
+          "Every afternoon around three": ["afternoon around three", "afternoon"]
+        }
+      },
+      "forbidden": {
+        "CONC": ["nausea", "blurred vision"],
+        "NEGATED": ["can't hold a calm conversation"]
+      }
+    },
+    {
+      "id": "dev_04_confusion_indifference_phys_ment",
+      "description": "Physical knee soreness paired with mental fog, word-mixing confusion, and emotional detachment.",
+      "mind_only": false,
+      "narrative": "For three weeks now my knees feel bruised and sore whenever I climb stairs, easing after gentle stretching. What bothers me more is this thick mental fog around noon: I mix up simple words while speaking, stare blankly at my grocery list, and feel strangely detached from my own kids. I can't decide between two shirts in the morning and end up sitting frozen on the bed. No fever and no swelling.",
+      "expected": {
+        "LOC": [
+          "knees"
+        ],
+        "SEN": [
+          "bruised and sore"
+        ],
+        "MOD_AGG": [
+          "climb stairs"
+        ],
+        "MOD_AMEL": [
+          "gentle stretching"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "around noon",
+          "in the morning"
+        ],
+        "MENT": [
+          "thick mental fog",
+          "mix up simple words",
+          "stare blankly",
+          "strangely detached from my own kids",
+          "can't decide between two shirts"
+        ],
+        "NEGATED": [
+          "fever",
+          "swelling"
+        ]
+      },
+      "optional": {},
+      "aliases": {
+        "SEN": {
+          "bruised and sore": ["bruised", "sore"]
+        },
+        "TEMP": {
+          "in the morning": ["morning"],
+          "around noon": ["noon"]
+        },
+        "MENT": {
+          "thick mental fog": ["mental fog"],
+          "strangely detached from my own kids": ["detached", "detached from my own kids"]
+        }
+      },
+      "forbidden": {
+        "TEMP": ["For three weeks now", "three weeks"],
+        "CONC": ["fever", "swelling"]
+      }
+    },
+    {
+      "id": "dev_05_fears_phobias_inability",
+      "description": "Mind-only phobias and anticipatory fears with dusk modality and explicit animal/storm denial.",
+      "mind_only": true,
+      "narrative": "I'm paralyzed by a sudden dread of choking whenever swallowing dry bread, and I get terrified of locked waiting rooms unless a window stays open. I can't ride an escalator anymore because panic overwhelms me, and bright fluorescent lights overwhelm me every dusk. Gentle humming relaxes me slightly, and I have no fear of thunderstorms or dogs.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "swallowing dry bread",
+          "bright fluorescent lights"
+        ],
+        "MOD_AMEL": [
+          "gentle humming"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "every dusk"
+        ],
+        "MENT": [
+          "dread of choking",
+          "terrified of locked waiting rooms",
+          "can't ride an escalator",
+          "panic overwhelms me"
+        ],
+        "NEGATED": [
+          "fear of thunderstorms",
+          "dogs"
+        ]
+      },
+      "optional": {
+        "MOD_AMEL": ["window stays open"]
+      },
+      "aliases": {
+        "TEMP": {
+          "every dusk": ["dusk"]
+        },
+        "NEGATED": {
+          "dogs": ["fear of thunderstorms or dogs"]
+        }
+      },
+      "forbidden": {
+        "MENT": ["fear of thunderstorms"]
+      }
+    },
+    {
+      "id": "dev_06_delusion_paranoia_compulsion",
+      "description": "Persecutory delusion and repetitive washing/unplugging compulsion with figurative 'top of my head' idiom.",
+      "mind_only": true,
+      "narrative": "Right around sunset I suddenly get convinced that my neighbors have bugged the air vents to eavesdrop on my calls, even when I logically realize it sounds absurd. I keep unplugging all the lamps three times in a row and washing the kitchen counter raw until midnight. Talking off the top of my head flusters me, and cold drafts from the hallway make it worse; lukewarm herbal broth calms my nerves. I never feel violent or destructive.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "cold drafts"
+        ],
+        "MOD_AMEL": [
+          "lukewarm herbal broth"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "around sunset",
+          "until midnight"
+        ],
+        "MENT": [
+          "convinced that my neighbors have bugged the air vents",
+          "keep unplugging all the lamps",
+          "washing the kitchen counter",
+          "flusters me"
+        ],
+        "NEGATED": [
+          "violent",
+          "destructive"
+        ]
+      },
+      "optional": {},
+      "aliases": {
+        "MOD_AGG": {
+          "cold drafts": ["cold drafts from the hallway"]
+        },
+        "TEMP": {
+          "around sunset": ["sunset"],
+          "until midnight": ["midnight"]
+        },
+        "MENT": {
+          "keep unplugging all the lamps": ["unplugging all the lamps"]
+        }
+      },
+      "forbidden": {
+        "LOC": ["head", "off the top of my head"],
+        "MENT": ["violent", "destructive"]
+      }
+    },
+    {
+      "id": "dev_07_indifference_hurried_casual",
+      "description": "Spoken-style indifference combined with hurried restlessness, jaw clenching, and negated massage relief.",
+      "mind_only": false,
+      "narrative": "Look doc, honestly I just don't care whether my bills get paid or my phone rings lately, yet inside I feel driven rushing from chore to chore without finishing anything. Every Wednesday before lunch my jaw locks up with a dull bruised pressure from clenching, getting no relief from massage and worse whenever kids shout nearby. Hot steam showers loosen me up fast, though I can't stop fidgeting with my keys.",
+      "expected": {
+        "LOC": [
+          "jaw"
+        ],
+        "SEN": [
+          "dull bruised pressure"
+        ],
+        "MOD_AGG": [
+          "kids shout nearby"
+        ],
+        "MOD_AMEL": [
+          "hot steam showers"
+        ],
+        "CONC": [
+          "clenching"
+        ],
+        "TEMP": [
+          "before lunch"
+        ],
+        "MENT": [
+          "don't care whether my bills get paid",
+          "rushing from chore to chore",
+          "can't stop fidgeting with my keys"
+        ],
+        "NEGATED": [
+          "massage"
+        ]
+      },
+      "optional": {
+        "TEMP": ["Wednesday before lunch"]
+      },
+      "aliases": {
+        "MOD_AMEL": {
+          "hot steam showers": ["steam showers"]
+        },
+        "MENT": {
+          "can't stop fidgeting with my keys": ["fidgeting with my keys"]
+        },
+        "NEGATED": {
+          "massage": ["relief from massage"]
+        }
+      },
+      "forbidden": {
+        "MOD_AMEL": ["massage", "relief from massage"]
+      }
+    },
+    {
+      "id": "dev_08_jealousy_tearful_phys_ment",
+      "description": "Physical shoulder blade stitch paired with tearful sobbing fits, bitter envy, and morning focus deficit.",
+      "mind_only": false,
+      "narrative": "My left shoulder blade has a sharp needle-like stitch after heavy soup, turning much gentler when I bend backward or rest motionless. At the same time I burst into sobbing fits over slight criticism and feel bitter envy toward coworkers who get praised. Early each morning before breakfast I'm irritable and unable to focus on spreadsheets, though open windows ease my restlessness. I have no shortness of breath and no chills.",
+      "expected": {
+        "LOC": [
+          "left shoulder blade"
+        ],
+        "SEN": [
+          "sharp needle-like stitch"
+        ],
+        "MOD_AGG": [
+          "heavy soup",
+          "slight criticism"
+        ],
+        "MOD_AMEL": [
+          "bend backward",
+          "rest motionless",
+          "open windows"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "each morning before breakfast"
+        ],
+        "MENT": [
+          "burst into sobbing fits",
+          "bitter envy toward coworkers",
+          "irritable",
+          "unable to focus on spreadsheets",
+          "restlessness"
+        ],
+        "NEGATED": [
+          "shortness of breath",
+          "chills"
+        ]
+      },
+      "optional": {},
+      "aliases": {
+        "LOC": {
+          "left shoulder blade": ["shoulder blade"]
+        },
+        "SEN": {
+          "sharp needle-like stitch": ["needle-like stitch", "stitch"]
+        },
+        "TEMP": {
+          "each morning before breakfast": ["morning", "morning before breakfast"]
+        }
+      },
+      "forbidden": {
+        "CONC": ["shortness of breath", "chills"]
+      }
+    }
+  ]
+}
