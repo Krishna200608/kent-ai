@@ -49,6 +49,7 @@ inference:
   min_confidence: 0.38
   min_votes: 1
   multi_vote_bypass: 2
+  union_rules: true
   chat_postprocess:
     repair: true
     apply_confidence_floor: true

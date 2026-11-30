@@ -46,19 +46,13 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
                 clamped_s = max(0, min(s_int, text_len))
                 clamped_e = max(clamped_s, min(e_int, text_len))
                 if clamped_e > clamped_s:
-                    sec_raw = (
-                        sp.get("secondary_codes") or sp.get("secondary_labels") or []
-                    )
-                    sec_codes = [
-                        str(sc).strip().upper() for sc in sec_raw if str(sc).strip()
-                    ]
+                    sec_raw = sp.get("secondary_codes") or sp.get("secondary_labels") or []
+                    sec_codes = [str(sc).strip().upper() for sc in sec_raw if str(sc).strip()]
                     valid_spans.append(
                         {
                             "start": clamped_s,
                             "end": clamped_e,
-                            "code": str(
-                                sp.get("code") or sp.get("label") or "DIM"
-                            ).upper(),
+                            "code": str(sp.get("code") or sp.get("label") or "DIM").upper(),
                             "secondary_codes": sec_codes,
                         }
                     )
@@ -75,11 +69,7 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
     non_overlapping: List[Dict[str, Any]] = []
     cur_end = 0
     for sp in valid_spans:
-        if (
-            non_overlapping
-            and sp["start"] == non_overlapping[-1]["start"]
-            and sp["end"] == non_overlapping[-1]["end"]
-        ):
+        if non_overlapping and sp["start"] == non_overlapping[-1]["start"] and sp["end"] == non_overlapping[-1]["end"]:
             prev = non_overlapping[-1]
             candidates = [sp["code"], *sp.get("secondary_codes", [])]
             for cand in candidates:
@@ -105,8 +95,7 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
             if sc != sp["code"]
         )
         parts.append(
-            f'<mark class="dim-mark {cls_code}">{span_content}'
-            f'<span class="mark-tag">{code}</span>{sec_tags}</mark>'
+            f'<mark class="dim-mark {cls_code}">{span_content}' f'<span class="mark-tag">{code}</span>{sec_tags}</mark>'
         )
         last_idx = e
 
@@ -132,9 +121,7 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                         "end": it["end"],
                         "code": dim.code,
                         "secondary_codes": [
-                            str(sc).upper()
-                            for sc in (it.get("secondary_labels") or [])
-                            if str(sc).strip()
+                            str(sc).upper() for sc in (it.get("secondary_labels") or []) if str(sc).strip()
                         ],
                     }
                 )
@@ -149,9 +136,7 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                     <span class="kent-muted">{len(all_spans)} spans</span>
                 </div>
                 """)
-            narrative_html = build_highlighted_narrative_html(
-                case.transcript, all_spans
-            )
+            narrative_html = build_highlighted_narrative_html(case.transcript, all_spans)
             st.html(narrative_html)
 
     with col_right:
@@ -176,32 +161,42 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                 {f'<div class="kent-spacer-sm"></div><div>{mode_badge}</div>' if mode_badge else ''}
                 """)
 
-            # Build confidence lookup
+            # Build confidence and origin lookups
             conf_map: Dict[str, float] = {}
+            origin_map: Dict[str, str] = {}
             for d_key, it_list in items_by_dim.items():
                 for it in it_list:
-                    if (
-                        "text" in it
-                        and "confidence" in it
-                        and it["confidence"] is not None
-                    ):
-                        conf_map[it["text"].strip().lower()] = float(it["confidence"])
+                    txt_k = str(it.get("text", "")).strip().lower()
+                    if not txt_k:
+                        continue
+                    if "confidence" in it and it["confidence"] is not None:
+                        conf_map[txt_k] = float(it["confidence"])
+                    raw_orig = str(it.get("origin") or "").strip().lower()
+                    if raw_orig in {"encoder", "text", "model"}:
+                        origin_map[txt_k] = "model"
+                    elif raw_orig:
+                        origin_map[txt_k] = raw_orig
 
             has_any = False
+            saw_origins: set[str] = set()
             for dim in KENT_DIMENSIONS_ORDERED:
                 vals = case.dimensions.get(dim.key, [])
                 if vals:
                     has_any = True
                     chips_html = []
                     for v in vals:
-                        c_val = conf_map.get(v.strip().lower())
+                        v_low = v.strip().lower()
+                        c_val = conf_map.get(v_low)
+                        orig_val = origin_map.get(v_low, "rule")
+                        saw_origins.add(orig_val)
                         check_badge = (
-                            '<span class="badge-flag-warn">Review</span>'
-                            if c_val is not None and c_val < 0.5
-                            else ""
+                            '<span class="badge-flag-warn">Review</span>' if c_val is not None and c_val < 0.5 else ""
                         )
+                        conf_tip = f"{int(c_val * 100)}%" if c_val is not None else "-"
+                        tip = f"Source: {orig_val} · Confidence: {conf_tip}"
                         chips_html.append(
-                            f'<span class="badge preview-chip {dim.badge_class}">{esc(v)}{check_badge}</span>'
+                            f'<span class="badge preview-chip {dim.badge_class}" '
+                            f'title="{esc(tip)}">{esc(v)}{check_badge}</span>'
                         )
                     st.html(f"""
                         <div class="preview-dim-group">
@@ -212,21 +207,22 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
 
             if not has_any:
                 st.caption("No symptom dimensions captured.")
-            elif (
-                case.dimensions.get("mental")
-                and not case.dimensions.get("location")
-                and not case.dimensions.get("sensation")
-            ):
-                st.caption(
-                    "Location / Sensation not mentioned (expected for mind-only)."
-                )
+            else:
+                if (
+                    case.dimensions.get("mental")
+                    and not case.dimensions.get("location")
+                    and not case.dimensions.get("sensation")
+                ):
+                    st.caption("Location / Sensation not mentioned (expected for mind-only).")
+                if saw_origins:
+                    src_summary = ", ".join(sorted(saw_origins))
+                    st.caption(f"Span sources: {src_summary} (hover chips for details)")
 
             # Negated findings
             negated = meta.get("negated", [])
             if negated:
                 neg_chips = "".join(
-                    f'<span class="badge badge-neg preview-chip">'
-                    f'{get_icon("block", size=11)} {esc(n)}</span>'
+                    f'<span class="badge badge-neg preview-chip">' f'{get_icon("block", size=11)} {esc(n)}</span>'
                     for n in negated
                 )
                 st.html(f"""

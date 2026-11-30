@@ -39,11 +39,11 @@ _NEGATION_CUE_RE = re.compile(
 # Insight / reality-testing qualifiers must never trigger clinical symptom denial.
 _INSIGHT_QUALIFIER_RE = re.compile(
     r"(?:"
-    r"(?:even\s+)?(?:though|although)\s+i\s+(?:know|knew|realize[sd]?|tell\s+myself|told\s+myself)\b[^.!?;]*"
+    r"(?:even\s+)?(?:though|although)\s+i\s+(?:know|knew|realize[sd]?|tell\s+myself|told\s+myself)\b[^,;.!?]*"
     r"|\bi\s+(?:know|knew|realize[sd]?)\s+(?:(?:that\s+)?(?:it['’]?s|it\s+is|that['’]?s|this\s+is)\s+)?"
     r"(?:irrational|not\s+real|unfounded|silly|foolish|all\s+in\s+my\s+head|just\s+(?:my\s+)?imagination|"
-    r"nothing\s+(?:is|was)\s+there|nobody\s+(?:is|was)\s+there|no\s+one\s+(?:is|was)\s+there)[^.!?;]*"
-    r"|\b(?:logically|rationally|intellectually)\s+i\s+know\b[^.!?;]*"
+    r"nothing\s+(?:is|was)\s+there|nobody\s+(?:is|was)\s+there|no\s+one\s+(?:is|was)\s+there)[^,;.!?]*"
+    r"|\b(?:logically|rationally|intellectually)\s+i\s+know\b[^,;.!?]*"
     r")",
     re.IGNORECASE,
 )
@@ -182,11 +182,14 @@ def find_negated_phrases(text: str) -> List[str]:
     """Extract lowercase phrase strings directly governed by clinical negation cues."""
     phrases: List[str] = []
     seen = set()
+    insight_spans = find_insight_spans(text or "")
     pattern = re.compile(
         r"\b(?:no|not|never|without|denies|denied|free of)\s+([a-zA-Z0-9\s\-']+?)(?:[,.]|$|\bbut\b|\band\b|\bor\b)",
         re.IGNORECASE,
     )
     for m in pattern.finditer(text or ""):
+        if any(ins_s <= m.start() < ins_e for ins_s, ins_e, _ in insight_spans):
+            continue
         raw_grp = m.group(1).strip()
         if m.group(0).lower().startswith("without ") and _NON_SYMPTOM_WITHOUT_RE.match(raw_grp):
             continue

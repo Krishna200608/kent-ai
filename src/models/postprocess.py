@@ -18,6 +18,7 @@ from src.models.span_repair import filter_entities_by_confidence, repair_spans
 from src.models.span_rules import (
     apply_mind_only_concomitant_rule,
     merge_modality_and_model_spans,
+    union_model_and_rule_spans,
 )
 from src.models.text_rules import (
     find_negated_phrases,
@@ -308,6 +309,30 @@ def _extend_bare_trigger_forward(
     return _strip_edge_boundaries(text, start, new_end)
 
 
+def _realign_mismatched_offsets(
+    text: str,
+    raw_txt: str,
+    s_val: int,
+    e_val: int,
+) -> Optional[Tuple[int, int]]:
+    """Return verified [start, end) for raw_txt when provided offsets do not match text[start:end]."""
+    s_c = max(0, min(len(text), int(s_val)))
+    e_c = max(s_c, min(len(text), int(e_val)))
+    slice_low = re.sub(r"\s+", " ", text[s_c:e_c]).strip(" ,.;:!?()").lower()
+    raw_low = re.sub(r"\s+", " ", raw_txt).strip(" ,.;:!?()").lower()
+    if not raw_low or slice_low == raw_low:
+        return s_c, e_c
+
+    clean = raw_txt.strip()
+    matches = list(re.finditer(r"\b" + re.escape(clean) + r"\b", text, re.IGNORECASE))
+    if not matches:
+        matches = list(re.finditer(re.escape(clean), text, re.IGNORECASE))
+    if matches:
+        best = min(matches, key=lambda m: abs(m.start() - s_c))
+        return best.start(), best.end()
+    return None
+
+
 def _normalize_span_boundaries(
     text: str,
     entities: List[Dict[str, Any]],
@@ -338,7 +363,13 @@ def _normalize_span_boundaries(
 
         s_val = item.get("start")
         e_val = item.get("end")
-        if s_val is None or e_val is None:
+        if s_val is not None and e_val is not None:
+            aligned = _realign_mismatched_offsets(text, raw_txt, int(s_val), int(e_val))
+            if aligned is not None:
+                s_val, e_val = aligned
+            else:
+                s_val, e_val = None, None
+        else:
             rec = _recover_text_offsets(text, raw_txt)
             if rec is not None:
                 s_val, e_val = rec
@@ -627,7 +658,8 @@ def filter_negated_entities(
     check_global_phrases: bool = False,
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Partition entities into non-negated active spans and unique negated text strings."""
-    negated_phrases = set(find_negated_phrases(text)) if (check_global_phrases and text) else set()
+    raw_negated_phrases = find_negated_phrases(text) if (check_global_phrases and text) else []
+    negated_phrases = set(raw_negated_phrases)
     active: List[Dict[str, Any]] = []
     negated: List[str] = []
     neg_seen: Set[str] = set()
@@ -653,6 +685,16 @@ def filter_negated_entities(
                 negated.append(ent_text)
         else:
             active.append(ent)
+
+    if check_global_phrases and raw_negated_phrases:
+        for neg_phrase in raw_negated_phrases:
+            low_key = str(neg_phrase).strip().lower()
+            if not low_key:
+                continue
+            if any(low_key == k or low_key in k or k in low_key for k in neg_seen):
+                continue
+            neg_seen.add(low_key)
+            negated.append(str(neg_phrase).strip())
 
     return active, negated
 
@@ -743,6 +785,30 @@ class PostprocessResult:
         }
 
 
+def _collect_rule_union_entities(text: str) -> List[Dict[str, Any]]:
+    """Collect F4/F5 rule spans with origin='rule', confidence=0.50, and dual modality labels."""
+    if not text or not text.strip():
+        return []
+    from src.chatbot.slot_extractor import extract_slots_heuristic
+
+    heuristic_slots = extract_slots_heuristic(text)
+    heuristic_ents = slots_to_entities(
+        text,
+        heuristic_slots,
+        origin="rule",
+        default_confidence=0.50,
+    )
+    mod_ents = extract_modality_and_temporal_spans(text)
+    for m in mod_ents:
+        m["origin"] = "rule"
+        m["confidence"] = 0.50
+    merged_rules = merge_modality_and_model_spans(text, heuristic_ents, mod_ents)
+    for ent in merged_rules:
+        ent["origin"] = "rule"
+        ent["confidence"] = 0.50
+    return merged_rules
+
+
 def postprocess_extraction(
     text: str,
     entities: List[Dict[str, Any]],
@@ -755,6 +821,7 @@ def postprocess_extraction(
     apply_confidence_floor: Optional[bool] = None,
     inject_modalities: Optional[bool] = None,
     apply_concomitant_rule: Optional[bool] = None,
+    union_rules: Optional[bool] = None,
     filter_negation: bool = True,
     sanitize_slots: Optional[bool] = None,
     preserve_case: Optional[bool] = None,
@@ -788,15 +855,17 @@ def postprocess_extraction(
 
     inf_cfg = get_inference_config()
     chat_cfg = inf_cfg.get("chat_postprocess", {}) if mode_norm == "chat" else {}
+    cfg_union_rules = bool(inf_cfg.get("union_rules", True))
     defaults = {
-        "pipeline": (True, True, True, True, True, True, True),
-        "hybrid": (True, False, True, True, True, True, False),
-        "arbitrate": (False, False, False, True, True, True, True),
+        "pipeline": (True, True, True, True, cfg_union_rules, True, True, True),
+        "hybrid": (True, False, True, True, cfg_union_rules, True, True, False),
+        "arbitrate": (False, False, False, True, False, True, True, True),
         "chat": (
             bool(chat_cfg.get("repair", True)),
             bool(chat_cfg.get("apply_confidence_floor", True)),
             bool(chat_cfg.get("inject_modalities", True)),
             bool(chat_cfg.get("apply_concomitant_rule", True)),
+            False,
             True,
             False,
             False,
@@ -807,6 +876,7 @@ def postprocess_extraction(
         def_floor,
         def_mod,
         def_conc,
+        def_union,
         def_sanitize,
         def_case,
         def_glob_neg,
@@ -816,6 +886,7 @@ def postprocess_extraction(
     do_floor = def_floor if apply_confidence_floor is None else bool(apply_confidence_floor)
     do_mod = def_mod if inject_modalities is None else bool(inject_modalities)
     do_conc = def_conc if apply_concomitant_rule is None else bool(apply_concomitant_rule)
+    do_union = def_union if union_rules is None else bool(union_rules)
     do_sanitize = def_sanitize if sanitize_slots is None else bool(sanitize_slots)
     do_case = def_case if preserve_case is None else bool(preserve_case)
     do_glob_neg = def_glob_neg if check_global_negation is None else bool(check_global_negation)
@@ -829,15 +900,32 @@ def postprocess_extraction(
     if do_repair:
         working = repair_spans(text, working, eff_repair_cfg)
 
+    dropped_subfloor: List[Dict[str, Any]] = []
     if do_floor:
+        before_floor = list(working)
         working = filter_entities_by_confidence(
             working,
             min_confidence=eff_min_conf,
             multi_vote_bypass=eff_bypass,
         )
+        kept_keys = {(e.get("start"), e.get("end"), str(e.get("label", "")).upper()) for e in working}
+        dropped_subfloor = [
+            e for e in before_floor if (e.get("start"), e.get("end"), str(e.get("label", "")).upper()) not in kept_keys
+        ]
 
-    if do_mod:
+    if do_union:
+        rule_entities = _collect_rule_union_entities(text)
+        working = union_model_and_rule_spans(
+            text,
+            working,
+            rule_entities,
+            min_confidence=eff_min_conf,
+            blocked_spans=dropped_subfloor,
+        )
+    elif do_mod:
         mod_entities = extract_modality_and_temporal_spans(text)
+        for m_ent in mod_entities:
+            m_ent.setdefault("origin", "rule")
         working = merge_modality_and_model_spans(text, working, mod_entities)
 
     if do_conc:

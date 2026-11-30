@@ -522,13 +522,22 @@ lexicons:
     - panic
     - dread
     - anxious
+    - anxiety
     - afraid
     - sad
+    - sadness
+    - guilt
+    - grief
+    - nervous
+    - emotional
     - flusters
   physical_context_cues:
     - pain
     - ache
     - aching
+    - hurt
+    - hurts
+    - hurting
     - throbbing
     - pounding
     - hammering
@@ -545,6 +554,14 @@ lexicons:
     - swollen
     - cramping
     - dizzy
+    - dizziness
+    - nausea
+    - nauseous
+    - vomiting
+    - fever
+    - chills
+    - sweating
+    - fluttering
     - numbness
     - tingling
     - bright light
@@ -560,6 +577,8 @@ lexicons:
     - hands
     - eye
     - eyes
+    - stomach
+    - chest
 
 # =============================================================================
 # LLaMA Structured Slot Extraction (Tier 3)
@@ -697,8 +716,8 @@ idiom_exclusions:
 patterns:
   mental:
     # 1. Emotion lexicon + optional modifier / prepositional or duration complement
-    - '\b(?:deep|silent|utterly|fierce|bitter|sudden|extraordinarily|terribly|very|strangely|completely)\s+(?:silent\s+)?(?:grief|sad|sadness|sadder|ashamed|guilty|embarrassed|short-tempered|touchy|impatient|irritable|irritated|angry|angrier|jealous|envious|envy|suspicious|withdrawn|indifferent|detached|hopeless|fearful|anxious|worried|tearful|panic|flustered|restless|frustrated|mental\s+fog|touchy|envious|nervous)(?:\s+(?:over|about|at|with|to|toward|for)\s+[^,.;:!?]+?)?(?=\s+\b(?:when|whenever|because|since|unless|even|then|but|although|while|and\s+(?:i|it|feel|am|end))\b|[,.;:!?]|$)'
-    - '\b(?:irritable|short-tempered|angry|irritated|ashamed|guilty|embarrassed|jealous|envious|envy|indifferent|detached|weeping|sobbing|crying|worried|anxious|apprehensive)\s+(?:over|at|with|to|from|toward|about|for)\s+[^,.;:!?]+?(?=\s+\b(?:when|whenever|because|since|unless|even|then|but|although|while|and\s+(?:i|it|feel|am))\b|[,.;:!?]|$)'
+    - '\b(?:deep|silent|utterly|fierce|bitter|sudden|extraordinarily|terribly|very|strangely|completely)\s+(?:silent\s+)?(?:grief|sad|sadness|sadder|ashamed|guilty|embarrassed|short-tempered|touchy|impatient|irritable|irritated|angry|angrier|jealous|envious|envy|suspicious|withdrawn|indifferent|detached|hopeless|fearful|anxious|worried|tearful|panic|flustered|restless|frustrated|mental\s+fog|touchy|envious|nervous)(?:\s+(?:over|about|at|with|to|toward|for)\s+(?!dizziness|nausea|vomiting|fever|pain\b)[^,.;:!?]+?)?(?=\s+\b(?:when|whenever|because|since|unless|even|then|but|although|while|and\s+(?:i|it|feel|am|end|fear))\b|[,.;:!?]|$)'
+    - '\b(?:irritable|short-tempered|angry|irritated|ashamed|guilty|embarrassed|jealous|envious|envy|indifferent|detached|weeping|sobbing|crying|worried|anxious|apprehensive)\s+(?:over|at|with|to|from|toward|about|for)\s+(?!dizziness|nausea|vomiting|fever|pain\b)[^,.;:!?]+?(?=\s+\b(?:when|whenever|because|since|unless|even|then|but|although|while|and\s+(?:i|it|feel|am))\b|[,.;:!?]|$)'
     - '\b(?:sad|depressed|anxious|irritable|tearful|miserable|nervous|restless)\s+(?:all|every)\s+(?:day|days|night|evening|morning)\b'
     - '\b(?:sad|depressed|anxious|irritable|tearful|miserable|nervous|restless)\s+for\s+(?:hours|days|months)\b'
     - '\b(?:feel(?:s|ing)?|get(?:s|ting)?|turn(?:s|ing)?)\s+(?:(?:furiously|extraordinarily|bitterly|strangely)\s+)?(?:guilty|ashamed|embarrassed|short-tempered|touchy|irritable|irritated|angrier|more\s+irritated|withdrawn|detached|suspicious|sad|depressed|anxious|driven)(?:\s+(?:about|with|toward|over)\s+[^,.;:!?]+?)?(?=\s+\b(?:when|whenever|because|even|then|but|rushing)\b|[,.;:!?]|$)'
@@ -706,7 +725,7 @@ patterns:
     - '\b(?:burst(?:s|ing)?)\s+into\s+(?:sobbing|crying|tears)(?:\s+fits)?(?:\s+(?:over|at)\s+[^,.;:!?]+?)?(?=\s+\b(?:and|but|when)\b|[,.;:!?]|$)'
     - '\b(?:jealousy|panic|anxiety|grief)\s+(?:feels\s+out\s+of\s+control|overwhelms\s+me)\b|\bbitter\s+envy(?:\s+toward\s+[a-z]+)?\b|\banticipatory\s+anxiety\b'
     # 2. Fear / aversion frame (cue + clause-bounded complement)
-    - '\b(?:afraid|scared|frightened|terrified|fearful|fear|dread)\s+(?:(?:of|about|that)\s+)?(?:(?:going|being|dying|failing|something|choking|locked|evil|dark|darkness|the|anything)[^,.;:!?]*?|[a-z]+ing[^,.;:!?]*?)(?=\s+\b(?:and\s+of|when|whenever|because|since|unless|although|though|even|but|however|so|and\s+(?:i|it|they|i[''’]?m))\b|[,.;:!?]|$)'
+    - '\b(?:afraid|scared|frightened|terrified|fearful|fear|dread)\s+(?:(?:of|about|that)\s+)?(?:(?:going|being|dying|failing|something|choking|locked|evil|dark|darkness|the|anything)[^,.;:!?]*?|[a-z]+ing[^,.;:!?]*?)(?=\s+\b(?:and\s+(?:of|fear|afraid|scared|frightened|terrified|dread)|when|whenever|because|since|unless|although|though|even|but|however|so|and\s+(?:i|it|they|i[''’]?m))\b|[,.;:!?]|$)'
     - '\bof\s+being\s+exposed(?:\s+as\s+incompetent)?\b'
     # 3. Inability / aversion positive symptoms (not negation)
     - '\b(?:can[''’]?t|cannot|unable\s+to|couldn[''’]?t)\s+(?:sleep|concentrate|focus|sit\s+still|relax|decide|hold|stop\s+[a-z]+ing|ride|shed)[^,.;:!?]*?(?=\s+\b(?:because|when|whenever|before\s+\d|unless|although|though|even|and\s+(?:end|i|it|everything)|but)\b|[,.;:!?]|$)'
