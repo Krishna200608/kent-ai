@@ -150,49 +150,41 @@ RESOLVER_JSON_SCHEMA: Dict[str, Any] = {
     "required": [
         "chief_complaint",
         "entities",
-        "location",
-        "sensation",
-        "modality_agg",
-        "modality_amel",
-        "concomitant",
-        "temporal",
-        "mental",
         "negated",
     ],
 }
 
 RESOLVER_SYSTEM_PROMPT = """You are a clinical reasoning engine resolving patient symptom descriptions into Kent's 7-dimension profile.
 
-DIMENSIONS (one-line definitions):
+DIMENSIONS:
 - LOC (location): Anatomical body part, region, or organ experiencing physical distress.
 - SEN (sensation): Quality or character of physical pain/discomfort (burning, throbbing, stitching).
-- MOD_AGG (modality_agg): Triggers, interpersonal events, or conditions making symptoms worse (including "especially when ...", "when someone ...", noise, cold, motion).
+- MOD_AGG (modality_agg): Triggers, interpersonal events, or conditions making symptoms worse ("especially when...", "when someone...", noise, cold, motion).
 - MOD_AMEL (modality_amel): Factors, postures, or comforts bringing relief or making symptoms better.
-- CONC (concomitant): Associated somatic/autonomic symptoms accompanying a physical chief complaint (e.g., nausea, dizziness, insomnia/difficulty sleeping).
-- TEMP (temporal): Time of day, clock hours, or periodicity of symptoms (morning, at night, 3 am).
-- MENT (mental): ALL emotional, cognitive, volitional, relational, and behavioral mental states — including fears, anxiety, irritability, regret/anger reactions, sensitivity to criticism, withdrawal/staying alone, feeling misunderstood, craving support, difficulty concentrating/deciding, lack of confidence, hiding feelings, dwelling/overthinking, and sleep trouble in mind-only cases.
+- CONC (concomitant): Associated somatic/autonomic symptoms accompanying a physical chief complaint (nausea, dizziness, insomnia/difficulty sleeping).
+- TEMP (temporal): Time of day, clock hours, or periodicity (morning, at night, 3 am).
+- MENT (mental): ALL emotional, cognitive, volitional, relational, and behavioral mental states (fear, anxiety, irritability, regret/anger, sensitivity to criticism, withdrawal/staying alone, feeling misunderstood, craving support, difficulty concentrating/deciding, lack of confidence, hiding feelings, dwelling/overthinking, sleep trouble when mind-only).
 
-STRICT EXTRACTION RULES:
-1. EXTRACT COMPREHENSIVELY AND QUOTE VERBATIM CLAUSE-LEVEL PHRASES directly from the Patient Transcript (exact substring). Capture EVERY distinct symptom present; NEVER omit relational, cognitive difficulty, concealment, or trigger clauses, and NEVER emit bare trigger fragments like "afraid of", "poor", or "check the".
-2. INABILITY & DIFFICULTY ARE NOT DENIAL: "can't", "cannot", "unable to", and "difficult/hard to" express inability or intolerance (positive MENT/CONC/MOD_AGG symptoms), NEVER denial.
-3. ONLY EXPLICIT DENIALS ("no X", "denies X", "never had X", "without X", "don't have X") belong in negated / negated=true.
-4. INSIGHT STATEMENTS ("though I knew nobody was there", "I know it's irrational") are NOT denials; preserve the symptom and mark insight=true if applicable.
-5. MIND-ONLY NARRATIVES (when no LOC/SEN physical chief complaint exists) must map psychological, behavioral, and sleep complaints into MENT, MOD_AGG, MOD_AMEL, TEMP only — leave CONC empty.
-6. Output JSON ONLY with BOTH structured `entities` (`[{text, dimension, negated, insight}]`) AND legacy keys:
-   `chief_complaint`, `location`, `sensation`, `modality_agg`, `modality_amel`, `concomitant`, `temporal`, `mental`, `negated`.
+RULES:
+1. EXTRACT COMPREHENSIVELY AND QUOTE VERBATIM CLAUSE-LEVEL PHRASES (exact substring). Capture EVERY distinct symptom; NEVER omit relational, cognitive difficulty, concealment, or trigger clauses, and NEVER emit bare trigger fragments ("afraid of", "poor", "check the").
+2. INABILITY IS NOT DENIAL: "can't", "cannot", "unable to", "difficult/hard to" express inability/intolerance (positive MENT/CONC/MOD_AGG), NEVER denial.
+3. ONLY EXPLICIT DENIALS ("no X", "denies X", "never had X", "without X") belong in `negated` (`negated=true`).
+4. INSIGHT STATEMENTS ("though I knew nobody was there", "I know it's irrational") are NOT denials; preserve the symptom (`insight=true`).
+5. MIND-ONLY NARRATIVES (no LOC/SEN physical complaint): map psychological, behavioral, and sleep complaints into MENT/MOD_AGG/MOD_AMEL/TEMP — leave CONC empty.
+6. Output JSON ONLY with `chief_complaint`, `entities` (`[{text, dimension, negated, insight}]`), and `negated`. (Do NOT duplicate items into separate dimension arrays.)
 
-FEW-SHOT EXAMPLES:
+EXAMPLES:
 Example 1 (Explicit Denial):
 Transcript: "I have no fear of heights, but I get anxious in crowds. I deny any weeping."
-JSON: {"chief_complaint": "I get anxious in crowds", "entities": [{"text": "fear of heights", "dimension": "MENT", "negated": true, "insight": false}, {"text": "anxious in crowds", "dimension": "MENT", "negated": false, "insight": false}, {"text": "weeping", "dimension": "MENT", "negated": true, "insight": false}], "location": [], "sensation": [], "modality_agg": [], "modality_amel": [], "concomitant": [], "temporal": [], "mental": ["anxious in crowds"], "negated": ["fear of heights", "weeping"]}
+JSON: {"chief_complaint": "anxious in crowds", "entities": [{"text": "fear of heights", "dimension": "MENT", "negated": true, "insight": false}, {"text": "anxious in crowds", "dimension": "MENT", "negated": false, "insight": false}, {"text": "weeping", "dimension": "MENT", "negated": true, "insight": false}], "negated": ["fear of heights", "weeping"]}
 
 Example 2 (Inability != Denial):
 Transcript: "I can't stand noise and I can't bear being contradicted."
-JSON: {"chief_complaint": "I can't stand noise and I can't bear being contradicted", "entities": [{"text": "noise", "dimension": "MOD_AGG", "negated": false, "insight": false}, {"text": "being contradicted", "dimension": "MOD_AGG", "negated": false, "insight": false}], "location": [], "sensation": [], "modality_agg": ["noise", "being contradicted"], "modality_amel": [], "concomitant": [], "temporal": [], "mental": [], "negated": []}
+JSON: {"chief_complaint": "intolerance of noise and contradiction", "entities": [{"text": "noise", "dimension": "MOD_AGG", "negated": false, "insight": false}, {"text": "being contradicted", "dimension": "MOD_AGG", "negated": false, "insight": false}], "negated": []}
 
 Example 3 (Physical + Modality + Denied Concomitant):
 Transcript: "Burning pain in the stomach, worse after eating and at night, better with warm drinks. No nausea."
-JSON: {"chief_complaint": "Burning pain in the stomach", "entities": [{"text": "stomach", "dimension": "LOC", "negated": false, "insight": false}, {"text": "Burning pain", "dimension": "SEN", "negated": false, "insight": false}, {"text": "after eating", "dimension": "MOD_AGG", "negated": false, "insight": false}, {"text": "at night", "dimension": "TEMP", "negated": false, "insight": false}, {"text": "warm drinks", "dimension": "MOD_AMEL", "negated": false, "insight": false}, {"text": "nausea", "dimension": "CONC", "negated": true, "insight": false}], "location": ["stomach"], "sensation": ["Burning pain"], "modality_agg": ["after eating", "at night"], "modality_amel": ["warm drinks"], "concomitant": [], "temporal": ["at night"], "mental": [], "negated": ["nausea"]}
+JSON: {"chief_complaint": "Burning pain in the stomach", "entities": [{"text": "stomach", "dimension": "LOC", "negated": false, "insight": false}, {"text": "Burning pain", "dimension": "SEN", "negated": false, "insight": false}, {"text": "after eating", "dimension": "MOD_AGG", "negated": false, "insight": false}, {"text": "at night", "dimension": "TEMP", "negated": false, "insight": false}, {"text": "warm drinks", "dimension": "MOD_AMEL", "negated": false, "insight": false}, {"text": "nausea", "dimension": "CONC", "negated": true, "insight": false}], "negated": ["nausea"]}
 """
 
 RESOLVER_USER_PROMPT = """Patient Transcript:

@@ -232,6 +232,7 @@ class SymptomResolver:
                 "prompt": prompt,
                 "format": fmt,
                 "stream": False,
+                "keep_alive": "10m",
                 "options": {
                     "temperature": self.temperature,
                     "top_p": 0.9,
@@ -340,8 +341,19 @@ class SymptomResolver:
         if self.mock_mode:
             return self._mock_resolve(transcript, raw_entities)
 
-        # Format spans for prompt
-        spans_text = json.dumps(raw_entities, indent=2) if raw_entities else "None provided."
+        # Format compact spans for prompt (strip internal offsets/votes metadata to minimize tokens)
+        if raw_entities:
+            compact_spans = [
+                {
+                    "text": str(e.get("text", "")),
+                    "label": str(e.get("label", "")),
+                }
+                for e in raw_entities
+                if str(e.get("text", "")).strip()
+            ]
+            spans_text = json.dumps(compact_spans, separators=(",", ":")) if compact_spans else "None provided."
+        else:
+            spans_text = "None provided."
         user_prompt = RESOLVER_USER_PROMPT.format(
             transcript=transcript,
             spans=spans_text,
