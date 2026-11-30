@@ -1,7 +1,7 @@
 # Kent-AI — Data Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 19,732 MIND Cases, 74,513 Rubrics Vectorized, 679 Remedies, Quarantined DeBERTa NaN Weights & Clean OCR Normalization)
+> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 19,732 MIND Cases, 74,513 Rubrics Vectorized, 679 Remedies, 322 Passed / 4 GPU-Replay Skipped Tests across 46 Modules)
 
 ---
 
@@ -341,6 +341,15 @@ Each line in `mind_cases.jsonl`, `train.jsonl`, `val.jsonl`, and `test.jsonl` is
 | `data/processed/train.jsonl` | 15,786 cases | 80% training split for Bio_ClinicalBERT HomeoNER (80,049 entities) | Trained 8 epochs on RTX 5000 Ada; Eval Accuracy 83.04%, restored best epoch 5 |
 | `data/processed/val.jsonl` | 1,973 cases | 10% validation split for model selection & early stopping (9,850 entities) | Early stopping triggered at Epoch 8 (patience=3) |
 | `data/processed/test.jsonl` | 1,973 cases | 10% held-out test split for academic benchmarking (9,955 entities) | Evaluated via `scripts/evaluate.py` (`docs/Evaluation/test_benchmark_results.md`) |
+
+### Clinical Narrative Evaluation Fixtures & Replay Artifacts (Phase 25–26)
+
+| Artifact Path | Records / Scope | Purpose & Anti-Overfitting Role |
+|---|---|---|
+| `tests/fixtures/extraction_gold.json` | 4 cases (`case_a`–`case_d`) | Sanity regression fixture covering mind-only, denials, `can't` inability & physical pain |
+| `tests/fixtures/extraction_dev.json` | 8 cases (`dev_01`–`dev_08`) | Open development tuning fixture (grief, jealousy, anger, compulsions, delusions, fears, confusion, indifference) |
+| `tests/fixtures/extraction_heldout.json` | 4 cases (`H1`–`H4`) | Sealed held-out evaluation & CI gate fixture (`tests/test_no_heldout_leakage.py` blocks 3+ word leaks) |
+| `tests/fixtures/encoder_replays/<engine>.json` | Optional GPU recordings | Deterministic SHA-256 hash-keyed raw entity dumps recorded via `scripts/record_encoder_outputs.py` (`biolinkbert`, `pubmedbert`, `ensemble`, `hybrid`); offline CI skips cleanly when absent |
 
 ---
 

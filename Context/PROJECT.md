@@ -1,7 +1,7 @@
 # Kent-AI — Project Context
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Tests Passing across 40 Modules, 0 Errors)
+> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 322 Passed, 4 GPU-Replay Skipped across 46 Modules, 0 Failures)
 
 ---
 
@@ -90,6 +90,7 @@ It takes a patient's natural-language symptom description, extracts structured c
 | 23 | 7-Dimension Text & Speech Extraction Overhaul (P0 + P1 + P2) & Metrics Sync | ✅ Complete (Sliding-window chunking, word snapping, NaN guard & DeBERTa exclusion, word softmax Ensemble voting, clause negation/modality split, cooldown Ollama retry, intake metadata sync, `faster-whisper` Voice Dictation pipeline, eval retrieval path fix, verified N=1,973 metrics sync; 234 tests passing across 26 modules) | 43 |
 | 24 | Clinical Paper UI Redesign & Accessibility System | ✅ Complete (Centralized `tokens.py` + `theme.css` Light `#FAF8F4` default & Dark toggle, Lucide Base64 `<img>` icons, reduced header/stepper/case-bar chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py`; 238 tests passing across 27 modules) | — |
 | 25 | Extraction Pipeline Hardening & Consolidation (`WP0`–`WP11`) | ✅ Complete (Gold harness & scorer, inability/`can't` & insight scoping, `span_repair.py`, confidence/vote gating, `modality_rules.py` + `span_rules.py` dual labels & mind-only `CONC->MENT`, strict subset sanitizer, idiom exclusions, LLM schema/prompt hardening & transcript verification, `query_normalizer.py` rubric phrase normalization, UI offset/confidence/secondary-tag fixes, read-only training audit `audit_span_quality.py`, unified `postprocess.py`; 290 tests passing across 40 modules) | — |
+| 26 | Extraction Generalization & Honest Benchmarking (`F0`–`F8`) | ✅ Complete (`[tool.black]` line-length=120; 8-case dev + 4-case sealed held-out fixtures & zero-3-gram leakage test; non-circular `score_extraction.py` + GPU `record_encoder_outputs.py` replay harness; unified `chat_postprocess`, `enforce_boundary_invariant`, generalized lexicon/modality/idiom rules, `union_rules` with `origin` tooltips & global negation sync, 13 CI gates passing across `gold`/`dev`/`heldout`; 322 passed, 4 GPU-replay skipped across 46 modules) | — |
 
 Full roadmap & phase tracking details: [`Context/PROGRESS.md`](PROGRESS.md)
 

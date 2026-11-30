@@ -1,7 +1,7 @@
 # Kent-AI — Gotchas & Known Quirks
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
+> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 322 Passed, 4 GPU-Replay Skipped across 46 Test Modules, 0 Errors)
 
 ---
 
@@ -387,6 +387,21 @@ Inspecting `data/models/deberta_homeoNER` revealed all `200/200` parameter tenso
 - **Root Cause**: `SymptomResolver._call_ollama` timed out at `3.0s` / `512` tokens and `extract_slots_llm` used `3.5s` / `128` tokens, causing silent heuristic fallback and JSON truncation without surfacing `extraction_mode`, while `step1_paste.py` used loose substring matching and invented `0.90` default confidence when spans missed.
 - **Verified Workaround**: Configs now set `timeout_seconds: 45` (`num_predict: 1024`, length-scaled Tier-3 prediction) with structured JSON schema fallback, verbatim substring verification + `hint_pos`-closest alignment (`BIOTagger.align_entity_offsets`), visible `extraction_mode` badges (`llm`, `encoder_only`, `heuristic_fallback`, `mock`), `query_normalizer.py` rubric phrase normalization capped at `max_queries: 24`, and `None` -> `"-"` UI confidence display.
 - **GPU / Live Weight Verification Status**: `[UNVERIFIED]` — All Phase 25 checks ran offline using `KENT_MOCK_PIPELINE=1` and deterministic stubs; live Ollama JSON-schema latency and re-evaluated GPU encoder checkpoint F1 on `data/processed/test.jsonl` must be measured on the GPU workstation. Also `case_generator.py` lines 178–231 still retain short fallback lists until the next training dataset regeneration.
+
+---
+
+## 11. Generalization, Anti-Overfitting & Rule-Union Gotchas (Phase 26)
+
+### 11.1 Circular Stub Benchmarks & Held-Out Leakage Guard (F1, F4)
+- **Root Cause**: Earlier `StubFragmentNER` echoed Case A–D expected spans (`0.96` `MENT` F1), empty dimensions scored `1.00`, `tier1` faked `NEGATED=set()`, and literal Case A 3-grams leaked into `configs/rubric_phrase_map.yaml` / `extraction_vocabulary.yaml`.
+- **Verified Workaround**: Renamed `stub_pipeline` to `synthetic_repair` using generic regex fragment patterns (`_GENERIC_FRAGMENT_PATTERNS`) excluded from quality benchmarks; marked empty-vs-empty dimensions `N/A` (pure FP = `prec=0.0`); added real negation & 3 boundary metrics to `scripts/score_extraction.py`; replaced Case A strings with compositional `lexicons` families; excluded seasons/months/vague durations (`spring`, `all day`, `always`, `constant`, `daily`, keeping `consistent` periodicity keyword for dialogue continuity) from `TEMP`; and enforced zero held-out 3-gram leakage in `tests/test_no_heldout_leakage.py`.
+
+### 11.2 Rule-vs-Rule Union Length Precedence, Stale Offset Drift & Comma-Scoped Insight (F2, F3, F6)
+- **Root Cause**: Three subtle bugs surfaced once unified post-processing ran end-to-end: (1) `union_model_and_rule_spans` checked `m_conf >= 0.38` even when `existing["origin"] == "rule"` (`0.50`), letting 1-word rule hits (`"sharp"`, `"dull"`) beat multi-word rule phrases (`"sharp needle-like stitch"`, `"dull bruised pressure"`); (2) `_normalize_span_boundaries` overwrote `item["text"] = text[start:end]` even when callers supplied off-by-N stale offsets (`"n forehe"`), corrupting valid spans; (3) `_INSIGHT_QUALIFIER_RE` scanned `[^.!?;]*`, swallowing trailing comma-separated denials (`", and I have no fever"`), while `filter_negated_entities` ignored `find_negated_phrases(text)` when rule-only pipelines emitted zero negative entities.
+- **Verified Workaround**: Check `origin != "rule"` before trusting encoder confidence in `union_model_and_rule_spans` (preferring longer clause spans between same-origin rules); added `_realign_mismatched_offsets` inside `_normalize_span_boundaries`; terminated `_INSIGHT_QUALIFIER_RE` at `[,;.!?]`; and merged uncovered `find_negated_phrases(text)` matches (with insight guard) when `check_global_phrases=True`.
+
+### 11.3 Live GPU Encoder Replay & Offline Scope Boundary (F1, F7)
+- **Offline Verification Boundary**: `[UNVERIFIED]` — Fine-tuned encoder checkpoints (`biolinkbert`, `pubmedbert`, `ensemble`, `hybrid`) under `data/models/` and live Ollama inference require the GPU workstation (`scripts/record_encoder_outputs.py --engine <name>`, then `scripts/score_extraction.py --mode replay:<name> --split heldout`); offline CI executes deterministic unit tests, 13 F7 CI gates across `tier1`, `tier1+rules`, and `chat`, and skips the 4 `replay:*` tests cleanly until recordings exist.
 
 ---
 

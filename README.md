@@ -4,7 +4,7 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org/)
 [![HuggingFace](https://img.shields.io/badge/HuggingFace-Transformers-yellow.svg)](https://huggingface.co/)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-74%2C513%20Rubrics-blueviolet.svg)](data/embeddings/kent_rubrics/)
-[![Tests Status](https://img.shields.io/badge/tests-290%20passed-success.svg)](tests/)
+[![Tests Status](https://img.shields.io/badge/tests-322%20passed%20%7C%204%20gpu--replay%20skipped-success.svg)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 [![Institution](https://img.shields.io/badge/IIIT%20Allahabad-Department%20of%20IT-darkred.svg)](https://www.iiita.ac.in/)
 
@@ -186,8 +186,8 @@ A pilot sample of 100 clinical cases across 25 representative MIND rubrics (4 cl
 
 ### 3. Automated Software Test Suite
 - **Framework**: `pytest 9.1` on Python 3.12
-- **Pass Rate**: **290 / 290 tests passing** (100% pass rate across 40 test modules)
-- **Coverage**: Full regression testing covering dialogue FSM transitions, streaming Ollama parsing, slot heuristic extraction, token-level BIO sequence tagging, multi-encoder pipeline orchestration, totality rankers, ReportLab PDF generation, and Streamlit components.
+- **Pass Rate**: **322 passed, 4 skipped** (`replay:*` tests skip offline until GPU replays are recorded; **0 failures across 46 test modules**)
+- **Coverage**: Full regression testing covering dialogue FSM transitions, streaming Ollama parsing, slot heuristic extraction, token-level BIO sequence tagging, multi-encoder pipeline orchestration, anti-overfitting leakage & CI boundary/recall gates (`gold`, `dev`, sealed `heldout`), totality rankers, ReportLab PDF generation, and Streamlit components.
 
 ---
 
@@ -260,6 +260,8 @@ kent-ai/
 │   ├── build_embeddings.py     # ChromaDB batch indexer across 74,513 rubrics
 │   ├── generate_cases.py       # Full production LLaMA 3 generator with 80/10/10 split
 │   ├── generate_pilot_sample.py# Stratified 100-case pilot generator
+│   ├── record_encoder_outputs.py# Record real GPU encoder entities across splits for replay
+│   ├── score_extraction.py     # Honest offline scorer (gold|dev|heldout, boundary & CI metrics)
 │   └── run_gpu_generation.sh   # Turnkey bash runner for College GPU deployment
 ├── src/                        # Core Python package
 │   ├── chatbot/                # Conversational intake subpackage
@@ -306,7 +308,7 @@ kent-ai/
 │   ├── models/                 # Biomedical NER models, EnsembleNER, HybridPipeline
 │   ├── pipeline/               # Pipeline orchestrator, PatientReport, CaseSummarizer
 │   └── search/                 # RubricEmbedder, RubricVectorStore, RemedyRanker
-└── tests/                      # Automated test suite (200 passed tests across 23 modules)
+└── tests/                      # Automated test suite (322 passed, 4 skipped across 46 modules)
 ```
 
 ---
@@ -345,7 +347,7 @@ pip install -e ".[dev]"
 python -c "from src.data.kent_db import get_mind_rubrics; print(f'MIND Rubrics Loaded: {len(get_mind_rubrics())}')"
 # Expected output: MIND Rubrics Loaded: 4933
 
-# Execute the automated test suite (200 tests)
+# Execute the automated test suite (322 passed, 4 GPU-replay skipped)
 pytest tests/ -v
 ```
 
@@ -359,6 +361,18 @@ streamlit run src/dashboard/app.py
 
 # Run the full test suite
 pytest tests/ -v
+
+# Score offline extraction quality across gold, dev, or sealed held-out splits
+python scripts/score_extraction.py --split dev --mode tier1+rules
+python scripts/score_extraction.py --split heldout --mode tier1+rules
+python scripts/score_extraction.py --split heldout --mode chat
+
+# On GPU workstation with trained checkpoints: record raw encoder outputs & replay locally
+python scripts/record_encoder_outputs.py --engine biolinkbert
+python scripts/record_encoder_outputs.py --engine pubmedbert
+python scripts/record_encoder_outputs.py --engine ensemble
+python scripts/record_encoder_outputs.py --engine hybrid
+python scripts/score_extraction.py --mode replay:biolinkbert --split heldout
 
 # Run the pilot dataset audit
 python scripts/audit_pilot.py
@@ -415,6 +429,7 @@ The runner verifies GPU availability, starts the Ollama daemon, downloads `llama
 | **Phases 11–21** | **Clinician UI/UX Overhaul & Scope Lock** | Complete | Single source constants, busy.js runtime, MIND scope lock with Coming Soon badges |
 | **Phases 22–24** | **Audit, Speech ASR & Clinical Paper UI** | Complete | Master integration workflows, `faster-whisper` speech ASR, warm-paper WCAG AA UI redesign (`tokens.py`, `theme.css`) |
 | **Phase 25** | **Extraction Pipeline Hardening (`WP0`–`WP11`)** | Complete | Inability/`can't` scoping, span repair, dual-label modality routing, LLM JSON schema verification, query normalizer, UI provenance, unified `postprocess.py` (**290/290 tests**, 40 modules) |
+| **Phase 26** | **Extraction Generalization & Honest Benchmarking (`F0`–`F8`)** | Complete | Open 8-case dev + 4-case sealed held-out splits & leakage guard, non-circular `score_extraction.py` + `record_encoder_outputs.py`, `chat_postprocess`, `enforce_boundary_invariant`, generalized lexicon/idiom rules, `union_rules`, 13 CI gates passing (**322 passed, 4 skipped**, 46 modules) |
 | **Defense & Eval** | **Evaluation & Clinical Defense** | In Progress | Final semester defense, thesis manuscript, live GPU benchmark re-run, and practitioner validation |
 
 ---

@@ -1,7 +1,7 @@
 # Kent-AI — Progress Tracker
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290/290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
+> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 322 Passed, 4 GPU-Replay Skipped across 46 Test Modules, 0 Failures)
 
 ---
 
@@ -613,10 +613,31 @@ pytest tests/ -v
   - Consolidated pipeline, hybrid, resolver, and chat post-processing behind `src/models/postprocess.py` (`postprocess_extraction`), reaching `290/290` passing tests across `40` modules (Gold `stub_pipeline` F1: `LOC 1.00`, `SEN 1.00`, `MOD_AGG 1.00`, `MOD_AMEL 1.00`, `CONC 1.00`, `TEMP 1.00`, `MENT 0.96`; `Neg FP=0`, `Func-word=0.00%`; Live GPU checkpoints/Ollama behavior remains `[UNVERIFIED]` offline).
 
 ---
+## Phase 26 — Extraction Generalization & Honest Benchmarking (`F0`–`F8`, 2026-11-30)
+
+**Objective:** Eliminate benchmark circularity and Case A overfitting from Round 1 while raising generalization on unseen clinical narratives (`dev` and sealed `heldout` splits) without retraining weights or touching ranking/database layers.
+
+- **Anti-Overfitting Fixtures & Formatting (`0.1`–`0.3`, `F0`):**
+  - Authored 8-case open tuning split `tests/fixtures/extraction_dev.json` (`dev_01`–`dev_08`) and 4-case sealed held-out split `tests/fixtures/extraction_heldout.json` (`H1`–`H4`); added `tests/test_no_heldout_leakage.py` blocking any held-out 3+ word sequence in configs or rule Python literals; standardized `[tool.black] line-length = 120` in `pyproject.toml`.
+- **Honest Scorer, GPU Replay Harness & Unified Chat Post-Processing (`F1`–`F3`):**
+  - Renamed circular `stub_pipeline` -> `synthetic_repair` (`_GENERIC_FRAGMENT_PATTERNS`), added `--split gold|dev|heldout`, real `N/A` dimension handling, real `NEGATED` scoring, 3 boundary metrics, `ReplayNER`, and `scripts/record_encoder_outputs.py` (`biolinkbert|pubmedbert|ensemble|hybrid`).
+  - Enabled `inference.chat_postprocess` (`configs/model.yaml`), exact casing slicing in `slots_to_entities`, and universal boundary hygiene (`enforce_boundary_invariant`, `_realign_mismatched_offsets`) across `postprocess_extraction` and LLM verification.
+- **General Compositional Rules, Rule-Union Safety Net & CI Gates (`F4`–`F8`):**
+  - Removed Case A 3-grams; built compositional `lexicons` mental frame families, comma-scoped `_INSIGHT_QUALIFIER_RE`, generalized modality/temporal/sensation/location rules, excluded seasons/months/vague durations (`all day`, `always`, `constant`) and non-bodily idiomatic locations/sensations (`in my head` -> `LOC=[]`).
+  - Enabled `inference.union_rules: true` (`union_model_and_rule_spans` with length-aware rule comparison, `origin` tooltip metadata in `extraction_preview.py`, and global `find_negated_phrases` sync); added 13 F7 CI gates in `tests/test_ci_gates_f7.py` — all 13 pass (0 xfails).
+  - **Honest Benchmark Lift (`94ec319` before vs `Phase 26` after):**
+    - `dev` `tier1`: Macro Partial F1 `0.47 -> 0.87` (`Strict 0.31 -> 0.81`, `MENT F1 0.21 -> 0.93`, `SEN 0.31 -> 0.89`, `Neg FP=0`, `Neg misses=0`, `0.00%` boundary violations).
+    - `dev` `tier1+rules`: Macro Partial F1 `0.07 -> 0.87` (`Strict 0.00 -> 0.81`, `Neg misses 15 -> 0`, `Leading conj 33.33% -> 0.00%`).
+    - `heldout` `tier1`: Macro Partial F1 `0.50 -> 0.92` (`Strict 0.36 -> 0.77`, `MENT 0.08 -> 0.88`, `SEN 0.00 -> 1.00`, `Neg misses 1 -> 0`, `0.00%` boundary violations).
+    - `heldout` `tier1+rules`: Macro Partial F1 `0.27 -> 0.92` (`Strict 0.09 -> 0.77`, `MENT 0.00 -> 0.86`, `Neg misses 5 -> 0`, `0.00%` boundary violations); `chat` Macro Partial `0.92` (`Strict 0.77`).
+    - GPU encoder/ensemble replays remain `[UNVERIFIED]` offline until executed on GPU workstation.
+
+---
 ## Changelog
 
 | Date | Phase | Agent | Change |
 |---|---|---|---|
+| 2026-11-30 | 26 / F0–F8 | Antigravity | Generalization & honest benchmark hardening: configured `[tool.black] line-length = 120`, added 8-case dev + 4-case sealed held-out fixtures & `test_no_heldout_leakage.py`, removed circular stub scoring in `score_extraction.py` and added `record_encoder_outputs.py`, wired `chat_postprocess`, `enforce_boundary_invariant`, compositional `lexicons`/modality/idiom rules, `union_rules` (`origin` UI tooltips & negation propagation), and `test_ci_gates_f7.py` (all 13 CI gates passing); `dev`/`heldout` Macro Partial F1 reached `0.87`/`0.92` with `0.00%` boundary defects and `0` negation errors; 322 passed, 4 GPU-replay skipped across 46 modules (`ruff` clean). |
 | 2026-11-30 | 25 / WP0–WP11 | Antigravity | Extraction pipeline hardening & consolidation: added gold scorer (`scripts/score_extraction.py`), fixed `can't`/colon/insight scoping (`text_rules.py`), added `span_repair.py` & `min_confidence: 0.38` floor, added dual-label `modality_rules.py` + `span_rules.py`, switched sanitizer to strict content-token subset pruning, excluded idioms in `extraction_vocabulary.yaml`, hardened LLM resolver (`timeout=45s`, JSON schema fallback, span verification, `extraction_mode` telemetry), added `query_normalizer.py` + `rubric_phrase_map.yaml`, fixed UI highlight offsets/secondary badges/`-` confidence, added read-only `scripts/audit_span_quality.py`, consolidated shared pipeline in `src/models/postprocess.py`; 290/290 tests passing across 40 modules (`ruff` clean). |
 | 2026-11-30 | 24 | Antigravity | Redesigned clinical dashboard UI (`tokens.py`, `theme.css`, removed `styles.css`): warm-paper Light default + Dark theme toggle, Lucide Base64 `<img>` icons, reduced chrome, Developer controls in Settings, compact 7-row Case Snapshot, printed repertory typography + Kent page provenance in Results, `docs/UI_DESIGN.md` + `tests/test_ui_redesign.py` (`238/238` tests passing). |
 | 2026-11-30 | 23 / P0-P2 | Antigravity | 7-Dimension Text & Speech Extraction Overhaul: P0 sliding-window/word-snapped NER, NaN quarantine & soft-voting Ensemble; P1 shared clause negation/modality split, cooldown Ollama retry, intake metadata sync, eval `path` + dual metric fixes; P2 local `faster-whisper` speech ASR intake + clinical normalizer; verified N=1,973 metrics sync; 234/234 tests passing across 26 modules. |

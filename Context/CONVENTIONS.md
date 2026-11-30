@@ -1,7 +1,7 @@
 # Kent-AI — Code Conventions
 
 > Last updated: 2026-11-30 by Antigravity
-> Phase: Complete through Phase 25 (Extraction Pipeline Hardening WP0–WP11; 290 Unit, Integration & Smoke Tests Passing across 40 Test Modules, 0 Errors)
+> Phase: Complete through Phase 26 (Extraction Generalization & Honest Benchmarking F0–F8; 322 Passed, 4 GPU-Replay Skipped across 46 Test Modules, 0 Failures)
 
 ---
 
@@ -144,7 +144,7 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 
 - Test framework: **pytest** (configured in `pyproject.toml`).
 - Test files live in `tests/` and are named `test_<module>.py`.
-- Test suite status: **290 passing tests across 40 test files** (100% pass rate, 0 errors).
+- Test suite status: **322 passing tests, 4 skipped (GPU encoder replays until recorded) across 46 test files** (0 failures, `ruff` clean).
 - Use **class-based grouping** (`class TestKentDBReader:`) for related tests.
 - ChromaDB test fixtures must use unique ephemeral collection names (`f"test_rubrics_{uuid.uuid4().hex[:8]}"`) to prevent inter-test state contamination.
 - Tests run against the **real database** (no mocks for the SQLite layer) — this is intentional for correctness verification.
@@ -296,6 +296,15 @@ def get_rubric_path(rubric_id: int, db_path: Optional[Union[str, Path]] = None) 
 - **Fresh Case Dialogue Invariant**: Fresh consultations (zero captured dimensions, empty dialogue history) MUST start at `IntakeState.GREETING` (`Greeting 1/10`), matching the assistant's initial welcome prompt.
 - **Conditional `advance_to_next_gap`**: Never call `self.state_machine.advance_to_next_gap()` unconditionally in `resume_from_case()`. Only advance to the first unfilled gap when the case contains existing symptoms or conversation turns (`has_existing_data = any(self.extracted_slots.values()) or bool(self.history)`).
 - **Undo Restoration**: When rolling back turns via `undo_last_turn()`, if the rollback returns the conversation to the initial turn with zero extracted slots, restore `self.state_machine.current_state = IntakeState.GREETING`.
+
+---
+
+## 26. Anti-Overfitting, Formatting & Extraction Boundary Conventions (Phase 26)
+
+- **Code Formatting (`pyproject.toml`)**: `[tool.black]` sets `line-length = 120` matching Ruff; always run `black` and `ruff check` on every touched/created `.py` file.
+- **Anti-Overfitting & Leakage Discipline**: Tune rules strictly against `tests/fixtures/extraction_dev.json` (`8` cases) and `extraction_gold.json` (`4` cases), keeping `extraction_heldout.json` (`H1`–`H4`) sealed for final evaluation and CI gates. Never insert contiguous 3+ word sequences from held-out narratives or expected spans into `configs/extraction_vocabulary.yaml`, `configs/rubric_phrase_map.yaml`, or Python literals in `src/models/modality_rules.py`, `span_rules.py`, or `postprocess.py` (enforced by `tests/test_no_heldout_leakage.py`).
+- **Universal Span Boundary Invariant**: Every extraction output path (`pipeline`, `hybrid`, `chat`, LLM verification) enforces `_normalize_span_boundaries` / `enforce_boundary_invariant`: strip leading conjunctions/prepositions, extend bare trigger heads (e.g., `dread`, `afraid of`) clause-boundedly, drop unresolved dangling function-word endings, and realign off-by-N hint offsets before verifying `text[start:end]`.
+- **Non-Circular Evaluation**: Never report stub (`synthetic_repair`) scores as extraction benchmarks; measure `tier1`, `tier1+rules`, `chat`, and GPU-recorded `replay:<engine>` with real `N/A` handling (empty expected+predicted excluded from macro; pure FP penalized `prec=0.0, f1=0.0`) and boundary hygiene telemetry.
 
 ---
 
