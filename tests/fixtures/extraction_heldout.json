@@ -1,0 +1,188 @@
+{
+  "version": "1.0",
+  "jaccard_threshold": 0.5,
+  "cases": [
+    {
+      "id": "H1_grief_mind_only",
+      "description": "Held-out mind-only grief case with season/duration traps, sleep fear, anger, and denial.",
+      "mind_only": true,
+      "narrative": "Since my father died last spring I have been weeping at odd moments, and I dislike talking about it. I feel sad all day but a little lighter when I walk outside. My mind wanders and I lose the thread of conversations. I am scared of dying suddenly, and I dread going to bed because I lie awake worrying. I am short-tempered with my children, then I feel ashamed. I don't feel any hatred toward anyone. Everything seems worse around 4 pm, and being alone in the house makes it worse.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "dislike talking about it",
+          "being alone in the house makes it worse",
+          "worse around 4 pm"
+        ],
+        "MOD_AMEL": [
+          "a little lighter when I walk outside"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "around 4 pm"
+        ],
+        "MENT": [
+          "weeping at odd moments",
+          "sad all day",
+          "mind wanders",
+          "lose the thread of conversations",
+          "scared of dying suddenly",
+          "dread going to bed",
+          "lie awake worrying",
+          "short-tempered with my children",
+          "ashamed"
+        ],
+        "NEGATED": [
+          "hatred toward anyone"
+        ]
+      },
+      "optional": {},
+      "aliases": {
+        "MOD_AGG": {
+          "worse around 4 pm": ["around 4 pm"]
+        }
+      },
+      "forbidden": {
+        "TEMP": ["last spring", "all day"],
+        "MENT": ["hatred toward anyone"]
+      }
+    },
+    {
+      "id": "H2_headache_phys_ment",
+      "description": "Held-out physical headache plus concomitant nausea, irritability, and morning periodicity.",
+      "mind_only": false,
+      "narrative": "My head feels like a tight band across the forehead, worse from bright light and noise, better when I lie down in a dark room. It starts every morning around ten. I get nauseous with it. I'm very impatient and snap at people during these headaches. I have no vomiting.",
+      "expected": {
+        "LOC": [
+          "forehead"
+        ],
+        "SEN": [
+          "tight band across the forehead"
+        ],
+        "MOD_AGG": [
+          "bright light",
+          "noise"
+        ],
+        "MOD_AMEL": [
+          "lie down in a dark room"
+        ],
+        "CONC": [
+          "nauseous"
+        ],
+        "TEMP": [
+          "every morning around ten"
+        ],
+        "MENT": [
+          "very impatient",
+          "snap at people"
+        ],
+        "NEGATED": [
+          "vomiting"
+        ]
+      },
+      "optional": {
+        "LOC": ["head"]
+      },
+      "aliases": {
+        "MOD_AMEL": {
+          "lie down in a dark room": ["when I lie down in a dark room", "dark room"]
+        },
+        "TEMP": {
+          "every morning around ten": ["morning around ten", "around ten"]
+        }
+      },
+      "forbidden": {
+        "CONC": ["vomiting"]
+      }
+    },
+    {
+      "id": "H3_anger_compulsions",
+      "description": "Held-out anger and compulsion case with inability positives, Sunday modality, busy relief, and dark denial.",
+      "mind_only": true,
+      "narrative": "I can't bear to be contradicted and I flare up at the slightest provocation. I'm unable to relax; my thoughts keep racing at night. I constantly count things and rearrange objects until they feel right. I do not fear the dark. I feel more at ease when I am busy with work, and worse on Sundays when there is nothing to do.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "can't bear to be contradicted",
+          "worse on Sundays when there is nothing to do"
+        ],
+        "MOD_AMEL": [
+          "more at ease when I am busy with work"
+        ],
+        "CONC": [],
+        "TEMP": [
+          "at night"
+        ],
+        "MENT": [
+          "flare up at the slightest provocation",
+          "unable to relax",
+          "thoughts keep racing",
+          "count things",
+          "rearrange objects until they feel right"
+        ],
+        "NEGATED": [
+          "fear the dark"
+        ]
+      },
+      "optional": {
+        "TEMP": ["Sundays", "on Sundays"]
+      },
+      "aliases": {
+        "MOD_AGG": {
+          "can't bear to be contradicted": ["to be contradicted", "be contradicted", "contradicted"]
+        }
+      },
+      "forbidden": {
+        "MENT": ["fear the dark"]
+      }
+    },
+    {
+      "id": "H4_casual_idioms_negated_mod",
+      "description": "Held-out casual narrative with head idiom trap, consolation aggravation, menses, and negated amelioration.",
+      "mind_only": true,
+      "narrative": "Honestly I'm a wreck lately. I can't stop crying over little things, I can't sleep before 2 am, and I keep going over conversations in my head. People say I'm withdrawn; I just don't want to see anyone. When my husband tries to cheer me up I get more irritated. A cup of tea and some quiet help. It's worse right before my period and no better with company. I'm not afraid of anything in particular.",
+      "expected": {
+        "LOC": [],
+        "SEN": [],
+        "MOD_AGG": [
+          "tries to cheer me up I get more irritated",
+          "worse right before my period"
+        ],
+        "MOD_AMEL": [
+          "a cup of tea and some quiet"
+        ],
+        "CONC": [],
+        "TEMP": [],
+        "MENT": [
+          "can't stop crying over little things",
+          "keep going over conversations",
+          "withdrawn",
+          "don't want to see anyone",
+          "more irritated"
+        ],
+        "NEGATED": [
+          "afraid of anything in particular",
+          "better with company"
+        ]
+      },
+      "optional": {
+        "TEMP": ["before my period", "2 am"]
+      },
+      "aliases": {
+        "MOD_AGG": {
+          "tries to cheer me up I get more irritated": ["consolation", "husband tries to cheer me up I get more irritated"]
+        },
+        "NEGATED": {
+          "better with company": ["company", "no better with company"]
+        }
+      },
+      "forbidden": {
+        "LOC": ["head"],
+        "MOD_AMEL": ["company", "better with company", "no better with company"],
+        "MENT": ["afraid of anything in particular"]
+      }
+    }
+  ]
+}
