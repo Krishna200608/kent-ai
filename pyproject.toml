@@ -74,6 +74,9 @@ extraPaths = ["."]
 line-length = 120
 target-version = "py310"
 
+[tool.black]
+line-length = 120
+
 [tool.ruff.lint]
 select = ["E", "F", "W"]
 ignore = [

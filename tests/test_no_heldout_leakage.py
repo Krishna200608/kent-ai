@@ -81,9 +81,7 @@ def _iter_python_non_docstring_strings(path: Path) -> Iterable[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     doc_ids: Set[int] = set()
     for node in ast.walk(tree):
-        if isinstance(
-            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-        ):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             if (
                 node.body
                 and isinstance(node.body[0], ast.Expr)
@@ -93,11 +91,7 @@ def _iter_python_non_docstring_strings(path: Path) -> Iterable[str]:
                 doc_ids.add(id(node.body[0].value))
 
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and id(node) not in doc_ids
-        ):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_ids:
             yield node.value
 
 
