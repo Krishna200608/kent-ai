@@ -17,10 +17,31 @@ from src.models.text_rules import (
 )
 
 _TEMPORAL_PHRASE_CHECK_RE = re.compile(
-    r"\b(?:evening|dusk|night|morning|afternoon|midnight|noon|twilight|dark|"
-    r"\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?))\b",
+    r"\b(?:evening|dusk|night|morning|forenoon|afternoon|midnight|noon|twilight|dark|dawn|"
+    r"sunrise|sunset|bedtime|lunch|breakfast|dinner|every\s+\w+|each\s+\w+|"
+    r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|"
+    r"period|menses|menstruation|\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|"
+    r"around\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b",
     re.IGNORECASE,
 )
+
+_NON_TEMPORAL_DURATION_RE = re.compile(
+    r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"spring|summer|autumn|fall|winter|years?|months?|weeks?|all\s+day)\b",
+    re.IGNORECASE,
+)
+
+_LEADING_CONNECTOR_RE = re.compile(
+    r"^(?:and|but|or|so|yet|though|although|while|when|if|since|unless|that|this|it)\s+",
+    re.IGNORECASE,
+)
+
+_MODALITY_CLAUSE_CUE_RE = re.compile(
+    r"\b(?:worse|better|aggravat\w*|relie\w*|worsen\w*|flares?\s+up|starts?)\b",
+    re.IGNORECASE,
+)
+
+_NEGATIVE_SUBJECT_WORDS = {"nothing", "none", "nobody", "no one", "little", "it"}
 
 
 def _trim_span_offsets(text: str, raw_start: int, raw_end: int) -> Tuple[int, int]:
@@ -31,6 +52,49 @@ def _trim_span_offsets(text: str, raw_start: int, raw_end: int) -> Tuple[int, in
     while e > s and (text[e - 1].isspace() or text[e - 1] in ",.;:"):
         e -= 1
     return s, e
+
+
+_VERBOSE_MODAL_PREFIX_RE = re.compile(
+    r"^(?:flares?\s+up(?:\s+badly)?\s+(?:when|whenever|if)\s+(?:i\s+)?|"
+    r"(?:find|finds|get|gets)\s+(?:a\s+bit\s+of\s+|some\s+)?relief\s+(?:when|with|from|by|after)\s+|"
+    r"turning\s+(?:much\s+)?(?:gentler|better|lighter|easier)\s+(?:only\s+)?when\s+(?:i\s+)?|"
+    r"eas(?:e|ed|ing)\s+after\s+)",
+    re.IGNORECASE,
+)
+
+
+def _split_or_add_verbose(
+    text: str,
+    abs_s: int,
+    abs_e: int,
+    default_labels: List[str],
+    conf: float,
+    add_fn: Any,
+) -> bool:
+    """Handle verbose modality prefix stripping and coordinate 'A or hear B' splits cleanly."""
+    snippet = text[abs_s:abs_e]
+    pm = _VERBOSE_MODAL_PREFIX_RE.match(snippet)
+    if not pm:
+        return False
+    sub_s = abs_s + pm.end()
+    sub_e = abs_e
+    sub_txt = text[sub_s:sub_e]
+    # Trim trailing "at <clock/time>" ONLY when a time phrase sits cleanly after a verb/adverb object
+    tm = re.search(
+        r"\s+\bat\s+(?:sunrise|sunset|noon|midnight|dusk|dawn|\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?))$",
+        sub_txt,
+        re.IGNORECASE,
+    )
+    if tm:
+        sub_e = sub_s + tm.start()
+        sub_txt = text[sub_s:sub_e]
+    coord_or = re.match(r"^(.+?)\s+or\s+(?:hear\s+|when\s+)?(.+)$", sub_txt, re.IGNORECASE)
+    if coord_or:
+        add_fn(sub_s + coord_or.start(1), sub_s + coord_or.end(1), default_labels, conf)
+        add_fn(sub_s + coord_or.start(2), sub_s + coord_or.end(2), default_labels, conf)
+    else:
+        add_fn(sub_s, sub_e, default_labels, conf)
+    return True
 
 
 def extract_modality_and_temporal_spans(
@@ -95,26 +159,45 @@ def extract_modality_and_temporal_spans(
             mode = str(rule.get("capture_mode", "full")).lower()
             conf = float(rule.get("confidence", 0.88))
             for m in re.finditer(pat_str, clause, re.IGNORECASE):
-                grp_idx = (
-                    1 if (mode == "group1" and m.lastindex and m.lastindex >= 1) else 0
-                )
+                grp_idx = 1 if (mode == "group1" and m.lastindex and m.lastindex >= 1) else 0
                 raw_sub = m.group(grp_idx)
                 if not raw_sub or not raw_sub.strip():
                     continue
-                if not has_unnegated_pattern_match(
-                    clause[: m.end()], re.escape(m.group(0).split()[0])
-                ):
+                if not has_unnegated_pattern_match(clause[: m.end()], re.escape(m.group(0).split()[0])):
                     continue
                 abs_s = c_start + m.start(grp_idx)
                 abs_e = c_start + m.end(grp_idx)
-                # Strip leading "after eating"-style prefix? Keep "worse in the evening around dusk" dual-labeled TEMP+MOD_AGG
-                if _TEMPORAL_PHRASE_CHECK_RE.search(raw_sub) and re.search(
-                    r"\b(?:worse|aggravated)\b", raw_sub, re.IGNORECASE
+                if mode == "group1":
+                    while True:
+                        lm = _LEADING_CONNECTOR_RE.match(text[abs_s:abs_e])
+                        if not lm:
+                            break
+                        abs_s += lm.end()
+                    if text[abs_s:abs_e].strip().lower() in _NEGATIVE_SUBJECT_WORDS:
+                        continue
+                if _TEMPORAL_PHRASE_CHECK_RE.search(text[abs_s:abs_e]) and re.search(
+                    r"\b(?:worse|aggravated)\b", text[abs_s:abs_e], re.IGNORECASE
                 ):
                     labels = ["TEMP", "MOD_AGG"]
                 else:
                     labels = ["MOD_AGG"]
-                _add_candidate(abs_s, abs_e, labels, conf)
+
+                # Split coordinate "worse from A and B" when both A & B are standalone modality vocab items
+                agg_vocab = {str(v).strip().lower() for v in cfg.get("dimensions", {}).get("modality_agg", [])}
+                coord_m = re.match(
+                    r"^(?:worse|aggravated)\s+(?:from|by|with)\s+(.+?)\s+and\s+(.+)$",
+                    text[abs_s:abs_e].strip(),
+                    re.IGNORECASE,
+                )
+                if (
+                    coord_m
+                    and coord_m.group(1).strip().lower() in agg_vocab
+                    and coord_m.group(2).strip().lower() in agg_vocab
+                ):
+                    _add_candidate(abs_s + coord_m.start(1), abs_s + coord_m.end(1), ["MOD_AGG"], conf)
+                    _add_candidate(abs_s + coord_m.start(2), abs_s + coord_m.end(2), ["MOD_AGG"], conf)
+                elif not _split_or_add_verbose(text, abs_s, abs_e, labels, conf, _add_candidate):
+                    _add_candidate(abs_s, abs_e, labels, conf)
 
         # 2. Amelioration patterns (strictly honor negated relief checks via has_unnegated_pattern_match)
         for rule in mod_cfg.get("amelioration", []):
@@ -124,25 +207,38 @@ def extract_modality_and_temporal_spans(
             mode = str(rule.get("capture_mode", "full")).lower()
             conf = float(rule.get("confidence", 0.88))
             if not has_unnegated_pattern_match(
-                clause, r"\b(?:better|relie\w*|sooth\w*|eas\w*)\b"
+                clause,
+                r"\b(?:better|relie\w*|sooth\w*|eas\w*|lighter|gentler|calm\w*|relax\w*|loosen\w*|settl\w*|help\w*|at\s+ease)\b",
             ):
                 continue
             for m in re.finditer(pat_str, clause, re.IGNORECASE):
-                grp_idx = (
-                    1 if (mode == "group1" and m.lastindex and m.lastindex >= 1) else 0
-                )
+                grp_idx = 1 if (mode == "group1" and m.lastindex and m.lastindex >= 1) else 0
                 abs_s = c_start + m.start(grp_idx)
                 abs_e = c_start + m.end(grp_idx)
-                _add_candidate(abs_s, abs_e, ["MOD_AMEL"], conf)
+                if mode == "group1":
+                    while True:
+                        lm = _LEADING_CONNECTOR_RE.match(text[abs_s:abs_e])
+                        if not lm:
+                            break
+                        abs_s += lm.end()
+                    if text[abs_s:abs_e].strip().lower() in _NEGATIVE_SUBJECT_WORDS:
+                        continue
+                if not _split_or_add_verbose(text, abs_s, abs_e, ["MOD_AMEL"], conf, _add_candidate):
+                    _add_candidate(abs_s, abs_e, ["MOD_AMEL"], conf)
 
         # 3. Temporal patterns (+ MOD_AGG secondary if directly governed by "worse ...")
         for rule in mod_cfg.get("temporal", []):
             pat_str = str(rule.get("pattern", "")).strip()
             if not pat_str:
                 continue
+            if rule.get("requires_modality", False) and not _MODALITY_CLAUSE_CUE_RE.search(clause):
+                continue
             conf = float(rule.get("confidence", 0.86))
             for m in re.finditer(pat_str, clause, re.IGNORECASE):
                 rel_s, rel_e = m.start(), m.end()
+                cand_txt = clause[rel_s:rel_e].strip()
+                if _NON_TEMPORAL_DURATION_RE.search(cand_txt):
+                    continue
                 prefix = clause[:rel_s]
                 labels = ["TEMP"]
                 if any(dp.search(prefix) for dp in dual_prefixes):
@@ -159,8 +255,7 @@ def extract_modality_and_temporal_spans(
             if overlap <= 0:
                 continue
             same_or_mod_group = bool(set(prev["labels"]) & set(cand["labels"])) or (
-                set(prev["labels"]).issubset({"TEMP", "MOD_AGG"})
-                and set(cand["labels"]).issubset({"TEMP", "MOD_AGG"})
+                set(prev["labels"]).issubset({"TEMP", "MOD_AGG"}) and set(cand["labels"]).issubset({"TEMP", "MOD_AGG"})
             )
             if same_or_mod_group:
                 matched = True

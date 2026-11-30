@@ -294,7 +294,13 @@ dimensions:
     - "\\beas\\w*"
     - "\\bimprov\\w*"
     - "\\bhelp\\w*"
-    - "\\bcalm\\w*"
+    - "\\bcalm(?:s|ed|ing)?\\s+(?:me|it|my|down)\\b"
+    - "\\brelax(?:es|ed|ing)?\\s+(?:me|it|my)\\b"
+    - "\\blighter\\b"
+    - "\\bat\\s+ease\\b"
+    - "\\bgentler\\b"
+    - "\\bsettl(?:es|ed|ing)?\\s+(?:me|it)\\b"
+    - "\\bloosen(?:s|ed|ing)?\\s+(?:me|it)\\b"
     - "\\bcomfort\\w*"
     - "makes?\\s+it\\s+better"
     - "brings?\\s+relief"
@@ -366,6 +372,8 @@ dimensions:
     - night
     - midnight
     - twilight
+    - dusk
+    - dawn
     - bedtime
     - sunrise
     - sunset
@@ -373,23 +381,8 @@ dimensions:
     - 3 pm
     - 4 am
     - 4 pm
-    - winter
-    - summer
-    - spring
-    - autumn
-    - fall
-    - periodically
-    - periodic
-    - consistent
-    - constant
-    - continuous
-    - daily
-    - all day
-    - spells
-    - attacks
-    - every day
-    - every night
-    - always
+    - before menses
+    - during menses
 
   # ---------------------------------------------------------------------------
   # 7. Mental / Emotional (MENT)
@@ -613,34 +606,64 @@ generate_button:
 modality_patterns:
   aggravation:
     - name: cant_tolerate_object
-      pattern: '\b(?:can[''’]?t|cannot)\s+(?:tolerate|stand|bear|endure|handle)\s+([^,.;!?]+?)(?=\s+\band\b\s+(?:i|we|he|she|they|can[''’]?t|cannot)\b|[,.;!?]|$)'
+      pattern: '\b(?:can[''’]?t|cannot|couldn[''’]?t)\s+(?:tolerate|stand|bear|endure|handle)\s+([^,.;:!?]+?)(?=\s+\band\b\s+(?:i|we|he|she|they|can[''’]?t|cannot)\b|[,.;:!?]|$)'
+      capture_mode: group1
+      confidence: 0.90
+    - name: dislike_object
+      pattern: '\b(?:dislike|dislikes|hate|hates)\s+([^,.;:!?]+?)(?=\s+\b(?:and\s+(?:i|we)|but|when|because)\b|[,.;:!?]|$)'
+      capture_mode: full
+      confidence: 0.88
+    - name: tries_get_escalation
+      pattern: '\b(tries?\s+to\s+[^,.;:!?]{2,35}?\bi\s+get\s+(?:more\s+)?(?:irritat\w*|angry|worse|upset))'
       capture_mode: group1
       confidence: 0.90
     - name: x_makes_worse_or_angrier
-      pattern: '(?:if\s+(?:someone|anyone)\s+tries\s+to\s+|when\s+someone\s+)?([a-zA-Z][^,.;!?]{1,50}?\bmakes?\s+(?:me|it)\s+(?:worse|angrier|more\s+(?:anxious|irritable)))'
+      pattern: '(?:(?:if|when)\s+(?:someone|anyone)\s+tries\s+to\s+)?(?<![a-zA-Z''’])\b([a-zA-Z][^,.;:!?]{1,55}?\bmakes?\s+(?:me|it|my\s+[a-z]+)\s+(?:far\s+|much\s+)?(?:worse|sadder|angrier|more\s+(?:anxious|irritable|irritated)))'
       capture_mode: group1
       confidence: 0.88
+    - name: x_overwhelms_me
+      pattern: '(?<![a-zA-Z''’])(?:\bbecause\s+|\bsince\s+|\band\s+)?\b([a-zA-Z][a-zA-Z\s]{2,42}?)\s+overwhelms?\s+me\b'
+      capture_mode: group1
+      confidence: 0.85
     - name: worse_from_clause
-      pattern: '\b(?:worse|aggravated|made\s+worse|worsens?)\s+(?:by|from|with|in|at|on|after|before|during|when)\s+([^,.;!?]+?)(?=\s+\band\b\s+(?:at|in|by|from|with|after|before|when|during|i|better)\b|[,.;!?]|$)'
+      pattern: '\b(?:worse|aggravated|made\s+worse|worsens?|flares?\s+up(?:\s+badly)?)\s+(?:by|from|with|in|at|on|after|before|during|whenever|when)\s+([^,.;:!?]+?)(?=\s+\band\b\s+(?:at|in|by|from|with|after|before|when|whenever|during|i|better)\b|[,.;:!?]|$)'
       capture_mode: full
       confidence: 0.90
+    - name: sensation_after_trigger
+      pattern: '\b(?:stitch|ache|pain|pressure)\s+after\s+([a-zA-Z][a-zA-Z\s]{2,32}?)(?=\s*[,.;:!?]|$)'
+      capture_mode: group1
+      confidence: 0.84
+    - name: whenever_trigger_clause
+      pattern: '\bwhenever\s+(?:i\s+)?([^,.;:!?]{3,50}?)(?=\s+\b(?:or\s+hear|because|but)\b|[,.;:!?]|$)'
+      capture_mode: group1
+      confidence: 0.84
   amelioration:
     - name: better_with_clause
-      pattern: '\b(?:better\s+(?:with|from|by|in|after|when)|reliev\w*\s+(?:by|with|from)|sooth\w*\s+(?:by|with|from)|eased?\s+(?:by|with|from))\s+([^,.;!?]+?)(?=\s+\band\b\s+(?:i|we|worse|makes?)\b|[,.;!?]|$)'
+      pattern: '\b(?:(?:turning\s+)?(?:much\s+)?(?:gentler|better|lighter|easier|relieved|calmer|relaxed|at\s+ease)\s+(?:only\s+)?(?:with|from|by|in|after|whenever|when)|(?:find|finds|get|gets)\s+(?:a\s+bit\s+of\s+|some\s+)?relief\s+(?:when|with|from|by|after)|reliev\w*\s+(?:by|with|from)|sooth\w*\s+(?:by|with|from)|eas(?:e|ed|ing)?\s+(?:only\s+)?(?:by|with|from|after|when))\s+([^,.;:!?]+?)(?=\s+\b(?:and\s+(?:i|we|worse|makes?)|but|though)\b|[,.;:!?]|$)'
       capture_mode: full
       confidence: 0.90
+    - name: x_helps_amel
+      pattern: '(?<![a-zA-Z''’])\b([a-zA-Z][a-zA-Z\s]{2,45}?)\s+(?:helps?|eases?|soothes?|relieves?|relaxes?(?:\s+me|\s+it)?|loosens?(?:\s+me|\s+it)?(?:\s+up)?|settles?(?:\s+me|\s+it)?(?:\s+down)?|calms?(?:\s+me|\s+it|\s+my\s+\w+))\b'
+      capture_mode: group1
+      confidence: 0.86
   temporal:
     - name: clinical_time_phrases
-      pattern: '(?:\b(?:in\s+the\s+evening(?:\s+around\s+dusk)?|around\s+dusk|at\s+night|after\s+dark|every\s+(?:morning|evening|night|afternoon)|after\s+waking(?:\s+up)?|at\s+midnight|around\s+midnight|at\s+noon)\b|\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b)'
+      pattern: '(?:\b(?:(?:every|each)\s+(?:morning|forenoon|noon|midday|afternoon|evening|night|dusk|dawn)(?:\s+(?:before|after|around|at)\s+(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|[a-z]+))?|(?:in\s+the\s+)?(?:morning|forenoon|afternoon|evening)(?:\s+(?:around|before|after)\s+(?:dusk|dawn|noon|breakfast|lunch|dinner|\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|[a-z]+))?|(?:around|at|before|after|past|until|by)\s+(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|dusk|dawn|sunrise|sunset|noon|midnight|twilight|bedtime|dark|breakfast|lunch|dinner)|(?:every\s+dusk|every\s+dawn|at\s+night)|(?:right\s+)?(?:before|during|after)\s+(?:my|her)?\s*(?:period|menses|menstruation))\b|\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b)'
       capture_mode: full
       confidence: 0.88
+    - name: weekday_with_modality
+      pattern: '\b(?:on\s+)?(?:Mondays?|Tuesdays?|Wednesdays?|Thursdays?|Fridays?|Saturdays?|Sundays?)\b'
+      requires_modality: true
+      capture_mode: full
+      confidence: 0.80
   aggravation_link_cues:
     - '\bworse\b'
     - '\baggravat\w*'
     - '\bmade\s+worse\b'
     - '\bworse\s+after\s+[^,.;!?]+\band\s+$'
   dual_temporal_agg_prefixes:
-    - '\bworse\s+$'
+    - '\bworse\s+(?:right\s+)?$'
+    - '\bworse\s+on\s+$'
     - '\bworse\s+[^,.;!?]+\band\s+$'
     - '\baggravated\s+(?:at|in|during)\s+$'
 
@@ -659,12 +682,17 @@ idiom_exclusions:
       - "back then"
       - "go back"
       - "looking back"
+      - "rush back"
+      - "flood back"
       - "heart to heart"
       - "head of"
       - "hand in"
       - "on the other hand"
     patterns:
       - '(?:all|just|only|thoughts?|ideas?|made\s+up|voices?)\s+in\s+(?:my|his|her|their|your)\s+head\b'
+      - '\b(?:in|inside|top\s+of|out\s+of)\s+(?:my|his|her|their|your)\s+(?:head|mind)\b'
+      - '\bhead\s+over\s+heels\b'
+      - '\bheart[- ]to[- ]heart\b'
 
 patterns:
   mental:
@@ -698,9 +726,15 @@ patterns:
     - '\b(?:feel|felt|convinced|imagine|suspect(?:s|ed)?)\s+(?:as\s+if\s+|that\s+)?(?:people|someone|everyone|my\s+neighbors?|neighbors?|my\s+partner|he|she|they)\s+(?:is|are|have|had)\s+(?:watching|following|talking|eavesdropping|bugged|secretly\s+planning|planning)[^,.;!?]*?(?=\s+\b(?:even|or|when|because|but)\b|[,.;!?]|$)'
     - '\b(?:watching\s+me|talking\s+about\s+me|standing\s+behind\s+me|behind\s+me)\b'
     - '\b(?:lie|lying)\s+awake\s+worr(?:ying|ied)\b'
+  location:
+    - '\b(?:left|right)\s+(?:side(?:\s+of\s+(?:the\s+)?[a-z]+)?|shoulder\s+blade|shoulder|temple|temples|eye|ear|arm|hand|knee|ankle|foot|jaw|chest)\b'
+    - '\bshoulder\s+blade\b'
+  sensation:
+    - '\b(?:(?:tight|heavy|dull|fierce|sharp|burning|throbbing|pounding|hammering|splitting|pulsating|pulsing|stitching|bruised|needle-like|piercing|constricting)\s+)+(?:band|ball|lump|knot|weight|pressure)(?:\s+(?:across|around|in|on|over)\s+(?:the\s+)?[a-z]+)?\b'
+    - '\b(?:(?:tight|heavy|dull|fierce|sharp|burning|throbbing|pounding|hammering|splitting|pulsating|pulsing|stitching|bruised|needle-like|piercing|constricting)\s+)+(?:ache|aching|pain|stitch|tightness|soreness)\b'
+    - '\bbruised\s+and\s+sore\b'
   modality_agg:
     - '\bworse\s+(?:when\s+alone|alone)\b'
-    - '\bworse\s+(?:in\s+the\s+)?(?:evening(?:\s+around\s+dusk)?|after\s+eating|at\s+night)\b'
   modality_amel:
     - '\bbetter\s+(?:with|from)\s+[^,.;!?]+'
   temporal:

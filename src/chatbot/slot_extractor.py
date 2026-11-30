@@ -130,6 +130,16 @@ def load_dimension_patterns() -> Dict[str, List[str]]:
 
 
 @lru_cache(maxsize=1)
+def load_lexicons() -> Dict[str, List[str]]:
+    """Load general clinical lexicons (cognitive verbs, physical context cues, ambiguous nouns)."""
+    try:
+        data = get_extraction_vocabulary()
+        return data.get("lexicons", {}) or {}
+    except FileNotFoundError:
+        return {}
+
+
+@lru_cache(maxsize=1)
 def get_cached_slot_ner() -> Optional[Any]:
     """Return a singleton fine-tuned NER encoder (prefers healthy BioLinkBERT) or None."""
     try:
@@ -189,6 +199,49 @@ def _is_in_excluded_interval(start: int, end: int, intervals: List[tuple[int, in
     return any(ex_s <= start and end <= ex_e for ex_s, ex_e in intervals)
 
 
+_EXTERNAL_NOUN_MODIFIED_RE = re.compile(
+    r"\b(?:showers?|bath|tea|broth|drink|drinks|water|room|air|breeze|elevator|soup|counter|lights?|doors?|food)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_ambiguous_loc_without_physical_context(
+    text: str,
+    start: int,
+    term: str,
+    clauses: List[tuple[int, int, str]],
+    lexicons: Dict[str, List[str]],
+) -> bool:
+    """Reject ambiguous body nouns (head/back/heart/hand/eye) in cognitive clauses lacking physical cues."""
+    ambiguous = {str(w).strip().lower() for w in lexicons.get("ambiguous_location_nouns", [])}
+    if term.strip().lower() not in ambiguous:
+        return False
+    clause_str = text
+    for cs, ce, c_txt in clauses:
+        if cs <= start <= ce:
+            clause_str = c_txt
+            break
+    c_low = clause_str.lower()
+    cog_verbs = [str(w).strip().lower() for w in lexicons.get("cognitive_verbs", []) if str(w).strip()]
+    phys_cues = [str(w).strip().lower() for w in lexicons.get("physical_context_cues", []) if str(w).strip()]
+    has_cog = any(re.search(r"\b" + re.escape(cv) + r"\b", c_low) for cv in cog_verbs)
+    has_phys = any(re.search(r"\b" + re.escape(pc) + r"\b", c_low) for pc in phys_cues)
+    return has_cog and not has_phys
+
+
+def _is_external_non_bodily_sensation(text: str, start: int, end: int, term: str) -> bool:
+    """Skip temperature/texture adjectives like 'hot'/'heavy'/'raw' when modifying non-body nouns."""
+    if term.strip().lower() not in {"hot", "heavy", "raw", "cold", "weak"}:
+        return False
+    tail_window = text[end : end + 28]
+    if _EXTERNAL_NOUN_MODIFIED_RE.search(tail_window):
+        return True
+    head = text[max(0, start - 22) : start].lower()
+    if re.search(r"\b(?:counter|wall|floor|table)\s+$", head):
+        return True
+    return False
+
+
 def extract_slots_heuristic(
     text: str,
     current_state: Optional[IntakeState] = None,
@@ -201,8 +254,10 @@ def extract_slots_heuristic(
 
     vocab = load_vocab()
     dim_patterns = load_dimension_patterns()
+    lexicons = load_lexicons()
+    clauses = split_clinical_clauses(text)
 
-    # --- 1. Keyword + phrase-pattern matching with idiom and negation guards ---
+    # --- 1. Keyword + phrase-pattern matching with idiom, physical-context, and negation guards ---
     simple_dims = [
         ("location", "location"),
         ("sensation", "sensation"),
@@ -231,6 +286,12 @@ def extract_slots_heuristic(
             for m in re.finditer(r"\b" + re.escape(term) + r"\b", text, re.IGNORECASE):
                 if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
                     continue
+                if yaml_key == "location" and _is_ambiguous_loc_without_physical_context(
+                    text, m.start(), term, clauses, lexicons
+                ):
+                    continue
+                if yaml_key == "sensation" and _is_external_non_bodily_sensation(text, m.start(), m.end(), term):
+                    continue
                 if not is_span_negated(text, term, span_start=m.start(), span_end=m.end()):
                     _append_unique(found, slot_key, term)
                     break
@@ -249,7 +310,7 @@ def extract_slots_heuristic(
                 if phrase and not is_span_negated(text, phrase, span_start=m.start(), span_end=m.end()):
                     if yaml_key == "modality_amel" and not has_unnegated_pattern_match(
                         text[max(0, m.start() - 28) : m.end()],
-                        r"\b(?:better|relie\w*|sooth\w*|eas\w*)\b",
+                        r"\b(?:better|relie\w*|sooth\w*|eas\w*|lighter|gentler|calm\w*|relax\w*|loosen\w*|settl\w*|help\w*|at\s+ease)\b",
                     ):
                         continue
                     _append_unique(found, slot_key, phrase)
@@ -316,12 +377,12 @@ def extract_slots_heuristic(
 
         if clause_is_agg:
             m_x_worse = re.search(
-                r"([a-zA-Z\s]{2,30})\s+(?:makes?\s+it\s+worse|aggravates?|triggers?|worsens?|amplifies?)",
+                r"\b([a-zA-Z][a-zA-Z\s]{2,48}?)\s+(?:makes?\s+it\s+worse|aggravates?|triggers?|worsens?|amplifies?)",
                 c_low,
             )
             if m_x_worse:
                 phrase = re.sub(
-                    r"^(?:that|this|it|which|and|but|also)\s+",
+                    r"^(?:that|this|it|which|and|but|also|though|although|while)\s+",
                     "",
                     m_x_worse.group(1).strip(),
                 )
@@ -343,18 +404,22 @@ def extract_slots_heuristic(
                         break
 
             m_x_better = re.search(
-                r"([a-zA-Z\s]{2,30})\s+(?:makes?\s+it\s+better|soothes?|relieves?|helps?|eases?|calms?)",
+                r"\b([a-zA-Z][a-zA-Z\s]{2,48}?)\s+(?:makes?\s+it\s+better|soothes?|relieves?|helps?|eases?|relaxes?|loosens?(?:\s+me)?|settles?(?:\s+me)?|calms?(?:\s+(?:me|it|my\s+\w+)))",
                 c_low,
             )
             if m_x_better:
                 phrase = re.sub(
-                    r"^(?:that|this|it|which|and|but|also)\s+",
+                    r"^(?:that|this|it|which|and|but|also|though|although|while)\s+",
                     "",
                     m_x_better.group(1).strip(),
                 )
                 abs_s = c_start + m_x_better.start(1)
                 abs_e = c_start + m_x_better.end(1)
-                if phrase and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e):
+                if (
+                    phrase
+                    and phrase not in {"nothing", "none", "nobody", "little", "it"}
+                    and not is_span_negated(text, phrase, span_start=abs_s, span_end=abs_e)
+                ):
                     _append_unique(found, "modality_amel", phrase)
 
     return found
