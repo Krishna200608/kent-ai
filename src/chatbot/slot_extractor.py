@@ -287,10 +287,11 @@ def extract_slots_clinicalbert(
     if len(text.split()) < min_words:
         return {}
 
+    default_floor = float(get_inference_config().get("min_confidence", 0.38))
     conf_threshold = (
         float(min_confidence)
         if min_confidence is not None
-        else float(cfg.get("confidence_threshold", 0.38))
+        else float(cfg.get("confidence_threshold", default_floor))
     )
 
     ner = None

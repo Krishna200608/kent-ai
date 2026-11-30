@@ -46,6 +46,9 @@ labels:
     - "I-MENT"
 
 inference:
+  min_confidence: 0.38
+  min_votes: 1
+  multi_vote_bypass: 2
   span_repair:
     enabled: true
     max_extend_tokens: 8

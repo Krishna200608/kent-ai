@@ -12,7 +12,7 @@ from pathlib import Path
 from src.config import get_inference_config
 from src.data.kent_db import KentDB
 from src.models.case import ClinicalCase
-from src.models.span_repair import repair_spans
+from src.models.span_repair import filter_entities_by_confidence, repair_spans
 from src.models.symptom_ner import SymptomNER
 from src.models.resolver import SymptomProfile, SymptomResolver
 from src.pipeline.case_summarizer import CaseSummarizer
@@ -101,10 +101,16 @@ class PipelineOrchestrator:
                 )
                 raw_entities = []
 
-        repair_cfg = get_inference_config().get("span_repair", {})
+        inf_cfg = get_inference_config()
+        repair_cfg = inf_cfg.get("span_repair", {})
         repaired_entities = repair_spans(transcript, raw_entities, repair_cfg)
+        filtered_entities = filter_entities_by_confidence(
+            repaired_entities,
+            min_confidence=float(inf_cfg.get("min_confidence", 0.38)),
+            multi_vote_bypass=int(inf_cfg.get("multi_vote_bypass", 2)),
+        )
         profile: SymptomProfile = self.resolver.resolve(
-            transcript, raw_entities=repaired_entities
+            transcript, raw_entities=filtered_entities
         )
         return profile
 

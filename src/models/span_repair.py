@@ -410,3 +410,23 @@ def repair_spans(
 
     # (e) Merge overlapping same-label spans
     return _merge_same_label_overlaps(text, repaired_list)
+
+
+def filter_entities_by_confidence(
+    entities: List[Dict[str, Any]],
+    min_confidence: float = 0.38,
+    multi_vote_bypass: int = 2,
+) -> List[Dict[str, Any]]:
+    """Filter low-confidence single-vote spans unless multi-encoder agreement is present."""
+    if not entities:
+        return []
+    kept: List[Dict[str, Any]] = []
+    for ent in entities:
+        votes = int(ent.get("votes", 1) or 1)
+        raw_conf = ent.get("confidence")
+        if votes >= multi_vote_bypass:
+            kept.append(ent)
+            continue
+        if raw_conf is None or float(raw_conf) >= float(min_confidence):
+            kept.append(ent)
+    return kept

@@ -123,6 +123,8 @@ class HybridPipelineOrchestrator:
                 )
 
         # Clause- and offset-aware deterministic fallback arbitration
+        # Keep contested spans visible (contested=True) instead of silently dropping them
+        min_conf_floor = float(get_inference_config().get("min_confidence", 0.38))
         for c in candidates:
             dim = c.get("label", "MENT")
             text = c.get("text", "").strip()
@@ -130,12 +132,10 @@ class HybridPipelineOrchestrator:
                 continue
 
             conf = float(c.get("confidence", 0.5))
-            if (
-                not c.get("is_unanimous", False)
-                and conf < 0.25
-                and int(c.get("votes", 1)) <= 1
-            ):
-                continue
+            c["contested"] = bool(
+                c.get("contested", not c.get("is_unanimous", False))
+                or (conf < min_conf_floor and int(c.get("votes", 1)) < 2)
+            )
 
             if is_span_negated(
                 narrative,
@@ -171,9 +171,26 @@ class HybridPipelineOrchestrator:
         Returns:
             SymptomProfile with extracted 7-dim slots, negated items, and raw entity spans.
         """
-        # Stage 1: Mine candidate entities using Encoder Ensemble (< 40ms)
-        candidates = self.ensemble.extract_entities(transcript, min_votes=1)
-        repair_cfg = get_inference_config().get("span_repair", {})
+        # Stage 1: Mine candidate entities using Encoder Ensemble with config-driven floors
+        inf_cfg = get_inference_config()
+        cfg_min_votes = int(inf_cfg.get("min_votes", 1))
+        cfg_min_conf = float(inf_cfg.get("min_confidence", 0.38))
+        repair_cfg = inf_cfg.get("span_repair", {})
+
+        candidates = self.ensemble.extract_entities(
+            transcript,
+            min_votes=cfg_min_votes,
+            min_confidence=(
+                min(cfg_min_conf, 0.20) if cfg_min_votes <= 1 else cfg_min_conf
+            ),
+        )
+        for cand in candidates:
+            conf = float(cand.get("confidence", 0.5))
+            is_unanimous = bool(cand.get("is_unanimous", False))
+            cand["contested"] = bool(
+                not is_unanimous
+                or (conf < cfg_min_conf and int(cand.get("votes", 1)) < 2)
+            )
         candidates = repair_spans(transcript, candidates, repair_cfg)
 
         # Stage 2: Contextual Arbitration and Negation Filtering

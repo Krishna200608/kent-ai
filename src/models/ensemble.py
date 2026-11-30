@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 
-from src.config import get_model_config, get_project_root
+from src.config import get_inference_config, get_model_config, get_project_root
 from src.models.symptom_ner import ID2LABEL, LABEL_LIST, SymptomNER
 
 logger = logging.getLogger("ensemble_ner")
@@ -55,6 +55,7 @@ class EnsembleEntity:
             "total_models": self.total_models,
             "supporting_models": self.supporting_models,
             "is_unanimous": self.is_unanimous,
+            "contested": not self.is_unanimous,
         }
 
 
@@ -88,8 +89,14 @@ class EnsembleNER:
         if models is not None:
             self.model_paths = []
             for name, ner in models.items():
-                if not mock_mode and hasattr(ner, "has_finite_weights") and not ner.has_finite_weights():
-                    logger.warning("Skipping corrupted/non-finite ensemble model: %s", name)
+                if (
+                    not mock_mode
+                    and hasattr(ner, "has_finite_weights")
+                    and not ner.has_finite_weights()
+                ):
+                    logger.warning(
+                        "Skipping corrupted/non-finite ensemble model: %s", name
+                    )
                     continue
                 if raw_weights.get(name, 1.0) <= 0.0 and name in raw_weights:
                     logger.info("Skipping disabled model %s (weight <= 0).", name)
@@ -104,7 +111,9 @@ class EnsembleNER:
                 ]
                 self.model_paths = [p for p in default_candidates if p.exists()]
                 if not self.model_paths:
-                    self.model_paths = [self.root / "data" / "models" / "clinicalbert_homeoNER"]
+                    self.model_paths = [
+                        self.root / "data" / "models" / "clinicalbert_homeoNER"
+                    ]
             else:
                 self.model_paths = [Path(p) for p in model_paths]
 
@@ -112,32 +121,40 @@ class EnsembleNER:
             for path in self.model_paths:
                 name = path.name
                 try:
-                    ner = SymptomNER(model_path=path, mock_mode=mock_mode, device=self.device)
+                    ner = SymptomNER(
+                        model_path=path, mock_mode=mock_mode, device=self.device
+                    )
                     if getattr(ner, "weights_corrupted", False) or (
                         not mock_mode and not ner.has_finite_weights()
                     ):
-                        logger.warning("Excluding corrupted model '%s' from ensemble.", name)
+                        logger.warning(
+                            "Excluding corrupted model '%s' from ensemble.", name
+                        )
                         continue
                     loaded_candidates[name] = ner
                 except Exception as err:
                     logger.warning("Failed to initialize model %s: %s", name, err)
 
             # In real mode, drop any missing-weights mock fallback if at least one real model loaded
-            if not mock_mode and any(not getattr(m, "mock_mode", False) for m in loaded_candidates.values()):
+            if not mock_mode and any(
+                not getattr(m, "mock_mode", False) for m in loaded_candidates.values()
+            ):
                 self.models = {
-                    n: m for n, m in loaded_candidates.items() if not getattr(m, "mock_mode", False)
+                    n: m
+                    for n, m in loaded_candidates.items()
+                    if not getattr(m, "mock_mode", False)
                 }
             else:
                 self.models = loaded_candidates
 
         if not self.models:
-            logger.warning("No healthy models loaded; initializing mock ensemble fallback.")
+            logger.warning(
+                "No healthy models loaded; initializing mock ensemble fallback."
+            )
             self.models["mock_homeoNER"] = SymptomNER(mock_mode=True, device="cpu")
 
         # Normalize weights over active healthy models so weights always sum to 1.0
-        active_raw = {
-            m: max(0.0, float(raw_weights.get(m, 1.0))) for m in self.models
-        }
+        active_raw = {m: max(0.0, float(raw_weights.get(m, 1.0))) for m in self.models}
         total_w = sum(active_raw.values())
         if total_w > 0:
             self.weights = {m: w / total_w for m, w in active_raw.items()}
@@ -168,6 +185,7 @@ class EnsembleNER:
         text: str,
         min_votes: int,
         min_confidence: float,
+        multi_vote_bypass: int = 2,
     ) -> Optional[List[Dict[str, Any]]]:
         """Aggregate canonical word-level softmax distributions across healthy encoders."""
         if self.mock_mode or not self.models:
@@ -176,7 +194,9 @@ class EnsembleNER:
         dist_map: Dict[str, Dict[str, Any]] = {}
         ref_words: Optional[List[Tuple[str, int, int]]] = None
         for name, model in self.models.items():
-            if not hasattr(model, "predict_word_distributions") or getattr(model, "mock_mode", False):
+            if not hasattr(model, "predict_word_distributions") or getattr(
+                model, "mock_mode", False
+            ):
                 return None
             dist = model.predict_word_distributions(text)
             words = dist.get("words") or []
@@ -224,14 +244,20 @@ class EnsembleNER:
 
         # Count per-model support for each decoded consensus entity
         total_models = len(self.models)
-        b_tag_idx = {tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("B-")}
-        i_tag_idx = {tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("I-")}
+        b_tag_idx = {
+            tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("B-")
+        }
+        i_tag_idx = {
+            tag[2:]: idx for idx, tag in ID2LABEL.items() if tag.startswith("I-")
+        }
 
         consensus_entities: List[EnsembleEntity] = []
         for span in decoded_spans:
             s_start, s_end, s_label = span["start"], span["end"], span["label"]
             matching_word_indices = [
-                i for i, (_, w_s, w_e) in enumerate(ref_words) if w_s < s_end and w_e > s_start
+                i
+                for i, (_, w_s, w_e) in enumerate(ref_words)
+                if w_s < s_end and w_e > s_start
             ]
             target_tags = {
                 idx
@@ -248,7 +274,9 @@ class EnsembleNER:
             votes = len(supporting_models)
             vote_weight = sum(self.weights.get(m, 0.0) for m in supporting_models)
             confidence = max(vote_weight, float(span.get("confidence", 0.0)))
-            if votes < min_votes or confidence < min_confidence:
+            if votes < min_votes:
+                continue
+            if confidence < min_confidence and votes < multi_vote_bypass:
                 continue
 
             consensus_entities.append(
@@ -271,16 +299,16 @@ class EnsembleNER:
     def extract_entities(
         self,
         text: str,
-        min_votes: int = 1,
-        min_confidence: float = 0.20,
+        min_votes: Optional[int] = None,
+        min_confidence: Optional[float] = None,
         iou_threshold: float = 0.40,
     ) -> List[Dict[str, Any]]:
         """Extract consensus clinical entities via soft-probability voting with span-IoU fallback.
 
         Args:
             text: Input patient narrative or clinical sentence.
-            min_votes: Minimum number of models that must agree on the span.
-            min_confidence: Minimum weighted confidence threshold to retain the entity.
+            min_votes: Minimum number of models that must agree on the span (reads config if None).
+            min_confidence: Minimum weighted confidence threshold (reads config if None).
             iou_threshold: Minimum character Intersection-over-Union (IoU) to cluster spans.
 
         Returns:
@@ -289,10 +317,22 @@ class EnsembleNER:
         if not text or not text.strip():
             return []
 
+        inf_cfg = get_inference_config()
+        resolved_min_votes = (
+            int(inf_cfg.get("min_votes", 1)) if min_votes is None else int(min_votes)
+        )
+        resolved_min_conf = (
+            float(inf_cfg.get("min_confidence", 0.38))
+            if min_confidence is None
+            else float(min_confidence)
+        )
+        multi_vote_bypass = int(inf_cfg.get("multi_vote_bypass", 2))
+
         soft_result = self._extract_via_soft_voting(
             text=text,
-            min_votes=min_votes,
-            min_confidence=min_confidence,
+            min_votes=resolved_min_votes,
+            min_confidence=resolved_min_conf,
+            multi_vote_bypass=multi_vote_bypass,
         )
         if soft_result is not None:
             return soft_result
@@ -306,16 +346,24 @@ class EnsembleNER:
             for ent in entities:
                 raw_start = int(ent.get("start", 0))
                 raw_end = int(ent.get("end", 0))
-                snap_s, snap_e = SymptomNER._snap_span_to_word_boundaries(text, raw_start, raw_end)
-                span_text = text[snap_s:snap_e] if snap_e > snap_s else ent.get("text", "")
-                pool.append({
-                    "text": span_text,
-                    "label": ent.get("label", "MENT"),
-                    "start": snap_s if snap_e > snap_s else raw_start,
-                    "end": snap_e if snap_e > snap_s else raw_end,
-                    "model": model_name,
-                    "weight": self.weights.get(model_name, 1.0 / max(1, total_models)),
-                })
+                snap_s, snap_e = SymptomNER._snap_span_to_word_boundaries(
+                    text, raw_start, raw_end
+                )
+                span_text = (
+                    text[snap_s:snap_e] if snap_e > snap_s else ent.get("text", "")
+                )
+                pool.append(
+                    {
+                        "text": span_text,
+                        "label": ent.get("label", "MENT"),
+                        "start": snap_s if snap_e > snap_s else raw_start,
+                        "end": snap_e if snap_e > snap_s else raw_end,
+                        "model": model_name,
+                        "weight": self.weights.get(
+                            model_name, 1.0 / max(1, total_models)
+                        ),
+                    }
+                )
 
         if not pool:
             return []
@@ -330,7 +378,9 @@ class EnsembleNER:
                     inter_start = max(candidate["start"], exemplar["start"])
                     inter_end = min(candidate["end"], exemplar["end"])
                     intersection = max(0, inter_end - inter_start)
-                    union = max(candidate["end"], exemplar["end"]) - min(candidate["start"], exemplar["start"])
+                    union = max(candidate["end"], exemplar["end"]) - min(
+                        candidate["start"], exemplar["start"]
+                    )
                     iou = intersection / union if union > 0 else 0.0
 
                     if iou >= iou_threshold:
@@ -347,7 +397,9 @@ class EnsembleNER:
             votes = len(supporting_models)
             confidence = sum(self.weights.get(m, 0.0) for m in supporting_models)
 
-            if votes < min_votes or confidence < min_confidence:
+            if votes < resolved_min_votes:
+                continue
+            if confidence < resolved_min_conf and votes < multi_vote_bypass:
                 continue
 
             cluster.sort(key=lambda c: (c["end"] - c["start"]), reverse=True)
@@ -368,4 +420,3 @@ class EnsembleNER:
 
         consensus_entities.sort(key=lambda e: (e.start, e.end))
         return [e.to_dict() for e in consensus_entities]
-
