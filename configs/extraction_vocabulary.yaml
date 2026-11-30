@@ -488,3 +488,40 @@ generate_button:
   # as any complaint is registered.
   min_dimensions_to_unlock: 1
 
+# =============================================================================
+# WP4 — Deterministic Speech Modality & Temporal Patterns
+# =============================================================================
+modality_patterns:
+  aggravation:
+    - name: cant_tolerate_object
+      pattern: '\b(?:can[''’]?t|cannot)\s+(?:tolerate|stand|bear|endure|handle)\s+([^,.;!?]+?)(?=\s+\band\b\s+(?:i|we|he|she|they|can[''’]?t|cannot)\b|[,.;!?]|$)'
+      capture_mode: group1
+      confidence: 0.90
+    - name: x_makes_worse_or_angrier
+      pattern: '(?:if\s+(?:someone|anyone)\s+tries\s+to\s+|when\s+someone\s+)?([a-zA-Z][^,.;!?]{1,50}?\bmakes?\s+(?:me|it)\s+(?:worse|angrier|more\s+(?:anxious|irritable)))'
+      capture_mode: group1
+      confidence: 0.88
+    - name: worse_from_clause
+      pattern: '\b(?:worse|aggravated|made\s+worse|worsens?)\s+(?:by|from|with|in|at|on|after|before|during|when)\s+([^,.;!?]+?)(?=\s+\band\b\s+(?:at|in|by|from|with|after|before|when|during|i|better)\b|[,.;!?]|$)'
+      capture_mode: full
+      confidence: 0.90
+  amelioration:
+    - name: better_with_clause
+      pattern: '\b(?:better\s+(?:with|from|by|in|after|when)|reliev\w*\s+(?:by|with|from)|sooth\w*\s+(?:by|with|from)|eased?\s+(?:by|with|from))\s+([^,.;!?]+?)(?=\s+\band\b\s+(?:i|we|worse|makes?)\b|[,.;!?]|$)'
+      capture_mode: full
+      confidence: 0.90
+  temporal:
+    - name: clinical_time_phrases
+      pattern: '(?:\b(?:in\s+the\s+evening(?:\s+around\s+dusk)?|around\s+dusk|at\s+night|after\s+dark|every\s+(?:morning|evening|night|afternoon)|after\s+waking(?:\s+up)?|at\s+midnight|around\s+midnight|at\s+noon)\b|\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b)'
+      capture_mode: full
+      confidence: 0.88
+  aggravation_link_cues:
+    - '\bworse\b'
+    - '\baggravat\w*'
+    - '\bmade\s+worse\b'
+    - '\bworse\s+after\s+[^,.;!?]+\band\s+$'
+  dual_temporal_agg_prefixes:
+    - '\bworse\s+$'
+    - '\bworse\s+[^,.;!?]+\band\s+$'
+    - '\baggravated\s+(?:at|in|during)\s+$'
+

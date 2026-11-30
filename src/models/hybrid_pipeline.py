@@ -16,8 +16,13 @@ from typing import Any, BinaryIO, Dict, List, Optional, Union
 from src.config import get_inference_config, get_project_root
 from src.models.ensemble import EnsembleNER
 from src.models.llm_dataset import CANONICAL_DIMENSIONS, clean_llm_json_response
+from src.models.modality_rules import extract_modality_and_temporal_spans
 from src.models.resolver import SymptomProfile, SymptomResolver
 from src.models.span_repair import repair_spans
+from src.models.span_rules import (
+    apply_mind_only_concomitant_rule,
+    merge_modality_and_model_spans,
+)
 from src.models.text_rules import is_span_negated
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
 from src.search.ranker import RemedyRanker
@@ -126,9 +131,13 @@ class HybridPipelineOrchestrator:
         # Keep contested spans visible (contested=True) instead of silently dropping them
         min_conf_floor = float(get_inference_config().get("min_confidence", 0.38))
         for c in candidates:
-            dim = c.get("label", "MENT")
+            labels = [
+                str(lb).strip().upper()
+                for lb in (c.get("labels") or [c.get("label", "MENT")])
+                if str(lb).strip()
+            ]
             text = c.get("text", "").strip()
-            if not text:
+            if not text or not labels:
                 continue
 
             conf = float(c.get("confidence", 0.5))
@@ -145,8 +154,10 @@ class HybridPipelineOrchestrator:
             ):
                 if text not in negated_list:
                     negated_list.append(text)
-            elif dim in profile and text not in profile[dim]:
-                profile[dim].append(text)
+            else:
+                for dim in labels:
+                    if dim in profile and text not in profile[dim]:
+                        profile[dim].append(text)
 
         return HybridArbitrationResult(
             raw_candidate_entities=candidates,
@@ -192,6 +203,11 @@ class HybridPipelineOrchestrator:
                 or (conf < cfg_min_conf and int(cand.get("votes", 1)) < 2)
             )
         candidates = repair_spans(transcript, candidates, repair_cfg)
+        mod_entities = extract_modality_and_temporal_spans(transcript)
+        candidates = merge_modality_and_model_spans(
+            transcript, candidates, mod_entities
+        )
+        candidates = apply_mind_only_concomitant_rule(candidates)
 
         # Stage 2: Contextual Arbitration and Negation Filtering
         arbitration = self.arbitrate_candidates(transcript, candidates)

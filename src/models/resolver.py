@@ -21,7 +21,11 @@ from typing import Any, Dict, List, Optional
 
 from src.chatbot.prompts import RESOLVER_SYSTEM_PROMPT, RESOLVER_USER_PROMPT
 from src.config import get_generation_config
-from src.models.text_rules import extract_first_sentence, find_negated_phrases, is_span_negated
+from src.models.text_rules import (
+    extract_first_sentence,
+    find_negated_phrases,
+    is_span_negated,
+)
 
 logger = logging.getLogger("symptom_resolver")
 
@@ -47,7 +51,7 @@ class SymptomProfile:
 
     def get_search_queries(self) -> List[str]:
         """Generate targeted semantic query strings for ChromaDB vector search.
-        
+
         Synthesizes composite queries like:
         - "forehead throbbing worse from sun"
         - "anxiety in morning"
@@ -71,11 +75,19 @@ class SymptomProfile:
 
         # 2. Location + Modalities
         for agg in aggs:
-            q = f"{loc} {sens} worse from {agg}".strip() if (loc or sens) else f"worse from {agg}"
+            q = (
+                f"{loc} {sens} worse from {agg}".strip()
+                if (loc or sens)
+                else f"worse from {agg}"
+            )
             queries.append(q)
 
         for amel in amels:
-            q = f"{loc} {sens} better from {amel}".strip() if (loc or sens) else f"better from {amel}"
+            q = (
+                f"{loc} {sens} better from {amel}".strip()
+                if (loc or sens)
+                else f"better from {amel}"
+            )
             queries.append(q)
 
         # 3. Location + Temporal
@@ -180,7 +192,11 @@ class SymptomResolver:
                 return data.get("response", "")
         except Exception as err:
             if self._ollama_available is None:
-                logger.warning("Ollama unreachable at %s: %s. Using rule-based fallback.", self.api_base, err)
+                logger.warning(
+                    "Ollama unreachable at %s: %s. Using rule-based fallback.",
+                    self.api_base,
+                    err,
+                )
             self._ollama_available = False
             self._ollama_failed_at = time.monotonic()
             return ""
@@ -223,8 +239,12 @@ class SymptomResolver:
         if raw_entities:
             for ent in raw_entities:
                 text = ent.get("text", "").strip()
-                label = ent.get("label", "").upper()
-                if not text:
+                labels = [
+                    str(lb).strip().upper()
+                    for lb in (ent.get("labels") or [ent.get("label", "")])
+                    if str(lb).strip()
+                ]
+                if not text or not labels:
                     continue
 
                 is_neg = is_span_negated(
@@ -242,20 +262,21 @@ class SymptomResolver:
                         profile.negated.append(text)
                     continue
 
-                if label == "LOC" and text not in profile.location:
-                    profile.location.append(text)
-                elif label == "SEN" and text not in profile.sensation:
-                    profile.sensation.append(text)
-                elif label == "MOD_AGG" and text not in profile.modality_agg:
-                    profile.modality_agg.append(text)
-                elif label == "MOD_AMEL" and text not in profile.modality_amel:
-                    profile.modality_amel.append(text)
-                elif label == "CONC" and text not in profile.concomitant:
-                    profile.concomitant.append(text)
-                elif label == "TEMP" and text not in profile.temporal:
-                    profile.temporal.append(text)
-                elif label == "MENT" and text not in profile.mental:
-                    profile.mental.append(text)
+                for label in labels:
+                    if label == "LOC" and text not in profile.location:
+                        profile.location.append(text)
+                    elif label == "SEN" and text not in profile.sensation:
+                        profile.sensation.append(text)
+                    elif label == "MOD_AGG" and text not in profile.modality_agg:
+                        profile.modality_agg.append(text)
+                    elif label == "MOD_AMEL" and text not in profile.modality_amel:
+                        profile.modality_amel.append(text)
+                    elif label == "CONC" and text not in profile.concomitant:
+                        profile.concomitant.append(text)
+                    elif label == "TEMP" and text not in profile.temporal:
+                        profile.temporal.append(text)
+                    elif label == "MENT" and text not in profile.mental:
+                        profile.mental.append(text)
 
         return profile
 
@@ -265,11 +286,11 @@ class SymptomResolver:
         raw_entities: Optional[List[Dict[str, Any]]] = None,
     ) -> SymptomProfile:
         """Produce structured 7-dimension symptom dictionary from transcript and entities.
-        
+
         Args:
             transcript: Full patient intake narrative or dialogue turns.
             raw_entities: Optional list of entity dicts with keys 'text', 'label', 'start', 'end'.
-            
+
         Returns:
             Structured SymptomProfile object with resolved dimensions and search queries.
         """
@@ -280,7 +301,9 @@ class SymptomResolver:
             return self._mock_resolve(transcript, raw_entities)
 
         # Format spans for prompt
-        spans_text = json.dumps(raw_entities, indent=2) if raw_entities else "None provided."
+        spans_text = (
+            json.dumps(raw_entities, indent=2) if raw_entities else "None provided."
+        )
         user_prompt = RESOLVER_USER_PROMPT.format(
             transcript=transcript,
             spans=spans_text,
@@ -303,7 +326,8 @@ class SymptomResolver:
             return []
 
         profile = SymptomProfile(
-            chief_complaint=str(parsed.get("chief_complaint", "")).strip() or extract_first_sentence(transcript),
+            chief_complaint=str(parsed.get("chief_complaint", "")).strip()
+            or extract_first_sentence(transcript),
             location=_to_list(parsed.get("location")),
             sensation=_to_list(parsed.get("sensation")),
             modality_agg=_to_list(parsed.get("modality_agg")),

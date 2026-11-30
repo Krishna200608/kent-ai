@@ -64,10 +64,6 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
         assert summary["function_word_ending_pct"] == 0.0
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Pending WP4: mind-only narrative must remap CONC -> MENT and extract modalities",
-    )
     def test_wp4_case_a_modalities_and_no_conc(self):
         case_a = _get_case("case_a_mind_only")
         orchestrator = PipelineOrchestrator(ner=StubFragmentNER(), mock_mode=True)
@@ -92,10 +88,6 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         )
         assert "alone" not in [m.lower() for m in ment_all.get("mental", [])]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Pending WP1-WP6: Case A MENT recall >= 0.80 and modality recall >= 0.80",
-    )
     def test_overall_gold_acceptance_recall_targets(self):
         summary = evaluate_pipeline_on_gold(mode="stub_pipeline")
         case_a_stats = next(

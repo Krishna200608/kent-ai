@@ -22,13 +22,21 @@ class TestWP3ConfidenceFloorsAndContestedSpans:
         assert "span_repair" in inf_cfg
 
     def test_paste_path_drops_low_conf_single_vote_but_keeps_multi_vote(self):
-        text = "I feel anxious and irritable with dizziness."
+        text = "Pain in forehead; I feel anxious and irritable with dizziness."
 
         class MixedConfNER:
             mock_mode = False
 
             def extract_entities(self, _text: str) -> List[Dict[str, Any]]:
                 return [
+                    {
+                        "text": "forehead",
+                        "label": "LOC",
+                        "start": _text.index("forehead"),
+                        "end": _text.index("forehead") + 8,
+                        "confidence": 0.90,
+                        "votes": 2,
+                    },
                     {
                         "text": "anxious",
                         "label": "MENT",
@@ -77,29 +85,43 @@ class TestWP3ConfidenceFloorsAndContestedSpans:
             def extract_entities(self, _text: str) -> List[Dict[str, Any]]:
                 return self._ents
 
-        text = "Intense restlessness and mild palpitations."
+        text = "Forehead pain with restlessness and mild palpitations."
         m1_ents = [
+            {
+                "text": "Forehead",
+                "label": "LOC",
+                "start": 0,
+                "end": 8,
+                "confidence": 0.90,
+            },
             {
                 "text": "restlessness",
                 "label": "MENT",
-                "start": 8,
-                "end": 20,
+                "start": text.index("restlessness"),
+                "end": text.index("restlessness") + 12,
                 "confidence": 0.72,
             },
         ]
         m2_ents = [
             {
+                "text": "Forehead",
+                "label": "LOC",
+                "start": 0,
+                "end": 8,
+                "confidence": 0.88,
+            },
+            {
                 "text": "restlessness",
                 "label": "MENT",
-                "start": 8,
-                "end": 20,
+                "start": text.index("restlessness"),
+                "end": text.index("restlessness") + 12,
                 "confidence": 0.68,
             },
             {
                 "text": "palpitations",
                 "label": "CONC",
-                "start": 30,
-                "end": 42,
+                "start": text.index("palpitations"),
+                "end": text.index("palpitations") + 12,
                 "confidence": 0.22,
             },
         ]
