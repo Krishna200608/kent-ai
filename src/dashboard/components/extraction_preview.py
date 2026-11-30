@@ -232,51 +232,62 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                     </div>
                     """)
 
-    # Missing recommended dimensions check
+    # Missing recommended dimensions check & action footer (atomic replacement prevents ghosted buttons in fragment reruns)
     missing_rec = missing_recommended_dimensions(case)
-    if missing_rec:
-        rec_str = ", ".join(missing_rec)
-        st.warning(
-            f"Not yet captured: **{rec_str}**. These strongly shape the homeopathic repertorization.",
-        )
-        col_m1, col_m2 = st.columns([1, 1])
-        with col_m1:
-            if st.button(
-                "Fill gaps with dialogue",
-                type="secondary",
-                width="stretch",
-                key="btn_fill_gaps_dialogue",
-            ):
-                dm.resume_from_case(case)
-                st.session_state.intake_mode_select = "Guided conversation"
-                st.session_state.paste_preview = None
-                st.rerun(scope="app")
-        with col_m2:
-            if st.button(
-                "Continue anyway",
-                type="primary",
-                width="stretch",
-                key="btn_continue_anyway",
-            ):
-                st.session_state.workspace_step = 2
-                st.rerun(scope="app")
-    else:
-        col_act1, col_act2 = st.columns([1, 1])
-        with col_act1:
-            if st.button(
-                "Edit text",
-                type="secondary",
-                width="stretch",
-                key="btn_edit_paste_text",
-            ):
-                st.session_state.paste_preview = None
-                safe_rerun_fragment()
-        with col_act2:
-            if st.button(
-                "Continue to Review",
-                type="primary",
-                width="stretch",
-                key="btn_continue_to_review",
-            ):
-                st.session_state.workspace_step = 2
-                st.rerun(scope="app")
+    footer_slot = st.empty()
+    with footer_slot.container():
+        if missing_rec:
+            rec_str = ", ".join(missing_rec)
+            st.warning(
+                f"Not yet captured: **{rec_str}**. These strongly shape the homeopathic repertorization.",
+            )
+            col_m1, col_m2, col_m3 = st.columns([1, 1, 1])
+            with col_m1:
+                if st.button(
+                    "Edit text",
+                    type="secondary",
+                    width="stretch",
+                    key="btn_edit_paste_text_gaps",
+                ):
+                    st.session_state.paste_preview = None
+                    safe_rerun_fragment()
+            with col_m2:
+                if st.button(
+                    "Fill gaps with dialogue",
+                    type="secondary",
+                    width="stretch",
+                    key="btn_fill_gaps_dialogue",
+                ):
+                    dm.resume_from_case(case)
+                    st.session_state.intake_mode_select = "Guided conversation"
+                    st.session_state.paste_preview = None
+                    st.rerun(scope="app")
+            with col_m3:
+                if st.button(
+                    "Continue anyway",
+                    type="primary",
+                    width="stretch",
+                    key="btn_continue_anyway",
+                ):
+                    st.session_state.workspace_step = 2
+                    st.rerun(scope="app")
+        else:
+            col_act1, col_act2 = st.columns([1, 1])
+            with col_act1:
+                if st.button(
+                    "Edit text",
+                    type="secondary",
+                    width="stretch",
+                    key="btn_edit_paste_text",
+                ):
+                    st.session_state.paste_preview = None
+                    safe_rerun_fragment()
+            with col_act2:
+                if st.button(
+                    "Continue to Review",
+                    type="primary",
+                    width="stretch",
+                    key="btn_continue_to_review",
+                ):
+                    st.session_state.workspace_step = 2
+                    st.rerun(scope="app")

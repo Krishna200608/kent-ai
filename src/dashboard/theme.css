@@ -1752,8 +1752,11 @@ table.repertory-grid tr.row-muted {
 }
 
 .mark-tag-secondary {
-  margin-left: 4px;
-  border-style: dashed;
+  margin-left: 3px;
+  border: 1px dashed var(--accent);
+  border-radius: 3px;
+  padding: 0 3px;
+  opacity: 0.88;
 }
 
 .case-snapshot-header {

@@ -318,3 +318,124 @@ def test_atomic_decomposition_splits_llm_mega_spans_and_separates_cross_dim_high
     assert ment_spans and agg_spans
     for a_sp in agg_spans:
         assert all(min(a_sp["end"], m_sp["end"]) <= max(a_sp["start"], m_sp["start"]) for m_sp in ment_spans)
+
+
+def test_physical_headache_noise_guards_and_word_boundary_offsets():
+    """Verify no 'headache s' split, no LOC participles, no bare duration TEMP, and reluctance-to-talk MENT."""
+    from src.models.postprocess import slots_to_entities
+
+    text = (
+        "For the past few months, I have been experiencing frequent headaches, "
+        "mainly on the right side of my forehead and extending towards my temple. "
+        "I become very anxious and irritable during these episodes and prefer not to talk to anyone. "
+        "Whenever the headache occurs, I also experience nausea and difficulty concentrating. "
+        "These episodes usually begin around 2 PM and last for two to three hours."
+    )
+    # 1. Word-boundary slot alignment avoids matching 'headache' inside 'headaches'
+    slot_ents = slots_to_entities(text, {"concomitant": ["headache"]})
+    assert slot_ents[0]["start"] == text.index("the headache") + 4
+    assert text[slot_ents[0]["end"]] != "s"
+
+    # 2. Boundary invariant drops LOC participles ('extending'), bare duration numbers ('three'),
+    #    and 1-token CONC fragments enclosed inside MENT ('concentrating') or MOD_AGG ('headache')
+    noisy = [
+        {
+            "text": "right side of my forehead",
+            "label": "LOC",
+            "start": text.index("right side of my forehead"),
+            "end": text.index("right side of my forehead") + len("right side of my forehead"),
+            "confidence": 0.9,
+        },
+        {
+            "text": "extending",
+            "label": "LOC",
+            "start": text.index("extending"),
+            "end": text.index("extending") + 9,
+            "confidence": 0.45,
+        },
+        {
+            "text": "the headache occurs",
+            "label": "MOD_AGG",
+            "start": text.index("the headache occurs"),
+            "end": text.index("the headache occurs") + len("the headache occurs"),
+            "confidence": 0.85,
+            "origin": "rule",
+        },
+        {
+            "text": "headache",
+            "label": "CONC",
+            "start": text.index("the headache") + 4,
+            "end": text.index("the headache") + 12,
+            "confidence": 0.50,
+            "origin": "rule",
+        },
+        {
+            "text": "nausea",
+            "label": "CONC",
+            "start": text.index("nausea"),
+            "end": text.index("nausea") + 6,
+            "confidence": 0.90,
+        },
+        {
+            "text": "concentrating",
+            "label": "CONC",
+            "start": text.index("concentrating"),
+            "end": text.index("concentrating") + 13,
+            "confidence": 0.42,
+        },
+        {
+            "text": "2 PM",
+            "label": "TEMP",
+            "start": text.index("2 PM"),
+            "end": text.index("2 PM") + 4,
+            "confidence": 0.90,
+        },
+        {
+            "text": "three",
+            "label": "TEMP",
+            "start": text.index("three"),
+            "end": text.index("three") + 5,
+            "confidence": 0.48,
+        },
+    ]
+    pp = postprocess_extraction(text, noisy, mode="hybrid", filter_negation=False)
+    dims = pp.to_label_dict()
+    assert "extending" not in [x.lower() for x in dims["LOC"]]
+    assert "three" not in [x.lower() for x in dims["TEMP"]]
+    assert "2 PM" in dims["TEMP"]
+    assert "concentrating" not in [x.lower() for x in dims["CONC"]]
+    assert "headache" not in [x.lower() for x in dims["CONC"]]
+    assert "nausea" in [x.lower() for x in dims["CONC"]]
+    assert any("prefer not to talk to anyone" in m.lower() for m in dims["MENT"])
+
+
+def test_extraction_preview_renders_single_primary_button_per_state():
+    """Preview footer renders exactly one primary CTA button without duplicating Continue buttons."""
+    from streamlit.testing.v1 import AppTest
+
+    def _run_complete():
+        from src.chatbot.dialogue_manager import DialogueManager
+        from src.dashboard.components.extraction_preview import render_extraction_preview
+        from src.models.case import ClinicalCase
+
+        c = ClinicalCase(
+            transcript="Headache worse afternoon, better nap.",
+            dimensions={
+                "location": ["forehead"],
+                "sensation": ["throbbing"],
+                "modality_agg": ["bright light"],
+                "modality_amel": ["short nap"],
+                "concomitant": ["nausea"],
+                "temporal": ["2 PM"],
+                "mental": ["anxious"],
+            },
+        )
+        render_extraction_preview(c, DialogueManager())
+
+    at = AppTest.from_function(_run_complete, default_timeout=20)
+    at.run()
+    assert not at.exception
+    labels = [b.label for b in at.button]
+    assert "Continue to Review" in labels
+    assert "Continue anyway" not in labels
+    assert "Edit text" in labels

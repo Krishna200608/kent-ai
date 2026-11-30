@@ -152,8 +152,36 @@ _LEADING_BOUNDARY_CONJ_RE = re.compile(
 _TRIGGER_STOP_RE = re.compile(
     r"\b(?:when|whenever|where|while|because|since|although|though|unless|if|until|"
     r"but|however|so|then|as\s+if)\b|"
-    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the|get|got|feel|felt|have|had|am|was|keep|kept|become|became|start|started|react|try|lack)\b|"
+    r"\b(?:and|or)\s+(?:i|it|they|he|she|we|you|my|the|get|got|feel|felt|have|had|am|was|keep|kept|become|became|start|started|react|try|lack|prefer|rather|don't|didn't)\b|"
     r"\bi\s+(?:feel|felt|have|had|am|was|get|got|keep|kept|can't|cannot|don't|do)\b",
+    re.IGNORECASE,
+)
+
+_NON_LOC_PARTICIPLES: Set[str] = {
+    "extending",
+    "radiating",
+    "spreading",
+    "moving",
+    "passing",
+    "going",
+    "coming",
+    "lasting",
+    "occurring",
+    "throbbing",
+    "pressing",
+    "aching",
+    "burning",
+    "pulsating",
+    "stabbing",
+}
+
+_BARE_NUMBER_WORDS_RE = re.compile(
+    r"^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})$",
+    re.IGNORECASE,
+)
+
+_DURATION_TAIL_RE = re.compile(
+    r"^(?:\s+(?:to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\s+)?)?(?:hours?|days?|weeks?|months?|years?|minutes?)\b",
     re.IGNORECASE,
 )
 
@@ -375,7 +403,12 @@ def _normalize_span_boundaries(
                 s_val, e_val = rec
 
         if s_val is not None and e_val is not None:
-            s_i, e_i = _strip_edge_boundaries(text, int(s_val), int(e_val))
+            s_i, e_i = int(s_val), int(e_val)
+            while s_i > 0 and s_i < len(text) and text[s_i - 1].isalnum() and text[s_i].isalnum():
+                s_i -= 1
+            while e_i > s_i and e_i < len(text) and text[e_i - 1].isalnum() and text[e_i].isalnum():
+                e_i += 1
+            s_i, e_i = _strip_edge_boundaries(text, s_i, e_i)
             if e_i <= s_i:
                 continue
             s_i, e_i = _extend_bare_trigger_forward(
@@ -519,6 +552,30 @@ def deduplicate_clause_and_anatomy_spans(
                         break
                     if (contained_span or (j_ctoks and j_ctoks.issubset(i_ctoks))) and len(i_ctoks) > len(j_ctoks):
                         drop_labels[j].add(dim)
+                        break
+
+    # Cross-dimension hygiene: drop non-anatomical LOC participles, bare duration numbers in TEMP,
+    # and 1-token CONC fragments enclosed inside verified MENT or MOD_AGG trigger spans.
+    for idx, item in enumerate(working):
+        toks = re.findall(r"[a-z0-9']+", item["text"].lower())
+        s_i, e_i = item.get("start"), item.get("end")
+        if "LOC" in item["labels"] and len(toks) == 1 and toks[0] in _NON_LOC_PARTICIPLES:
+            drop_labels[idx].add("LOC")
+        if "TEMP" in item["labels"] and _BARE_NUMBER_WORDS_RE.match(item["text"].strip()):
+            tail_txt = text[int(e_i) :] if (text and e_i is not None) else ""
+            head_txt = text[max(0, int(s_i) - 18) : int(s_i)] if (text and s_i is not None) else ""
+            if _DURATION_TAIL_RE.match(tail_txt) or not re.search(
+                r"\b(?:at|around|past|before|after)\s*$", head_txt, re.IGNORECASE
+            ):
+                drop_labels[idx].add("TEMP")
+        if "CONC" in item["labels"] and len(toks) == 1 and s_i is not None and e_i is not None:
+            for j_idx, other in enumerate(working):
+                if j_idx == idx:
+                    continue
+                if set(other["labels"]) & {"MENT", "MOD_AGG"} and not ({"CONC"} & set(other["labels"])):
+                    os_i, oe_i = other.get("start"), other.get("end")
+                    if os_i is not None and oe_i is not None and int(os_i) <= int(s_i) and int(e_i) <= int(oe_i):
+                        drop_labels[idx].add("CONC")
                         break
 
     out: List[Dict[str, Any]] = []
@@ -750,11 +807,17 @@ def slots_to_entities(
             end: Optional[int] = None
             resolved_text = clean
             if text_low:
-                idx = text_low.find(clean.lower())
-                if idx != -1:
-                    start = idx
-                    end = idx + len(clean)
+                wb_match = re.search(r"\b" + re.escape(clean) + r"\b", text, re.IGNORECASE)
+                if wb_match:
+                    start = wb_match.start()
+                    end = wb_match.end()
                     resolved_text = text[start:end]
+                else:
+                    idx = text_low.find(clean.lower())
+                    if idx != -1:
+                        start = idx
+                        end = idx + len(clean)
+                        resolved_text = text[start:end]
             out.append(
                 {
                     "text": resolved_text,

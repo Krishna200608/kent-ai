@@ -198,8 +198,11 @@ dimensions:
     - work
     - screens
     - screen
+    - screen use
+    - prolonged screen use
     - phone
     - computer
+    - computer use
     - reading
     - studying
     - exams
@@ -782,6 +785,7 @@ patterns:
     - '\b(?:self[- ]?doubt|doubt(?:s|ing)?\s+(?:myself|my\s+decisions|everything)|feel(?:s|ing)?\s+(?:insecure|inadequate|worthless|unwanted|rejected|abandoned|misunderstood))\b'
     - '\b(?:just\s+)?don[''’]?t\s+(?:want\s+to|care\s+whether)\s+[^,.;:!?]+?(?=\s+\b(?:when|whenever|because|yet|but|and\s+(?:i|my\s+phone))\b|[,.;:!?]|$)'
     - '\b(?:prefer(?:s|red)?|rather)\s+(?:to\s+)?(?:stay|be|remain)\s+alone\b'
+    - '\b(?:prefer(?:s)?\s+not\s+to|rather\s+not|aversion\s+to|indisposed\s+to|don[''’]?t\s+want\s+to)\s+(?:talk|speak|converse|meet|see)(?:\s+(?:to|with)\s+(?:anyone|people|others|anybody|anyone\s+else))?\b'
     - '\b(?:avoid(?:s|ing)?\s+(?:people|crowds|company|social(?:izing)?|talking|others)|withdraw(?:s|ing|n)?\s+from\s+(?:people|others|everyone|friends|family|company)|keep(?:s|ing)?\s+to\s+myself)\b'
     - '\bfeel(?:s|ing)?\s+(?:that\s+)?(?:people|others|everyone|nobody|no\s+one)\s+(?:don[''’]?t|do\s+not|doesn[''’]?t|never)\s+(?:understand|care\s+about|listen\s+to)\s+(?:me|him|her)\b'
     - '\b(?:crave|craves|craving|long(?:s|ing)?\s+for|yearn(?:s|ing)?\s+for)\s+(?:emotional\s+support|company|comfort|affection|sympathy|reassurance|solitude|quiet)\b'
