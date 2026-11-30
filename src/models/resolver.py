@@ -24,13 +24,18 @@ from src.chatbot.prompts import (
     RESOLVER_SYSTEM_PROMPT,
     RESOLVER_USER_PROMPT,
 )
-from src.config import get_generation_config
+from src.config import get_chromadb_config, get_generation_config
 from src.data.bio_tagger import BIOTagger
 from src.models.text_rules import (
     extract_first_sentence,
     find_insight_spans,
     find_negated_phrases,
     is_span_negated,
+)
+from src.search.query_normalizer import (
+    is_valid_query_span,
+    load_rubric_phrase_map,
+    normalize_query_phrase,
 )
 
 logger = logging.getLogger("symptom_resolver")
@@ -57,80 +62,117 @@ class SymptomProfile:
         return asdict(self)
 
     def get_search_queries(self) -> List[str]:
-        """Generate targeted semantic query strings for ChromaDB vector search.
+        """Generate normalized, deduplicated, priority-ordered queries for ChromaDB search.
 
-        Synthesizes composite queries like:
-        - "forehead throbbing worse from sun"
-        - "anxiety in morning"
+        Deterministic priority order:
+            mental > modality-linked mental > time-linked > physical
+        Skips spans ending in function words or invalid <2-token noise fragments,
+        normalizes colloquial speech via ``src.search.query_normalizer``, and caps at
+        ``search.max_queries`` (default 24).
         """
-        queries: List[str] = []
-        loc = " ".join(self.location) if self.location else ""
-        sens = " ".join(self.sensation) if self.sensation else ""
-        aggs = self.modality_agg
-        amels = self.modality_amel
-        times = self.temporal
-        mentals = self.mental
-        concs = self.concomitant
+        norm_cfg = load_rubric_phrase_map()
+        search_cfg = get_chromadb_config().get("search", {}) or {}
+        max_queries = int(search_cfg.get("max_queries", 24))
 
-        # 1. Primary physical symptom (Location + Sensation)
-        if loc and sens:
-            queries.append(f"{loc} {sens}".strip())
-        elif loc:
-            queries.append(loc)
-        elif sens:
-            queries.append(sens)
+        def _prep(items: List[str]) -> List[str]:
+            out: List[str] = []
+            for raw in items:
+                if not is_valid_query_span(raw, norm_cfg):
+                    continue
+                norm = normalize_query_phrase(raw, norm_cfg)
+                if norm and norm not in out:
+                    out.append(norm)
+            return out
 
-        # 2. Location + Modalities
-        for agg in aggs:
-            q = (
-                f"{loc} {sens} worse from {agg}".strip()
-                if (loc or sens)
-                else f"worse from {agg}"
-            )
-            queries.append(q)
+        locs = _prep(self.location)
+        sens_list = _prep(self.sensation)
+        loc = " ".join(locs)
+        sens = " ".join(sens_list)
+        aggs = _prep(self.modality_agg)
+        amels = _prep(self.modality_amel)
+        times = _prep(self.temporal)
+        mentals = _prep(self.mental)
+        concs = _prep(self.concomitant)
 
-        for amel in amels:
-            q = (
-                f"{loc} {sens} better from {amel}".strip()
-                if (loc or sens)
-                else f"better from {amel}"
-            )
-            queries.append(q)
+        mental_queries: List[str] = []
+        modality_mental_queries: List[str] = []
+        time_linked_queries: List[str] = []
+        physical_queries: List[str] = []
 
-        # 3. Location + Temporal
+        # 1. Mental (highest repertorization priority)
+        for m in mentals:
+            mental_queries.append(f"mind {m}")
+
+        # 2. Modality-linked mental
+        for m in mentals:
+            for a in aggs:
+                modality_mental_queries.append(f"mind {m} worse from {a}")
+            for b in amels:
+                modality_mental_queries.append(f"mind {m} better from {b}")
+
+        # 3. Time-linked (mental + physical temporal)
         for t in times:
-            q = f"{loc} {sens} {t}".strip() if (loc or sens) else t
-            queries.append(q)
+            if loc or sens:
+                time_linked_queries.append(f"{loc} {sens} {t}".strip())
+            else:
+                time_linked_queries.append(t)
+        for m in mentals:
+            for t in times:
+                time_linked_queries.append(f"mind {m} {t}")
 
-        # 4. Concomitants
+        # 4. Physical (location + sensation + physical modalities + concomitants)
+        if loc and sens:
+            physical_queries.append(f"{loc} {sens}".strip())
+        elif loc:
+            physical_queries.append(loc)
+        elif sens:
+            physical_queries.append(sens)
+
+        for a in aggs:
+            q = (
+                f"{loc} {sens} worse from {a}".strip()
+                if (loc or sens)
+                else f"worse from {a}"
+            )
+            physical_queries.append(q)
+
+        for b in amels:
+            q = (
+                f"{loc} {sens} better from {b}".strip()
+                if (loc or sens)
+                else f"better from {b}"
+            )
+            physical_queries.append(q)
+
         for c in concs:
             q = f"{loc} with {c}".strip() if loc else c
-            queries.append(q)
+            physical_queries.append(q)
 
-        # 5. Mental symptoms
-        for m in mentals:
-            queries.append(f"mind {m}")
-            for t in times:
-                queries.append(f"mind {m} {t}")
-            for a in aggs:
-                queries.append(f"mind {m} worse from {a}")
-            for b in amels:
-                queries.append(f"mind {m} better from {b}")
+        ordered_candidates = (
+            mental_queries
+            + modality_mental_queries
+            + time_linked_queries
+            + physical_queries
+        )
 
-        # 6. Fallback or contextual query
-        if not queries and self.chief_complaint:
-            queries.append(self.chief_complaint)
-        elif self.chief_complaint:
-            queries.append(self.chief_complaint)
+        if not ordered_candidates and self.chief_complaint:
+            cc_norm = normalize_query_phrase(self.chief_complaint, norm_cfg)
+            if cc_norm:
+                ordered_candidates.append(cc_norm)
 
-        # Remove duplicates while preserving order
-        seen = set()
-        unique_queries = []
-        for q in queries:
+        # Deduplicate while preserving priority order and enforce max_queries cap
+        seen: set[str] = set()
+        unique_queries: List[str] = []
+        for q in ordered_candidates:
             cleaned = " ".join(q.split())
-            if cleaned and cleaned.lower() not in seen:
-                seen.add(cleaned.lower())
+            if not cleaned:
+                continue
+            key = cleaned.lower()
+            if key not in seen:
+                seen.add(key)
                 unique_queries.append(cleaned)
+                if len(unique_queries) >= max_queries:
+                    break
 
         return unique_queries
 
