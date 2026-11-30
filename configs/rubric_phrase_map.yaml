@@ -3,7 +3,6 @@
 
 filler_prefixes:
   - "i'm constantly"
-  - "i have been"
   - "i've been"
   - "i feel"
   - "i have"
@@ -92,7 +91,7 @@ phrase_map:
   "afraid of being exposed as incompetent": "fear exposure incompetence"
   "of being exposed as incompetent": "fear exposure incompetence"
   "being exposed as incompetent": "fear exposure incompetence"
-  "afraid of being alone in the house after dark": "fear alone dark"
+  "afraid of solitude": "fear solitude"
   "afraid of being alone": "fear alone"
   "fear that something bad will happen to my family": "fear misfortune family"
   "can't concentrate": "concentration difficult"

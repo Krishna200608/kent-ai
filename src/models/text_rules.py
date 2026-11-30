@@ -152,20 +152,63 @@ def extract_negated_spans(text: str) -> List[Tuple[int, int, str]]:
     return negated_ranges
 
 
+_NEGATED_CUE_PREFIX_RE = re.compile(
+    r"^(?:"
+    r"no\s+(?:sign\s+of\s+)?|not\s+|never\s+|without\s+|denies\s+|denied\s+|deny\s+|"
+    r"free\s+of\s+|neither\s+|nor\s+|absence\s+of\s+|lack\s+of\s+|"
+    r"(?:don['’]?t|doesn['’]?t|didn['’]?t|haven['’]?t|hasn['’]?t|do\s+not|does\s+not|did\s+not|have\s+not|has\s+not)\s+"
+    r"(?:have|had|feel|felt|get|got|experience[sd]?|notice[sd]?)\s+"
+    r"|(?:isn['’]?t|aren['’]?t|wasn['’]?t|weren['’]?t)\s+"
+    r")(?:any\s+)?",
+    re.IGNORECASE,
+)
+
+
+_NON_SYMPTOM_WITHOUT_RE = re.compile(
+    r"^(?:finishing|knowing|realizing|thinking|trying|noticing|saying|meaning|hesitating)\b",
+    re.IGNORECASE,
+)
+
+
+def _clean_negated_candidate(raw: str) -> str:
+    p_clean = re.sub(r"\s+", " ", raw).strip(" .,;:!?").lower()
+    p_clean = re.sub(r"^(?:getting|having|feeling)\s+no\s+", "", p_clean).strip()
+    if "relief from " in p_clean or "relief with " in p_clean:
+        p_clean = re.sub(r"^(?:any\s+)?relief\s+(?:from|with)\s+", "", p_clean).strip()
+    return p_clean
+
+
 def find_negated_phrases(text: str) -> List[str]:
     """Extract lowercase phrase strings directly governed by clinical negation cues."""
     phrases: List[str] = []
     seen = set()
     pattern = re.compile(
-        r"\b(?:no|not|never|without|denies|denied|free of)\s+([a-zA-Z0-9\s\-']+?)"
-        r"(?:[,.]|$|\bbut\b|\band\b|\bor\b)",
+        r"\b(?:no|not|never|without|denies|denied|free of)\s+([a-zA-Z0-9\s\-']+?)(?:[,.]|$|\bbut\b|\band\b|\bor\b)",
         re.IGNORECASE,
     )
     for m in pattern.finditer(text or ""):
-        phrase = re.sub(r"\s+", " ", m.group(1)).strip().lower()
-        if phrase and phrase not in seen:
+        raw_grp = m.group(1).strip()
+        if m.group(0).lower().startswith("without ") and _NON_SYMPTOM_WITHOUT_RE.match(raw_grp):
+            continue
+        phrase = _clean_negated_candidate(raw_grp)
+        if phrase and len(phrase) >= 2 and phrase not in seen:
             seen.add(phrase)
             phrases.append(phrase)
+
+    # Also extract cleaned objects from clause-scoped negation spans (e.g. "don't feel any ...")
+    for _, _, raw_neg in extract_negated_spans(text or ""):
+        low_neg = raw_neg.strip().lower()
+        if low_neg.startswith("without ") and _NON_SYMPTOM_WITHOUT_RE.match(low_neg[8:].strip()):
+            continue
+        cleaned = _NEGATED_CUE_PREFIX_RE.sub("", raw_neg.strip()).strip(" .,;:!?")
+        cleaned = re.sub(r"\s+", " ", cleaned).strip().lower()
+        if not cleaned:
+            continue
+        for part in re.split(r"\s+\b(?:and|or|nor)\s+(?:no\s+|not\s+)?", cleaned):
+            p_clean = _clean_negated_candidate(part)
+            if p_clean and len(p_clean) >= 2 and p_clean not in seen:
+                seen.add(p_clean)
+                phrases.append(p_clean)
     return phrases
 
 
@@ -186,9 +229,7 @@ def is_span_negated(
         return any(n_s <= span_start and span_start < n_e for n_s, n_e, _ in neg_ranges)
 
     # Without explicit offsets, return True only when EVERY occurrence in text is negated
-    matches = list(
-        re.finditer(r"\b" + re.escape(span_text.strip()) + r"\b", text, re.IGNORECASE)
-    )
+    matches = list(re.finditer(r"\b" + re.escape(span_text.strip()) + r"\b", text, re.IGNORECASE))
     if not matches:
         clean_low = span_text.strip().lower()
         return (
@@ -197,9 +238,7 @@ def is_span_negated(
             else False
         )
 
-    return all(
-        any(n_s <= m.start() < n_e for n_s, n_e, _ in neg_ranges) for m in matches
-    )
+    return all(any(n_s <= m.start() < n_e for n_s, n_e, _ in neg_ranges) for m in matches)
 
 
 def has_unnegated_pattern_match(text: str, pattern: str) -> bool:
@@ -214,9 +253,7 @@ def has_unnegated_pattern_match(text: str, pattern: str) -> bool:
         if _MODALITY_NEGATION_PREFIX_RE.search(prefix.rstrip()):
             continue
         # Also skip "gives no relief" / "offers no help" forms
-        if re.search(
-            r"\b(?:no|not|without|never)\s+(?:\w+\s+){0,2}$", prefix, re.IGNORECASE
-        ):
+        if re.search(r"\b(?:no|not|without|never)\s+(?:\w+\s+){0,2}$", prefix, re.IGNORECASE):
             continue
         return True
     return False
@@ -226,9 +263,7 @@ def clean_repertory_ocr_text(text: str) -> str:
     """Normalize scanned Kent Repertory rubric paths by repairing OCR glyphs and abbreviations."""
     if not text:
         return ""
-    cleaned = (
-        text.replace("’", "'").replace("‘", "'").replace("”", '"').replace("“", '"')
-    )
+    cleaned = text.replace("’", "'").replace("‘", "'").replace("”", '"').replace("“", '"')
     cleaned = re.sub(r"[®©™¥§¶†‡°•]", " ", cleaned)
     # Restore missing trailing periods on standard Kent time tokens (11 a.m -> 11 a.m.)
     cleaned = re.sub(r"\b([ap]\.m)(?!\.)", r"\1.", cleaned, flags=re.IGNORECASE)

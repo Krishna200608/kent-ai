@@ -217,6 +217,13 @@ def extract_slots_heuristic(
                 if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
                     continue
                 phrase = m.group(0).strip()
+                if yaml_key == "mental":
+                    phrase = re.sub(
+                        r"\s+(?:in|inside)\s+(?:my|his|her|their)\s+(?:head|mind)$",
+                        "",
+                        phrase,
+                        flags=re.IGNORECASE,
+                    ).strip()
                 if phrase and not is_span_negated(text, phrase, span_start=m.start(), span_end=m.end()):
                     _append_unique(found, slot_key, phrase)
 

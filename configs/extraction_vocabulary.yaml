@@ -399,32 +399,55 @@ dimensions:
     - anxiety
     - fear
     - fearful
+    - fears
     - apprehension
     - apprehensive
     - panic
+    - panicky
     - distress
     - stress
     - work stress
     - job stress
     - worry
     - worried
+    - worrying
     - restless
     - restlessness
+    - fidgety
     - pacing
+    - pace
     - irritable
     - irritability
+    - irritated
+    - short-tempered
+    - touchy
+    - impatient
+    - impatience
     - angry
     - anger
+    - angrier
     - rage
+    - furious
+    - frustrated
+    - snappy
+    - hatred
+    - violent
+    - destructive
     - sad
     - sadness
+    - sadder
     - depressed
     - depression
+    - melancholy
     - grief
+    - sorrow
+    - mourning
     - weeping
     - crying
+    - sobbing
     - absent-minded
     - confusion
+    - confused
     - memory loss
     - forgetful
     - forgetfulness
@@ -437,6 +460,7 @@ dimensions:
     - overwhelmed
     - exhausted mentally
     - brain fog
+    - mental fog
     - foggy
     - spaced out
     - racing thoughts
@@ -444,13 +468,105 @@ dimensions:
     - panic attacks
     - on edge
     - tearful
-    - crying easily
     - cranky
     - jittery
     - heartbroken
     - indifference
     - indifferent
-    - irritated
+    - apathy
+    - apathetic
+    - detached
+    - detachment
+    - withdrawn
+    - ashamed
+    - shame
+    - guilty
+    - guilt
+    - embarrassed
+    - embarrassment
+    - jealous
+    - jealousy
+    - envious
+    - envy
+    - suspicious
+    - suspicion
+    - paranoia
+    - paranoid
+    - hurried
+    - hurry
+    - hasty
+    - flustered
+    - fright
+    - frightened
+    - terrified
+    - scared
+
+lexicons:
+  emotion_intensifiers:
+    - deep
+    - silent
+    - utterly
+    - fierce
+    - bitter
+    - sudden
+    - extraordinarily
+    - terribly
+    - very
+    - strangely
+    - completely
+  cognitive_verbs:
+    - thinking
+    - replaying
+    - dwelling
+    - going over
+    - ruminating
+    - wondering
+    - remembering
+    - imagining
+    - crying
+    - weeping
+    - worrying
+    - panic
+    - dread
+    - anxious
+    - afraid
+    - sad
+    - flusters
+  physical_context_cues:
+    - pain
+    - ache
+    - aching
+    - throbbing
+    - pounding
+    - hammering
+    - burning
+    - sharp
+    - tight
+    - band
+    - pressure
+    - heavy
+    - bruised
+    - stitch
+    - needle
+    - sore
+    - swollen
+    - cramping
+    - dizzy
+    - numbness
+    - tingling
+    - bright light
+    - noise
+    - loud
+    - clenching
+    - tightness
+  ambiguous_location_nouns:
+    - head
+    - back
+    - heart
+    - hand
+    - hands
+    - eye
+    - eyes
 
 # =============================================================================
 # LLaMA Structured Slot Extraction (Tier 3)
@@ -552,30 +668,36 @@ idiom_exclusions:
 
 patterns:
   mental:
-    - '\birritable\s+over\s+small\s+things\b'
-    - '\bfeel(?:s|ing)?\s+guilty(?:\s+about\s+it)?\b|\bguilty\s+conscience\b|\bguilt\b'
-    - '\b(?:weep(?:s|ing)?|cry(?:ing)?)\s+easily\b'
-    - '\bmakes?\s+me\s+angrier\b'
-    - '\b(?:dullness|can[''’]?t\s+concentrate|cannot\s+concentrate|unable\s+to\s+concentrate|difficulty\s+concentrating)\b'
-    - '\bmind\s+goes\s+blank\b'
-    - '\b(?:memory\s+is\s+(?:poor|weak)(?:\s+for\s+recent\s+events)?|(?:poor|weak)\s+memory)\b'
-    - '\bforgets?\s+(?:names(?:\s+and\s+appointments)?|appointments)\b'
-    - '\banticipatory\s+anxiety\b'
-    - '\b(?:afraid|fearful)\s+of\s+failing(?:\s+at\s+work)?\b|\bfear\s+of\s+failure\b'
-    - '\b(?:afraid|fearful)\s+of\s+being\s+exposed(?:\s+as\s+incompetent)?\b'
-    - '\b(?:afraid|fear(?:ful)?)\s+of\s+being\s+alone(?:\s+in\s+the\s+house(?:\s+after\s+dark)?)?\b|\bfear\s+of\s+solitude\b'
-    - '\bfear(?:ful)?\s+of\s+(?:evil|the\s+dark|darkness)\b'
-    - '\bfear\s+that\s+something\s+bad\s+will\s+happen(?:\s+to\s+(?:my|the)\s+family)?\b|\bfear\s+of\s+family\s+harm\b'
-    - '\b(?:people\s+are\s+watching\s+me|feels?\s+(?:watched|followed)|being\s+(?:watched|followed))\b'
-    - '\btalking\s+about\s+me\s+behind\s+my\s+back\b'
-    - '\bsomeone\s+(?:standing\s+)?behind\s+me\b'
-    - '\b(?:can[''’]?t|cannot)\s+sit\s+still\b'
-    - '\bpac(?:e|ing)\b'
-    - '\b(?:bite|biting)\s+(?:my|his|her)?\s*nails\b|\bnail[- ]biting\b'
-    - '\b(?:check(?:ing)?\s+(?:the\s+)?door\s+lock(?:\s+three\s+or\s+four\s+times)?|repetitive\s+checking)\b'
-    - '\bhurried(?:\s+in\s+everything)?\b|\bhaste\b|\bhasty\b'
-    - '\bfinish(?:es|ing)?\s+other\s+people[''’]?s\s+sentences\b'
-    - '\bembarrassed\b'
+    # 1. Emotion lexicon + optional modifier / prepositional or duration complement
+    - '\b(?:deep|silent|utterly|fierce|bitter|sudden|extraordinarily|terribly|very|strangely|completely)\s+(?:silent\s+)?(?:grief|sad|sadness|sadder|ashamed|guilty|embarrassed|short-tempered|touchy|impatient|irritable|irritated|angry|angrier|jealous|envious|envy|suspicious|withdrawn|indifferent|detached|hopeless|fearful|anxious|worried|tearful|panic|flustered|restless|frustrated|mental\s+fog|touchy|envious|nervous)(?:\s+(?:over|about|at|with|to|toward|for)\s+[^,.;:!?]+?)?(?=\s+\b(?:when|whenever|because|since|unless|even|then|but|although|while|and\s+(?:i|it|feel|am|end))\b|[,.;:!?]|$)'
+    - '\b(?:irritable|short-tempered|angry|irritated|ashamed|guilty|embarrassed|jealous|envious|envy|indifferent|detached|weeping|sobbing|crying|worried|anxious|apprehensive)\s+(?:over|at|with|to|from|toward|about|for)\s+[^,.;:!?]+?(?=\s+\b(?:when|whenever|because|since|unless|even|then|but|although|while|and\s+(?:i|it|feel|am))\b|[,.;:!?]|$)'
+    - '\b(?:sad|depressed|anxious|irritable|tearful|miserable|nervous|restless)\s+(?:all|every)\s+(?:day|days|night|evening|morning)\b'
+    - '\b(?:sad|depressed|anxious|irritable|tearful|miserable|nervous|restless)\s+for\s+(?:hours|days|months)\b'
+    - '\b(?:feel(?:s|ing)?|get(?:s|ting)?|turn(?:s|ing)?)\s+(?:(?:furiously|extraordinarily|bitterly|strangely)\s+)?(?:guilty|ashamed|embarrassed|short-tempered|touchy|irritable|irritated|angrier|more\s+irritated|withdrawn|detached|suspicious|sad|depressed|anxious|driven)(?:\s+(?:about|with|toward|over)\s+[^,.;:!?]+?)?(?=\s+\b(?:when|whenever|because|even|then|but|rushing)\b|[,.;:!?]|$)'
+    - '\b(?:weep(?:s|ing)?|cry(?:ing)?|sob(?:s|bing)?)(?:\s+(?:easily|over\s+[^,.;:!?]+?|at\s+[^,.;:!?]+?))?(?=\s+\b(?:when|whenever|because|unless|but|then|and\s+(?:i|it))\b|[,.;:!?]|$)'
+    - '\b(?:burst(?:s|ing)?)\s+into\s+(?:sobbing|crying|tears)(?:\s+fits)?(?:\s+(?:over|at)\s+[^,.;:!?]+?)?(?=\s+\b(?:and|but|when)\b|[,.;:!?]|$)'
+    - '\b(?:jealousy|panic|anxiety|grief)\s+(?:feels\s+out\s+of\s+control|overwhelms\s+me)\b|\bbitter\s+envy(?:\s+toward\s+[a-z]+)?\b|\banticipatory\s+anxiety\b'
+    # 2. Fear / aversion frame (cue + clause-bounded complement)
+    - '\b(?:afraid|scared|frightened|terrified|fearful|fear|dread)\s+(?:(?:of|about|that)\s+)?(?:(?:going|being|dying|failing|something|choking|locked|evil|dark|darkness|the|anything)[^,.;:!?]*?|[a-z]+ing[^,.;:!?]*?)(?=\s+\b(?:and\s+of|when|whenever|because|since|unless|although|though|even|but|however|so|and\s+(?:i|it|they|i[''’]?m))\b|[,.;:!?]|$)'
+    - '\bof\s+being\s+exposed(?:\s+as\s+incompetent)?\b'
+    # 3. Inability / aversion positive symptoms (not negation)
+    - '\b(?:can[''’]?t|cannot|unable\s+to|couldn[''’]?t)\s+(?:sleep|concentrate|focus|sit\s+still|relax|decide|hold|stop\s+[a-z]+ing|ride|shed)[^,.;:!?]*?(?=\s+\b(?:because|when|whenever|before\s+\d|unless|although|though|even|and\s+(?:end|i|it|everything)|but)\b|[,.;:!?]|$)'
+    - '\b(?:just\s+)?don[''’]?t\s+(?:want\s+to|care\s+whether)\s+[^,.;:!?]+?(?=\s+\b(?:when|whenever|because|yet|but|and\s+(?:i|my\s+phone))\b|[,.;:!?]|$)'
+    # 4. Behaviour / compulsion frame
+    - '\b(?:keep|keeps|constantly|repeatedly|always|obsessively)\s+[a-z]+ing(?:\s+[a-z]+){0,6}?(?=\s+\b(?:until|when|whenever|every|twice|three|four|because|even|and\s+(?:i|it|then)|but)\b|\s+(?:in|inside)\s+(?:my|his|her|their)\s+(?:head|mind)\b|[,.;:!?]|$)'
+    - '\b(?:count|counts|counting|check|checking|rearrange|rearranges|rearranging|arrange|arranges|wash|washes|washing|clean|cleans|cleaning|touch|touches|touching|unplug|unplugs|unplugging)\s+(?:the\s+|his\s+|her\s+|my\s+|all\s+)?(?:door|lock|coat|pockets|lamps|counter|objects|things|[a-z]{4,})(?:\s+[a-z]+){0,5}?(?=\s+\b(?:until|every|before|because|when|unless|but)\b|[,.;:!?]|$)'
+    - '\b(?:snap|snaps|snapping)\s+at\s+[a-z]+(?:\s+[a-z]+){0,3}'
+    - '\b(?:flare|flares|flared|flaring)\s+up\s+at(?:\s+(?:the\s+)?[a-z]+(?:\s+[a-z]+){0,3})'
+    - '\b(?:pace|pacing|fidget(?:ing)?(?:\s+with\s+[a-z]+\s+[a-z]+)?|bit(?:e|ing)\s+(?:my|his|her)?\s*nails|rushing\s+from\s+[a-z]+\s+to\s+[a-z]+|finish(?:es|ing)?\s+other\s+people[''’]?s\s+sentences|cursing\s+out\s+loud(?:\s+over\s+[a-z]+\s+[a-z]+)?)\b'
+    # 5. Cognition / memory frame
+    - '\b(?:mind|thoughts?)\s+(?:wander(?:s|ing)?|race|racing|keep\s+racing|spiral(?:s|ing)?|go(?:es)?\s+blank)\b'
+    - '\blos(?:e|es|ing)\s+(?:the\s+)?thread(?:\s+of\s+[a-z]+)?\b'
+    - '\b(?:mix(?:es|ing)?\s+up\s+(?:simple\s+)?words|stare\s+blankly(?:\s+at\s+[^,.;!?]+?)?)\b(?=\s+\b(?:while|and|but)\b|[,.;!?]|$)'
+    - '\b(?:memory\s+is\s+(?:poor|weak)(?:\s+for\s+recent\s+events)?|(?:poor|weak)\s+memory|mental\s+fog|brain\s+fog|forgets?\s+[a-z]+(?:\s+and\s+[a-z]+)?|painful\s+memories\s+rush\s+back|flusters?\s+me)\b'
+    # 6. Delusion / perception / sleep-worry frame
+    - '\b(?:feel|felt|convinced|imagine|suspect(?:s|ed)?)\s+(?:as\s+if\s+|that\s+)?(?:people|someone|everyone|my\s+neighbors?|neighbors?|my\s+partner|he|she|they)\s+(?:is|are|have|had)\s+(?:watching|following|talking|eavesdropping|bugged|secretly\s+planning|planning)[^,.;!?]*?(?=\s+\b(?:even|or|when|because|but)\b|[,.;!?]|$)'
+    - '\b(?:watching\s+me|talking\s+about\s+me|standing\s+behind\s+me|behind\s+me)\b'
+    - '\b(?:lie|lying)\s+awake\s+worr(?:ying|ied)\b'
   modality_agg:
     - '\bworse\s+(?:when\s+alone|alone)\b'
     - '\bworse\s+(?:in\s+the\s+)?(?:evening(?:\s+around\s+dusk)?|after\s+eating|at\s+night)\b'
