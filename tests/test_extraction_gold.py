@@ -73,10 +73,6 @@ class TestExtractionGoldFixtureBaselineAndRegression:
         assert len(profile.modality_agg) >= 2
         assert any("friends" in m.lower() for m in profile.modality_amel)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Pending WP5/WP6: tier-1 must reject idiom 'back' and bare 'alone'",
-    )
     def test_wp5_wp6_tier1_rejects_back_and_bare_alone_and_keeps_both_fears(self):
         case_a = _get_case("case_a_mind_only")
         slots = extract_slots_heuristic(case_a["narrative"])

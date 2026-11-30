@@ -104,6 +104,26 @@ def load_tier2_ner_config() -> Dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
+def load_idiom_exclusions() -> Dict[str, Any]:
+    """Load per-dimension idiom exclusion phrases/regexes from YAML (cached)."""
+    try:
+        data = get_extraction_vocabulary()
+        return data.get("idiom_exclusions", {}) or {}
+    except FileNotFoundError:
+        return {}
+
+
+@lru_cache(maxsize=1)
+def load_dimension_patterns() -> Dict[str, List[str]]:
+    """Load per-dimension multi-word phrase patterns from YAML (cached)."""
+    try:
+        data = get_extraction_vocabulary()
+        return data.get("patterns", {}) or {}
+    except FileNotFoundError:
+        return {}
+
+
+@lru_cache(maxsize=1)
 def get_cached_slot_ner() -> Optional[Any]:
     """Return a singleton fine-tuned NER encoder (prefers healthy BioLinkBERT) or None."""
     try:
@@ -142,19 +162,45 @@ def _append_unique(slot_map: Dict[str, List[str]], key: str, value: str) -> None
         slot_map[key].append(v_clean)
 
 
+def _excluded_intervals_for_dim(text: str, dim_key: str) -> List[tuple[int, int]]:
+    """Collect character [start, end) ranges covered by idiom exclusions for a dimension."""
+    ex_cfg = load_idiom_exclusions().get(dim_key, {}) or {}
+    intervals: List[tuple[int, int]] = []
+    for phrase in ex_cfg.get("phrases", []) or []:
+        p = str(phrase).strip()
+        if not p:
+            continue
+        for m in re.finditer(r"\b" + re.escape(p) + r"\b", text, re.IGNORECASE):
+            intervals.append((m.start(), m.end()))
+    for pat in ex_cfg.get("patterns", []) or []:
+        pat_str = str(pat).strip()
+        if not pat_str:
+            continue
+        for m in re.finditer(pat_str, text, re.IGNORECASE):
+            intervals.append((m.start(), m.end()))
+    return intervals
+
+
+def _is_in_excluded_interval(
+    start: int, end: int, intervals: List[tuple[int, int]]
+) -> bool:
+    return any(ex_s <= start and end <= ex_e for ex_s, ex_e in intervals)
+
+
 def extract_slots_heuristic(
     text: str,
     current_state: Optional[IntakeState] = None,
 ) -> Dict[str, List[str]]:
-    """Tier 1 — Clause- and negation-aware YAML vocabulary regex extractor."""
+    """Tier 1 — Clause-, idiom-, and negation-aware YAML vocabulary + pattern extractor."""
     found: Dict[str, List[str]] = {}
     t_low = text.lower().strip()
     if not t_low:
         return found
 
     vocab = load_vocab()
+    dim_patterns = load_dimension_patterns()
 
-    # --- 1. Simple keyword matching with offset-level negation guard ---
+    # --- 1. Keyword + phrase-pattern matching with idiom and negation guards ---
     simple_dims = [
         ("location", "location"),
         ("sensation", "sensation"),
@@ -163,13 +209,60 @@ def extract_slots_heuristic(
         ("mental", "mental"),
     ]
     for yaml_key, slot_key in simple_dims:
+        excluded_ranges = _excluded_intervals_for_dim(text, yaml_key)
+        for pat_str in dim_patterns.get(yaml_key, []) or []:
+            for m in re.finditer(str(pat_str), text, re.IGNORECASE):
+                if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
+                    continue
+                phrase = m.group(0).strip()
+                if phrase and not is_span_negated(
+                    text, phrase, span_start=m.start(), span_end=m.end()
+                ):
+                    _append_unique(found, slot_key, phrase)
+
         for term in vocab.get(yaml_key, []):
             for m in re.finditer(r"\b" + re.escape(term) + r"\b", text, re.IGNORECASE):
+                if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
+                    continue
                 if not is_span_negated(
                     text, term, span_start=m.start(), span_end=m.end()
                 ):
                     _append_unique(found, slot_key, term)
                     break
+
+    # Also apply phrase patterns for modality dimensions (e.g. 'worse when alone', 'better with ...')
+    for yaml_key, slot_key in [
+        ("modality_agg", "modality_agg"),
+        ("modality_amel", "modality_amel"),
+    ]:
+        excluded_ranges = _excluded_intervals_for_dim(text, yaml_key)
+        for pat_str in dim_patterns.get(yaml_key, []) or []:
+            for m in re.finditer(str(pat_str), text, re.IGNORECASE):
+                if _is_in_excluded_interval(m.start(), m.end(), excluded_ranges):
+                    continue
+                phrase = m.group(0).strip()
+                if phrase and not is_span_negated(
+                    text, phrase, span_start=m.start(), span_end=m.end()
+                ):
+                    if yaml_key == "modality_amel" and not has_unnegated_pattern_match(
+                        text[max(0, m.start() - 28) : m.end()],
+                        r"\b(?:better|relie\w*|sooth\w*|eas\w*)\b",
+                    ):
+                        continue
+                    _append_unique(found, slot_key, phrase)
+
+    # Also integrate natural-speech modality rules (e.g. 'can't tolerate strangers', 'console me it makes me angrier')
+    from src.models.modality_rules import extract_modality_and_temporal_spans
+
+    for m_ent in extract_modality_and_temporal_spans(text):
+        for lbl in m_ent.get("labels") or [m_ent.get("label", "")]:
+            slot_k = {
+                "MOD_AGG": "modality_agg",
+                "MOD_AMEL": "modality_amel",
+                "TEMP": "temporal",
+            }.get(str(lbl).upper())
+            if slot_k:
+                _append_unique(found, slot_k, m_ent["text"])
 
     # --- 2 & 3. Clause-isolated Modality (Aggravation vs Amelioration) ---
     agg_trigger_patterns = vocab.get(

@@ -423,8 +423,6 @@ dimensions:
     - grief
     - weeping
     - crying
-    - alone
-    - solitude
     - absent-minded
     - confusion
     - memory loss
@@ -524,4 +522,62 @@ modality_patterns:
     - '\bworse\s+$'
     - '\bworse\s+[^,.;!?]+\band\s+$'
     - '\baggravated\s+(?:at|in|during)\s+$'
+
+# =============================================================================
+# WP6 — Idiom Exclusions & Multi-Word Phrase Patterns
+# =============================================================================
+idiom_exclusions:
+  location:
+    phrases:
+      - "behind my back"
+      - "behind his back"
+      - "behind her back"
+      - "behind their back"
+      - "behind your back"
+      - "back and forth"
+      - "back then"
+      - "go back"
+      - "looking back"
+      - "heart to heart"
+      - "head of"
+      - "hand in"
+      - "on the other hand"
+    patterns:
+      - '(?:all|just|only|thoughts?|ideas?|made\s+up|voices?)\s+in\s+(?:my|his|her|their|your)\s+head\b'
+
+patterns:
+  mental:
+    - '\birritable\s+over\s+small\s+things\b'
+    - '\bfeel(?:s|ing)?\s+guilty(?:\s+about\s+it)?\b|\bguilty\s+conscience\b|\bguilt\b'
+    - '\b(?:weep(?:s|ing)?|cry(?:ing)?)\s+easily\b'
+    - '\bmakes?\s+me\s+angrier\b'
+    - '\b(?:dullness|can[''’]?t\s+concentrate|cannot\s+concentrate|unable\s+to\s+concentrate|difficulty\s+concentrating)\b'
+    - '\bmind\s+goes\s+blank\b'
+    - '\b(?:memory\s+is\s+(?:poor|weak)(?:\s+for\s+recent\s+events)?|(?:poor|weak)\s+memory)\b'
+    - '\bforgets?\s+(?:names(?:\s+and\s+appointments)?|appointments)\b'
+    - '\banticipatory\s+anxiety\b'
+    - '\b(?:afraid|fearful)\s+of\s+failing(?:\s+at\s+work)?\b|\bfear\s+of\s+failure\b'
+    - '\b(?:afraid|fearful)\s+of\s+being\s+exposed(?:\s+as\s+incompetent)?\b'
+    - '\b(?:afraid|fear(?:ful)?)\s+of\s+being\s+alone(?:\s+in\s+the\s+house(?:\s+after\s+dark)?)?\b|\bfear\s+of\s+solitude\b'
+    - '\bfear(?:ful)?\s+of\s+(?:evil|the\s+dark|darkness)\b'
+    - '\bfear\s+that\s+something\s+bad\s+will\s+happen(?:\s+to\s+(?:my|the)\s+family)?\b|\bfear\s+of\s+family\s+harm\b'
+    - '\b(?:people\s+are\s+watching\s+me|feels?\s+(?:watched|followed)|being\s+(?:watched|followed))\b'
+    - '\btalking\s+about\s+me\s+behind\s+my\s+back\b'
+    - '\bsomeone\s+(?:standing\s+)?behind\s+me\b'
+    - '\b(?:can[''’]?t|cannot)\s+sit\s+still\b'
+    - '\bpac(?:e|ing)\b'
+    - '\b(?:bite|biting)\s+(?:my|his|her)?\s*nails\b|\bnail[- ]biting\b'
+    - '\b(?:check(?:ing)?\s+(?:the\s+)?door\s+lock(?:\s+three\s+or\s+four\s+times)?|repetitive\s+checking)\b'
+    - '\bhurried(?:\s+in\s+everything)?\b|\bhaste\b|\bhasty\b'
+    - '\bfinish(?:es|ing)?\s+other\s+people[''’]?s\s+sentences\b'
+    - '\bembarrassed\b'
+  modality_agg:
+    - '\bworse\s+(?:when\s+alone|alone)\b'
+    - '\bworse\s+(?:in\s+the\s+)?(?:evening(?:\s+around\s+dusk)?|after\s+eating|at\s+night)\b'
+  modality_amel:
+    - '\bbetter\s+(?:with|from)\s+[^,.;!?]+'
+  temporal:
+    - '\b(?:in\s+the\s+)?evening(?:\s+around\s+dusk)?\b'
+    - '\bat\s+night\b'
+    - '\bafter\s+dark\b'
 
