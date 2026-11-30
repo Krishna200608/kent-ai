@@ -145,7 +145,7 @@ _SUBSUMPTION_STOPWORDS: frozenset[str] = frozenset(
 )
 
 _LEADING_BOUNDARY_CONJ_RE = re.compile(
-    r"^(?:and|but|or|so|then|to)\b\s*",
+    r"^(?:and|but|or|so|then|to|yet|although|though)\b\s*",
     re.IGNORECASE,
 )
 

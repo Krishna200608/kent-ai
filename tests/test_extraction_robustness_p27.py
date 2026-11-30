@@ -174,3 +174,26 @@ def test_resolver_offline_fallback_still_unions_empty_raw_preserving_wp7():
     resolver = SymptomResolver(mock_mode=True)
     prof = resolver.resolve("Throbbing temples, no nausea.", raw_entities=[])
     assert prof.location == []
+
+
+def test_boundary_hygiene_strips_concessive_leading_conjunctions():
+    """LLM/rule spans starting with concessive conjunctions ('yet', 'although', 'though') are trimmed cleanly."""
+    from src.models.postprocess import enforce_boundary_invariant
+
+    text = "I prefer to stay alone, yet I also feel lonely, although I try to hide these feelings."
+    noisy = [
+        {
+            "text": "yet I also feel lonely",
+            "label": "MENT",
+            "start": text.index("yet I also feel lonely"),
+            "end": text.index("yet I also feel lonely") + len("yet I also feel lonely"),
+        },
+        {
+            "text": "although I try to hide these feelings",
+            "label": "MENT",
+            "start": text.index("although I try to hide these feelings"),
+            "end": text.index("although I try to hide these feelings") + len("although I try to hide these feelings"),
+        },
+    ]
+    cleaned = [e["text"] for e in enforce_boundary_invariant(text, noisy)]
+    assert cleaned == ["I also feel lonely", "I try to hide these feelings"]
