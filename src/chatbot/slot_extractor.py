@@ -436,81 +436,128 @@ def extract_slots_llm(
     model_name: str,
     current_state: Optional[IntakeState] = None,
 ) -> Dict[str, List[str]]:
-    """Tier 3 — LLaMA 3 structured JSON slot extraction via Ollama."""
+    """Tier 3 — LLaMA 3 structured JSON slot extraction via Ollama with transcript verification."""
     word_count = len(user_utterance.split())
     if word_count < _MIN_WORDS_FOR_LLM_EXTRACTION:
         return {}
 
-    cfg = load_llm_extraction_config()
-    timeout = float(cfg.get("timeout_seconds", 3.5))
-    temperature = float(cfg.get("temperature", 0.0))
-    num_predict = int(cfg.get("num_predict", 128))
+    from src.chatbot.prompts import RESOLVER_JSON_SCHEMA, RESOLVER_SYSTEM_PROMPT
+    from src.data.bio_tagger import BIOTagger
 
-    system_prompt = (
-        "You are a clinical entity extractor for a homeopathic repertorization system. "
-        "Extract clinical symptoms mentioned by the patient into JSON. "
-        "Return ONLY a valid JSON object with any of these keys (omit empty keys):\n"
-        '  "location": [anatomical body parts or organs],\n'
-        '  "sensation": [types of physical feeling, e.g. throbbing, burning, heavy],\n'
-        '  "modality_agg": [things making it worse, e.g. cold air, bright light, movement],\n'
-        '  "modality_amel": [things bringing relief, e.g. warm drinks, rest, fresh air],\n'
-        '  "concomitant": [accompanying symptoms, e.g. nausea, dizziness, chills],\n'
-        '  "temporal": [time of day or periodicity, e.g. morning, 3am, periodic],\n'
-        '  "mental": [emotional state, e.g. anxiety, irritability, sadness]\n'
-        "CRITICAL: Return ONLY valid JSON. No conversational text, no explanation."
+    cfg = load_llm_extraction_config()
+    timeout = float(cfg.get("timeout_seconds", 45.0))
+    temperature = float(cfg.get("temperature", 0.0))
+    base_np = int(cfg.get("base_num_predict", 256))
+    max_np = int(cfg.get("max_num_predict", 1024))
+    per_word = int(cfg.get("tokens_per_input_word", 3))
+    num_predict = int(
+        cfg.get("num_predict", min(max_np, max(base_np, word_count * per_word)))
     )
+    if "num_predict" not in cfg:
+        num_predict = min(max_np, max(base_np, word_count * per_word))
 
     state_hint = f" (Focus on: {current_state.value})" if current_state else ""
-    user_msg = f'Patient statement{state_hint}: "{user_utterance}"'
-
-    payload = {
-        "model": model_name,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_msg},
-        ],
-        "stream": False,
-        "format": "json",
-        "options": {
-            "temperature": temperature,
-            "num_predict": num_predict,
-        },
-    }
+    user_msg = (
+        f'Patient Transcript{state_hint}: "{user_utterance}"\n'
+        "Quote verbatim clause-level symptom phrases and return ONLY valid JSON."
+    )
 
     url = f"{api_base.rstrip('/')}/api/chat"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    try:
+    def _chat_post(fmt: Any) -> Dict[str, Any]:
+        payload = {
+            "model": model_name,
+            "messages": [
+                {"role": "system", "content": RESOLVER_SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg},
+            ],
+            "stream": False,
+            "format": fmt,
+            "options": {
+                "temperature": temperature,
+                "num_predict": num_predict,
+            },
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
         with opener.open(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             raw_content = data.get("message", {}).get("content", "").strip()
-            if not raw_content:
-                return {}
-            parsed = json.loads(raw_content)
-            valid_keys = {
-                "location",
-                "sensation",
-                "modality_agg",
-                "modality_amel",
-                "concomitant",
-                "temporal",
-                "mental",
-            }
-            found: Dict[str, List[str]] = {}
-            for k, vals in parsed.items():
-                if k in valid_keys and isinstance(vals, list):
-                    clean_vals = [
-                        str(v).strip().lower() for v in vals if str(v).strip()
-                    ]
-                    if clean_vals:
-                        found[k] = clean_vals
-            return found
+            return json.loads(raw_content) if raw_content else {}
+
+    try:
+        try:
+            parsed = _chat_post(RESOLVER_JSON_SCHEMA)
+        except urllib.error.HTTPError as http_err:
+            if getattr(http_err, "code", 0) in (400, 422):
+                parsed = _chat_post("json")
+            else:
+                raise
+        if not isinstance(parsed, dict) or not parsed:
+            return {}
+
+        tagger = BIOTagger(allow_unknown_labels=True)
+        valid_keys = {
+            "location",
+            "sensation",
+            "modality_agg",
+            "modality_amel",
+            "concomitant",
+            "temporal",
+            "mental",
+        }
+        dim_to_slot = {
+            "LOC": "location",
+            "SEN": "sensation",
+            "MOD_AGG": "modality_agg",
+            "MOD_AMEL": "modality_amel",
+            "CONC": "concomitant",
+            "TEMP": "temporal",
+            "MENT": "mental",
+        }
+        found: Dict[str, List[str]] = {}
+
+        def _verify_and_add(slot_k: str, raw_val: str) -> None:
+            v_str = str(raw_val).strip()
+            if not v_str:
+                return
+            idx = user_utterance.lower().find(v_str.lower())
+            if idx != -1:
+                s_i, e_i = idx, idx + len(v_str)
+            else:
+                aligned = tagger.align_entity_offsets(
+                    user_utterance, {"text": v_str, "label": slot_k.upper()}
+                )
+                if aligned is None:
+                    return
+                s_i, e_i = aligned.start, aligned.end
+            matched_sub = user_utterance[s_i:e_i]
+            if is_span_negated(
+                user_utterance, matched_sub, span_start=s_i, span_end=e_i
+            ):
+                return
+            _append_unique(found, slot_k, matched_sub)
+
+        if isinstance(parsed.get("entities"), list):
+            for ent in parsed["entities"]:
+                if not isinstance(ent, dict) or bool(ent.get("negated", False)):
+                    continue
+                slot_k = dim_to_slot.get(
+                    str(ent.get("dimension") or "").strip().upper()
+                )
+                if slot_k:
+                    _verify_and_add(slot_k, str(ent.get("text", "")))
+
+        for k, vals in parsed.items():
+            if k in valid_keys and isinstance(vals, list):
+                for v in vals:
+                    _verify_and_add(k, str(v))
+        return found
     except Exception as err:
         logger.debug("LLaMA slot extraction skipped or timed out (Tier 3): %s", err)
         return {}

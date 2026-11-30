@@ -460,6 +460,11 @@ llm_extraction:
   enabled: true
   # Only invoke LLaMA slot extraction when utterance word count exceeds this
   min_word_count: 4
+  timeout_seconds: 45
+  temperature: 0.0
+  base_num_predict: 256
+  max_num_predict: 1024
+  tokens_per_input_word: 3
   # Extraction system prompt injected alongside the main chatbot system prompt
   slot_extraction_suffix: |
     ADDITIONALLY: After your conversational reply, on a new line, output a SLOT_UPDATE JSON object

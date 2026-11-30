@@ -122,6 +122,15 @@ class PipelineOrchestrator:
         profile: SymptomProfile = self.resolver.resolve(
             transcript, raw_entities=arbitrated_entities
         )
+        ner_is_real = self.ner is not None and not getattr(self.ner, "mock_mode", True)
+        if self.mock_mode:
+            profile.extraction_mode = "mock"
+        elif getattr(self.resolver, "last_call_used_llm", False):
+            profile.extraction_mode = "llm"
+        elif ner_is_real:
+            profile.extraction_mode = "encoder_only"
+        else:
+            profile.extraction_mode = "heuristic_fallback"
         return profile
 
     def extract_profile_from_audio(

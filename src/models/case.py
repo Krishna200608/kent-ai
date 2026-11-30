@@ -13,7 +13,6 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
-
 CANONICAL_DIMENSIONS = [
     "location",
     "sensation",
@@ -122,7 +121,9 @@ class ClinicalCase:
             return []
         if name == "ranking_mode":
             return "totality"
-        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+        raise AttributeError(
+            f"'{type(self).__name__}' object has no attribute '{name}'"
+        )
 
     @property
     def section_id(self) -> Optional[int]:
@@ -171,9 +172,18 @@ class ClinicalCase:
         has_dims = any(bool(v) for v in self.dimensions.values())
         has_complaint = bool(self.chief_complaint and self.chief_complaint.strip())
         has_user_turns = any(t.get("role") == "user" for t in self.dialogue_history)
-        has_transcript = bool(self.transcript and self.transcript.strip() and (has_user_turns or not self.dialogue_history))
+        has_transcript = bool(
+            self.transcript
+            and self.transcript.strip()
+            and (has_user_turns or not self.dialogue_history)
+        )
         is_default_name = (self.patient_name or "").strip() == "Anonymous Patient"
-        return not has_dims and not has_complaint and not has_transcript and is_default_name
+        return (
+            not has_dims
+            and not has_complaint
+            and not has_transcript
+            and is_default_name
+        )
 
     def add_symptom(self, dimension: str, text: str) -> None:
         """Add a symptom to a dimension, avoiding case-insensitive duplicates."""
@@ -185,7 +195,9 @@ class ClinicalCase:
             existing = [v.lower() for v in self.dimensions[dim_key]]
             if cleaned_text.lower() not in existing:
                 self.dimensions[dim_key].append(cleaned_text)
-                self.updated_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                self.updated_at = datetime.datetime.now(
+                    datetime.timezone.utc
+                ).isoformat()
 
     def remove_symptom(self, dimension: str, text: str) -> None:
         """Remove a symptom from a dimension."""
@@ -274,6 +286,7 @@ class ClinicalCase:
         source: str = "paste",
         negated: Optional[List[str]] = None,
         red_flags: Optional[List[Dict[str, str]]] = None,
+        extraction_mode: Optional[str] = None,
     ) -> None:
         """Replace only origin=='text' items in extraction_meta and dimensions, keeping 'manual' and 'chat' items intact."""
         if not hasattr(self, "extraction_meta") or self.extraction_meta is None:
@@ -285,7 +298,11 @@ class ClinicalCase:
 
         for k in CANONICAL_DIMENSIONS:
             # Preserve existing items from other modalities (manual, chat, or text/voice)
-            preserved = [it for it in current_items.get(k, []) if it.get("origin") != target_origin]
+            preserved = [
+                it
+                for it in current_items.get(k, [])
+                if it.get("origin") != target_origin
+            ]
             # Add incoming items (tagging origin cleanly)
             incoming = []
             for it in new_text_items.get(k, []):
@@ -308,17 +325,24 @@ class ClinicalCase:
         self.extraction_meta["items"] = merged_items
         self.extraction_meta["negated"] = list(negated or [])
         self.extraction_meta["red_flags"] = list(red_flags or [])
+        if extraction_mode:
+            self.extraction_meta["extraction_mode"] = str(extraction_mode)
         self.sync_summary_metadata()
         self.updated_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     def sync_summary_metadata(self) -> None:
         """Populate per-dimension confidence and provenance summaries from extraction_meta['items']."""
-        if not hasattr(self, "extraction_meta") or not isinstance(self.extraction_meta, dict):
+        if not hasattr(self, "extraction_meta") or not isinstance(
+            self.extraction_meta, dict
+        ):
             self.extraction_meta = {}
         items_map = self.extraction_meta.get("items", {})
-        conf_map: Dict[str, float] = dict(self.extraction_meta.get("confidence", {}) or {})
+        conf_map: Dict[str, float] = dict(
+            self.extraction_meta.get("confidence", {}) or {}
+        )
         prov_map: Dict[str, List[str]] = {
-            k: list(v) for k, v in (self.extraction_meta.get("provenance", {}) or {}).items()
+            k: list(v)
+            for k, v in (self.extraction_meta.get("provenance", {}) or {}).items()
         }
 
         for k in CANONICAL_DIMENSIONS:

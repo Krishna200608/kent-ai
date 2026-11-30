@@ -213,6 +213,17 @@ class HybridPipelineOrchestrator:
         arbitration = self.arbitrate_candidates(transcript, candidates)
         profile_dict = arbitration.arbitrated_profile
 
+        ext_mode = "mock" if self.mock_mode else arbitration.arbitration_mode
+        if ext_mode == "heuristic_consensus":
+            ens_is_real = bool(
+                not getattr(self.ensemble, "mock_mode", True)
+                and any(
+                    not getattr(m, "mock_mode", True)
+                    for m in getattr(self.ensemble, "models", {}).values()
+                )
+            )
+            ext_mode = "encoder_only" if ens_is_real else "heuristic_fallback"
+
         return SymptomProfile(
             chief_complaint=transcript[:100],
             location=profile_dict.get("LOC", []),
@@ -224,6 +235,7 @@ class HybridPipelineOrchestrator:
             mental=profile_dict.get("MENT", []),
             negated=arbitration.negated_entities,
             raw_entities=candidates,
+            extraction_mode=ext_mode,
         )
 
     def extract_profile_from_audio(

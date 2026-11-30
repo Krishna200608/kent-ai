@@ -47,7 +47,8 @@ def build_text_extracted_items(
             v_low = v_clean.lower()
             sp = next(
                 (
-                    s for s in spans_pool
+                    s
+                    for s in spans_pool
                     if str(s.get("text", "")).strip().lower() == v_low
                 ),
                 None,
@@ -55,7 +56,8 @@ def build_text_extracted_items(
             if sp is None:
                 sp = next(
                     (
-                        s for s in spans_pool
+                        s
+                        for s in spans_pool
                         if v_low in str(s.get("text", "")).strip().lower()
                         or str(s.get("text", "")).strip().lower() in v_low
                     ),
@@ -72,7 +74,9 @@ def build_text_extracted_items(
                     start_pos = aligned.start
                     end_pos = aligned.end
 
-            raw_conf = sp.get("score") if sp.get("score") is not None else sp.get("confidence")
+            raw_conf = (
+                sp.get("score") if sp.get("score") is not None else sp.get("confidence")
+            )
             item_conf = overrides.get(
                 v_low,
                 float(raw_conf) if raw_conf is not None else 0.90,
@@ -100,7 +104,9 @@ def _on_example_pill_change() -> None:
 
 
 @st.fragment
-def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pipeline: Any) -> None:
+def render_step1_paste_view(
+    current_case: ClinicalCase, dm: DialogueManager, pipeline: Any
+) -> None:
     """Render the Paste Clinical Narrative view with word count, local privacy badge, and extraction stages."""
     # Example pills above the form
     example_titles = [v.title for v in CLINICAL_VIGNETTES]
@@ -114,7 +120,9 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
     )
 
     with st.form("paste_intake", border=True):
-        st.html("<div class='kent-card-title'>Clinical Narrative Notes</div><div class='kent-spacer-sm'></div>")
+        st.html(
+            "<div class='kent-card-title'>Clinical Narrative Notes</div><div class='kent-spacer-sm'></div>"
+        )
         narrative_text = st.text_area(
             "Clinical Narrative Notes",
             key="paste_text",
@@ -126,16 +134,14 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
         current_val = narrative_text.strip()
         word_count = len(current_val.split()) if current_val else 0
 
-        st.html(
-            f"""
+        st.html(f"""
             <div class="paste-meta-row">
                 <span class="paste-word-count">Word count: <strong>{word_count}</strong> words</span>
                 <span class="paste-privacy-line">
                     {get_icon('lock', size=13)} Stored on this device; nothing leaves this machine.
                 </span>
             </div>
-            """
-        )
+            """)
 
         submit_extract = st.form_submit_button(
             "Extract & review",
@@ -163,28 +169,44 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
         else:
             profile = None
             is_cold = not st.session_state.get("_models_warmed", False)
-            with st.status("Analyzing clinical narrative with local NLP pipeline...", expanded=True) as status_box:
+            with st.status(
+                "Analyzing clinical narrative with local NLP pipeline...", expanded=True
+            ) as status_box:
                 try:
                     if is_cold:
                         status_box.write("Loading models (first run only)...")
                     section_id = current_case.section_id
-                    profile = pipeline.extract_profile(clean_text, section_id=section_id)
+                    profile = pipeline.extract_profile(
+                        clean_text, section_id=section_id
+                    )
                     st.session_state["_models_warmed"] = True
 
                     raw_spans = getattr(profile, "raw_entities", []) or []
-                    active_engine = st.session_state.get("inference_engine", ENGINE_OPTIONS[0])
-                    status_box.write(f"Encoded clinical text with {active_engine} · Extracted {len(raw_spans)} symptom entities")
+                    active_engine = st.session_state.get(
+                        "inference_engine", ENGINE_OPTIONS[0]
+                    )
+                    status_box.write(
+                        f"Encoded clinical text with {active_engine} · Extracted {len(raw_spans)} symptom entities"
+                    )
                     if getattr(profile, "negated", None):
-                        status_box.write(f"Filtered {len(profile.negated)} negated findings")
-                    found_count = sum(1 for k in CANONICAL_DIMENSIONS if getattr(profile, k, []))
-                    status_box.write(f"Arbitrated totality dimensions · {found_count} of 7 dimensions mapped")
+                        status_box.write(
+                            f"Filtered {len(profile.negated)} negated findings"
+                        )
+                    found_count = sum(
+                        1 for k in CANONICAL_DIMENSIONS if getattr(profile, k, [])
+                    )
+                    status_box.write(
+                        f"Arbitrated totality dimensions · {found_count} of 7 dimensions mapped"
+                    )
                     status_box.update(
                         label=f"Extraction complete! Found {found_count} of 7 dimensions.",
                         state="complete",
                         expanded=False,
                     )
                 except Exception as err:
-                    status_box.update(label="Extraction error", state="error", expanded=True)
+                    status_box.update(
+                        label="Extraction error", state="error", expanded=True
+                    )
                     st.error(
                         f"Unable to complete extraction: {esc(str(err))}. "
                         "Your text has been preserved above. Please review and try again."
@@ -216,11 +238,14 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
                         source="paste",
                         negated=profile.negated,
                         red_flags=[rf.to_dict() for rf in red_flags],
+                        extraction_mode=getattr(profile, "extraction_mode", None),
                     )
 
                     # Set chief complaint if not already specified
                     if not current_case.chief_complaint:
-                        current_case.chief_complaint = derive_chief_complaint(clean_text, profile.chief_complaint)
+                        current_case.chief_complaint = derive_chief_complaint(
+                            clean_text, profile.chief_complaint
+                        )
 
                     save_case(current_case)
                     saved_time = datetime.datetime.now().strftime("%H:%M")
@@ -235,7 +260,9 @@ def render_step1_paste_view(current_case: ClinicalCase, dm: DialogueManager, pip
         meta = getattr(current_case, "extraction_meta", {}) or {}
         rf_list = meta.get("red_flags", [])
         if rf_list:
-            categories_str = ", ".join(set(rf.get("category", "") for rf in rf_list if rf.get("category")))
+            categories_str = ", ".join(
+                set(rf.get("category", "") for rf in rf_list if rf.get("category"))
+            )
             st.warning(
                 f"Safety notice: this narrative mentions **{categories_str}**. "
                 "Kent-AI is not an emergency or diagnostic tool; consider whether urgent clinical evaluation is needed. "

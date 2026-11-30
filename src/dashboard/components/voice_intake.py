@@ -27,10 +27,14 @@ def get_cached_speech_transcriber(mock_mode: bool = False) -> SpeechTranscriber:
 
 
 @st.fragment
-def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pipeline: Any) -> None:
+def render_step1_voice_view(
+    current_case: ClinicalCase, dm: DialogueManager, pipeline: Any
+) -> None:
     """Render local microphone dictation and clinical audio transcription → 7-dim extraction."""
     with st.container(border=True):
-        st.html("<div class='kent-card-title'>Local Voice Dictation &amp; Clinical Audio</div>")
+        st.html(
+            "<div class='kent-card-title'>Local Voice Dictation &amp; Clinical Audio</div>"
+        )
         st.caption(
             "Processed 100% locally via faster-whisper + clinical normalizer before 7-dimension NER."
         )
@@ -65,7 +69,9 @@ def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pip
         )
         transcriber = get_cached_speech_transcriber(mock_mode=is_mock)
 
-        with st.status("Transcribing speech locally and mapping 7 dimensions...", expanded=True) as status_box:
+        with st.status(
+            "Transcribing speech locally and mapping 7 dimensions...", expanded=True
+        ) as status_box:
             try:
                 speech_out = pipeline.extract_profile_from_audio(
                     audio_payload,
@@ -75,7 +81,9 @@ def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pip
                 tr = speech_out.transcription
                 profile = speech_out.profile
                 clean_text = tr.normalized_text or tr.raw_text
-                active_engine = st.session_state.get("inference_engine", ENGINE_OPTIONS[0])
+                active_engine = st.session_state.get(
+                    "inference_engine", ENGINE_OPTIONS[0]
+                )
 
                 status_box.write(
                     f"ASR transcript ({tr.backend}, avg word conf {tr.avg_confidence:.0%}): "
@@ -101,6 +109,7 @@ def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pip
                     source="voice",
                     negated=profile.negated,
                     red_flags=[rf.to_dict() for rf in red_flags],
+                    extraction_mode=getattr(profile, "extraction_mode", None),
                 )
                 if not current_case.chief_complaint:
                     current_case.chief_complaint = derive_chief_complaint(
@@ -110,7 +119,9 @@ def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pip
                 save_case(current_case)
                 st.session_state["voice_preview"] = True
                 st.session_state["voice_last_transcript"] = clean_text
-                found_count = sum(1 for k in CANONICAL_DIMENSIONS if getattr(profile, k, []))
+                found_count = sum(
+                    1 for k in CANONICAL_DIMENSIONS if getattr(profile, k, [])
+                )
                 status_box.update(
                     label=f"Voice extraction complete! Found {found_count} of 7 dimensions.",
                     state="complete",
@@ -119,10 +130,15 @@ def render_step1_voice_view(current_case: ClinicalCase, dm: DialogueManager, pip
                 st.toast("Voice transcript extracted cleanly.", icon=None)
                 safe_rerun_fragment()
             except Exception as err:
-                status_box.update(label="Voice transcription error", state="error", expanded=True)
+                status_box.update(
+                    label="Voice transcription error", state="error", expanded=True
+                )
                 st.error(f"Unable to process clinical audio: {esc(str(err))}")
 
-    if st.session_state.get("voice_preview") or current_case.extraction_meta.get("source") == "voice":
+    if (
+        st.session_state.get("voice_preview")
+        or current_case.extraction_meta.get("source") == "voice"
+    ):
         if current_case.transcript:
             st.text_area(
                 "Normalized clinical transcript (editable for re-extraction):",

@@ -46,11 +46,15 @@ def build_highlighted_narrative_html(text: str, spans: List[Dict[str, Any]]) -> 
                 clamped_s = max(0, min(s_int, text_len))
                 clamped_e = max(clamped_s, min(e_int, text_len))
                 if clamped_e > clamped_s:
-                    valid_spans.append({
-                        "start": clamped_s,
-                        "end": clamped_e,
-                        "code": str(sp.get("code") or sp.get("label") or "DIM").upper(),
-                    })
+                    valid_spans.append(
+                        {
+                            "start": clamped_s,
+                            "end": clamped_e,
+                            "code": str(
+                                sp.get("code") or sp.get("label") or "DIM"
+                            ).upper(),
+                        }
+                    )
             except (ValueError, TypeError):
                 continue
 
@@ -100,43 +104,60 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
     for dim in KENT_DIMENSIONS_ORDERED:
         for it in items_by_dim.get(dim.key, []):
             if it.get("start") is not None and it.get("end") is not None:
-                all_spans.append({
-                    "start": it["start"],
-                    "end": it["end"],
-                    "code": dim.code,
-                })
+                all_spans.append(
+                    {
+                        "start": it["start"],
+                        "end": it["end"],
+                        "code": dim.code,
+                    }
+                )
 
     col_left, col_right = st.columns([1, 1], gap="medium")
 
     with col_left:
         with st.container(border=True):
-            st.html(
-                f"""
+            st.html(f"""
                 <div class="preview-card-head">
                     <span class="kent-card-title">Annotated Narrative</span>
                     <span class="kent-muted">{len(all_spans)} spans</span>
                 </div>
-                """
+                """)
+            narrative_html = build_highlighted_narrative_html(
+                case.transcript, all_spans
             )
-            narrative_html = build_highlighted_narrative_html(case.transcript, all_spans)
             st.html(narrative_html)
 
     with col_right:
         with st.container(border=True):
-            st.html(
-                f"""
+            ext_mode = str(meta.get("extraction_mode", "")).strip()
+            mode_labels = {
+                "llm": "Extraction: LLM verified",
+                "encoder_only": "Extraction: Encoder + rules",
+                "heuristic_fallback": "Extraction: Heuristic fallback",
+                "mock": "Extraction: Mock",
+            }
+            mode_badge = (
+                f'<span class="badge preview-chip">{esc(mode_labels.get(ext_mode, f"Extraction: {ext_mode}"))}</span>'
+                if ext_mode
+                else ""
+            )
+            st.html(f"""
                 <div class="preview-card-head">
                     <span class="kent-card-title">Extracted Dimensions</span>
                     <span class="preview-count">{case.filled_dimensions_count} of 7 captured</span>
                 </div>
-                """
-            )
+                {f'<div class="kent-spacer-sm"></div><div>{mode_badge}</div>' if mode_badge else ''}
+                """)
 
             # Build confidence lookup
             conf_map: Dict[str, float] = {}
             for d_key, it_list in items_by_dim.items():
                 for it in it_list:
-                    if "text" in it and "confidence" in it and it["confidence"] is not None:
+                    if (
+                        "text" in it
+                        and "confidence" in it
+                        and it["confidence"] is not None
+                    ):
                         conf_map[it["text"].strip().lower()] = float(it["confidence"])
 
             has_any = False
@@ -155,14 +176,12 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                         chips_html.append(
                             f'<span class="badge preview-chip {dim.badge_class}">{esc(v)}{check_badge}</span>'
                         )
-                    st.html(
-                        f"""
+                    st.html(f"""
                         <div class="preview-dim-group">
                             <div class="preview-dim-label">{esc(dim.label)}</div>
                             <div>{''.join(chips_html)}</div>
                         </div>
-                        """
-                    )
+                        """)
 
             if not has_any:
                 st.caption("No symptom dimensions captured.")
@@ -175,14 +194,12 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
                     f'{get_icon("block", size=11)} {esc(n)}</span>'
                     for n in negated
                 )
-                st.html(
-                    f"""
+                st.html(f"""
                     <div class="preview-neg-section">
                         <div class="preview-neg-title">Denied (Negated Findings)</div>
                         <div>{neg_chips}</div>
                     </div>
-                    """
-                )
+                    """)
 
     # Missing recommended dimensions check
     missing_rec = missing_recommended_dimensions(case)
@@ -193,23 +210,42 @@ def render_extraction_preview(case: ClinicalCase, dm: DialogueManager) -> None:
         )
         col_m1, col_m2 = st.columns([1, 1])
         with col_m1:
-            if st.button("Fill gaps with dialogue", type="secondary", width="stretch", key="btn_fill_gaps_dialogue"):
+            if st.button(
+                "Fill gaps with dialogue",
+                type="secondary",
+                width="stretch",
+                key="btn_fill_gaps_dialogue",
+            ):
                 dm.resume_from_case(case)
                 st.session_state.intake_mode_select = "Guided conversation"
                 st.session_state.paste_preview = None
                 st.rerun(scope="app")
         with col_m2:
-            if st.button("Continue anyway", type="primary", width="stretch", key="btn_continue_anyway"):
+            if st.button(
+                "Continue anyway",
+                type="primary",
+                width="stretch",
+                key="btn_continue_anyway",
+            ):
                 st.session_state.workspace_step = 2
                 st.rerun(scope="app")
     else:
         col_act1, col_act2 = st.columns([1, 1])
         with col_act1:
-            if st.button("Edit text", type="secondary", width="stretch", key="btn_edit_paste_text"):
+            if st.button(
+                "Edit text",
+                type="secondary",
+                width="stretch",
+                key="btn_edit_paste_text",
+            ):
                 st.session_state.paste_preview = None
                 safe_rerun_fragment()
         with col_act2:
-            if st.button("Continue to Review", type="primary", width="stretch", key="btn_continue_to_review"):
+            if st.button(
+                "Continue to Review",
+                type="primary",
+                width="stretch",
+                key="btn_continue_to_review",
+            ):
                 st.session_state.workspace_step = 2
                 st.rerun(scope="app")
-

@@ -41,10 +41,15 @@ FEW_SHOT_EXAMPLES: List[Dict[str, Any]] = [
         "entities": [
             {"text": "absent-minded", "label": "MENT", "start": 23, "end": 36},
             {"text": "every morning", "label": "TEMP", "start": 37, "end": 50},
-            {"text": "thoughts wander constantly", "label": "MENT", "start": 72, "end": 98},
+            {
+                "text": "thoughts wander constantly",
+                "label": "MENT",
+                "start": 72,
+                "end": 98,
+            },
             {"text": "barely concentrate", "label": "MENT", "start": 109, "end": 127},
-            {"text": "until midday", "label": "TEMP", "start": 128, "end": 140}
-        ]
+            {"text": "until midday", "label": "TEMP", "start": 128, "end": 140},
+        ],
     },
     {
         "rubric": "MIND > FEAR > dark, in the",
@@ -54,9 +59,9 @@ FEW_SHOT_EXAMPLES: List[Dict[str, Any]] = [
             {"text": "in the dark", "label": "MOD_AGG", "start": 54, "end": 65},
             {"text": "chest", "label": "LOC", "start": 70, "end": 75},
             {"text": "tightens", "label": "SEN", "start": 76, "end": 84},
-            {"text": "trembling panic", "label": "CONC", "start": 90, "end": 105}
-        ]
-    }
+            {"text": "trembling panic", "label": "CONC", "start": 90, "end": 105},
+        ],
+    },
 ]
 
 
@@ -88,10 +93,14 @@ def build_case_generation_prompt(
         valid_rems = [str(r) for r in top_remedies[:5] if r]
         if valid_rems:
             remedy_str = ", ".join(valid_rems)
-            prompt_parts.append(f"Associated Key Remedies for clinical flavor: {remedy_str}")
+            prompt_parts.append(
+                f"Associated Key Remedies for clinical flavor: {remedy_str}"
+            )
 
     if variation_instruction:
-        prompt_parts.append(f"Patient Presentation Archetype & Style:\n{variation_instruction}")
+        prompt_parts.append(
+            f"Patient Presentation Archetype & Style:\n{variation_instruction}"
+        )
 
     prompt_parts.append(
         "Generate a authentic first-person clinical patient narrative and exact character entity spans."
@@ -105,10 +114,89 @@ def build_case_generation_prompt(
 # Phase 4: Resolver Prompt Templates
 # ==============================================================================
 
-RESOLVER_SYSTEM_PROMPT = """You are a clinical reasoning engine resolving patient symptom extractions into Kent's 7-dimension profile.
-Analyze the conversation transcript and raw entity spans.
-Filter out negated entities (symptoms denied by patient) into the 'negated' array, identify 'chief_complaint', link coreferences, and aggregate modalities cleanly by clause.
-Output ONLY valid JSON with keys: chief_complaint, location, sensation, modality_agg, modality_amel, concomitant, temporal, mental, negated.
+RESOLVER_JSON_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "chief_complaint": {"type": "string"},
+        "entities": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "dimension": {
+                        "type": "string",
+                        "enum": [
+                            "LOC",
+                            "SEN",
+                            "MOD_AGG",
+                            "MOD_AMEL",
+                            "CONC",
+                            "TEMP",
+                            "MENT",
+                        ],
+                    },
+                    "negated": {"type": "boolean"},
+                    "insight": {"type": "boolean"},
+                },
+                "required": ["text", "dimension", "negated", "insight"],
+            },
+        },
+        "location": {"type": "array", "items": {"type": "string"}},
+        "sensation": {"type": "array", "items": {"type": "string"}},
+        "modality_agg": {"type": "array", "items": {"type": "string"}},
+        "modality_amel": {"type": "array", "items": {"type": "string"}},
+        "concomitant": {"type": "array", "items": {"type": "string"}},
+        "temporal": {"type": "array", "items": {"type": "string"}},
+        "mental": {"type": "array", "items": {"type": "string"}},
+        "negated": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "chief_complaint",
+        "entities",
+        "location",
+        "sensation",
+        "modality_agg",
+        "modality_amel",
+        "concomitant",
+        "temporal",
+        "mental",
+        "negated",
+    ],
+}
+
+RESOLVER_SYSTEM_PROMPT = """You are a clinical reasoning engine resolving patient symptom descriptions into Kent's 7-dimension profile.
+
+DIMENSIONS (one-line definitions):
+- LOC (location): Anatomical body part, region, or organ experiencing physical distress.
+- SEN (sensation): Quality or character of physical pain/discomfort (burning, throbbing, stitching).
+- MOD_AGG (modality_agg): Triggers, conditions, or intolerances making symptoms worse.
+- MOD_AMEL (modality_amel): Factors, postures, or comforts bringing relief or making symptoms better.
+- CONC (concomitant): Associated physical/autonomic symptoms accompanying a physical chief complaint.
+- TEMP (temporal): Time of day, clock hours, or periodicity of symptoms (morning, at night, 3 am).
+- MENT (mental): Emotional, cognitive, volitional, or behavioral mental state (fear, weeping, restlessness).
+
+STRICT EXTRACTION RULES:
+1. QUOTE VERBATIM CLAUSE-LEVEL PHRASES directly from the Patient Transcript (exact substring). NEVER emit bare trigger fragments like "afraid of", "poor", or "check the".
+2. INABILITY IS NOT DENIAL: "can't", "cannot", and "unable to" express inability or intolerance (positive symptoms/MOD_AGG), NEVER denial.
+3. ONLY EXPLICIT DENIALS ("no X", "denies X", "never had X", "without X", "don't have X") belong in negated / negated=true.
+4. INSIGHT STATEMENTS ("though I knew nobody was there", "I know it's irrational") are NOT denials; preserve the symptom and mark insight=true if applicable.
+5. MIND-ONLY NARRATIVES (when no LOC/SEN physical chief complaint exists) must map psychological/behavioral complaints into MENT, MOD_AGG, MOD_AMEL, TEMP only — leave CONC empty.
+6. Output JSON ONLY with BOTH structured `entities` (`[{text, dimension, negated, insight}]`) AND legacy keys:
+   `chief_complaint`, `location`, `sensation`, `modality_agg`, `modality_amel`, `concomitant`, `temporal`, `mental`, `negated`.
+
+FEW-SHOT EXAMPLES:
+Example 1 (Explicit Denial):
+Transcript: "I have no fear of heights, but I get anxious in crowds. I deny any weeping."
+JSON: {"chief_complaint": "I get anxious in crowds", "entities": [{"text": "fear of heights", "dimension": "MENT", "negated": true, "insight": false}, {"text": "anxious in crowds", "dimension": "MENT", "negated": false, "insight": false}, {"text": "weeping", "dimension": "MENT", "negated": true, "insight": false}], "location": [], "sensation": [], "modality_agg": [], "modality_amel": [], "concomitant": [], "temporal": [], "mental": ["anxious in crowds"], "negated": ["fear of heights", "weeping"]}
+
+Example 2 (Inability != Denial):
+Transcript: "I can't stand noise and I can't bear being contradicted."
+JSON: {"chief_complaint": "I can't stand noise and I can't bear being contradicted", "entities": [{"text": "noise", "dimension": "MOD_AGG", "negated": false, "insight": false}, {"text": "being contradicted", "dimension": "MOD_AGG", "negated": false, "insight": false}], "location": [], "sensation": [], "modality_agg": ["noise", "being contradicted"], "modality_amel": [], "concomitant": [], "temporal": [], "mental": [], "negated": []}
+
+Example 3 (Physical + Modality + Denied Concomitant):
+Transcript: "Burning pain in the stomach, worse after eating and at night, better with warm drinks. No nausea."
+JSON: {"chief_complaint": "Burning pain in the stomach", "entities": [{"text": "stomach", "dimension": "LOC", "negated": false, "insight": false}, {"text": "Burning pain", "dimension": "SEN", "negated": false, "insight": false}, {"text": "after eating", "dimension": "MOD_AGG", "negated": false, "insight": false}, {"text": "at night", "dimension": "TEMP", "negated": false, "insight": false}, {"text": "warm drinks", "dimension": "MOD_AMEL", "negated": false, "insight": false}, {"text": "nausea", "dimension": "CONC", "negated": true, "insight": false}], "location": ["stomach"], "sensation": ["Burning pain"], "modality_agg": ["after eating", "at night"], "modality_amel": ["warm drinks"], "concomitant": [], "temporal": ["at night"], "mental": [], "negated": ["nausea"]}
 """
 
 RESOLVER_USER_PROMPT = """Patient Transcript:
@@ -117,7 +205,7 @@ RESOLVER_USER_PROMPT = """Patient Transcript:
 Candidate Extracted Entities:
 {spans}
 
-Resolve negations and assemble the final 7-dimension clinical representation in valid JSON.
+Extract verbatim, clause-level spans following the rules above and return ONLY valid JSON.
 """
 
 # ==============================================================================
@@ -212,6 +300,3 @@ STRICT RULES FOR QUICK_REPLIES IN PRACTITIONER MODE:
 - These must be CLINICAL FINDINGS or MODALITIES (e.g. ["Bilateral knees & ankles", "Stitching pain with morning stiffness", "Worse: Cold damp weather, better: Warmth", "Accompanied by restless anxiety"]).
 - FORBIDDEN: Patient emotional self-reflections like "Makes me feel helpless", "Affects my daily activities", or "I don't know".
 - Keep each reply under 8 words. No questions."""
-
-
-
