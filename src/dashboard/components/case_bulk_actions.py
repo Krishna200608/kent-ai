@@ -220,6 +220,7 @@ def render_bulk_action_bar(
                 width="stretch",
                 key="btn_bulk_export_json",
                 help="Export full consultation data as a structured JSON bundle",
+                on_click="ignore",
             )
         else:
             st.button(f"Export JSON ({count})", disabled=True, width="stretch", key="btn_bulk_export_json_dis")
@@ -236,6 +237,7 @@ def render_bulk_action_bar(
                 width="stretch",
                 key="btn_bulk_export_csv",
                 help="Download tabular CSV spreadsheet of selected cases for audits or statistics",
+                on_click="ignore",
             )
         else:
             st.button(f"Export CSV ({count})", disabled=True, width="stretch", key="btn_bulk_export_csv_dis")
@@ -252,6 +254,7 @@ def render_bulk_action_bar(
                 width="stretch",
                 key="btn_bulk_export_md",
                 help="Export Markdown consultation summary digest with symptom totality breakdown",
+                on_click="ignore",
             )
         else:
             st.button("Export Digest (.md)", disabled=True, width="stretch", key="btn_bulk_export_md_dis")

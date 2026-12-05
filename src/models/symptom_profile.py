@@ -9,7 +9,7 @@ from typing import Any, Dict, List
 from src.config import get_chromadb_config
 from src.models.postprocess import enforce_boundary_invariant
 from src.models.text_rules import split_clinical_clauses
-from src.search.query_normalizer import (
+from src.models.query_normalizer import (
     is_valid_query_span,
     load_rubric_phrase_map,
     normalize_query_phrase,

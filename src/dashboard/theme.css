@@ -1764,6 +1764,11 @@ table.repertory-grid tr.row-muted {
   gap: var(--sp-1);
 }
 
+.totality-ring {
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
 /* Responsive Tablet Layout (~768px): preserve full button labels and readable spacing */
 @media (max-width: 820px) {
   .stApp .main .block-container {

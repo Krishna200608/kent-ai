@@ -19,6 +19,7 @@ from src.models.llm_dataset import CANONICAL_DIMENSIONS, clean_llm_json_response
 from src.models.postprocess import postprocess_extraction
 from src.models.resolver import SymptomProfile, SymptomResolver
 from src.pipeline.orchestrator import PatientReport, PipelineOrchestrator
+from src.search.embedder import RubricEmbedder
 from src.search.ranker import RemedyRanker
 from src.search.vector_store import RubricVectorStore
 
@@ -69,8 +70,13 @@ class HybridPipelineOrchestrator:
         self.fallback_resolver = SymptomResolver(mock_mode=mock_mode)
 
         # 3. Downstream Vector Store and Ranker
-        self.vector_store = vector_store or RubricVectorStore()
+        if vector_store is not None:
+            self.vector_store = vector_store
+        else:
+            embedder = RubricEmbedder(mock_mode=mock_mode)
+            self.vector_store = RubricVectorStore(embedder=embedder, in_memory=mock_mode)
         self.ranker = ranker or RemedyRanker()
+        self._case_orchestrator: Optional[PipelineOrchestrator] = None
 
     def arbitrate_candidates(
         self,
@@ -256,25 +262,37 @@ class HybridPipelineOrchestrator:
             search_queries = [transcript[:120]]
 
         # Stage 3: Downstream Vector Search over 74,513 Kent Rubrics
-        matched_rubrics: List[Dict[str, Any]] = []
-        seen_rubric_ids = set()
+        matched_rubrics_dict: Dict[Any, Dict[str, Any]] = {}
 
         for query in search_queries:
             results = self.vector_store.query(query, top_k=top_rubrics_per_query, section_id=section_id)
             for r in results:
-                rid = r.get("id") or r.get("rubric_id")
-                if rid not in seen_rubric_ids:
-                    seen_rubric_ids.add(rid)
-                    matched_rubrics.append(r)
+                rid = r.get("rubric_id") if r.get("rubric_id") is not None else r.get("id")
+                if rid is None:
+                    continue
+                if rid not in matched_rubrics_dict:
+                    matched_rubrics_dict[rid] = r
+                elif float(r.get("similarity", 0.0)) > float(matched_rubrics_dict[rid].get("similarity", 0.0)):
+                    matched_rubrics_dict[rid] = r
+
+        matched_rubrics = sorted(
+            matched_rubrics_dict.values(),
+            key=lambda x: float(x.get("similarity", 0.0)),
+            reverse=True,
+        )
 
         # Stage 4: Kentian Classical Remedy Ranking
         ranked_remedies = self.ranker.rank(matched_rubrics, top_n=top_remedies)
         top_ranked = ranked_remedies[:top_remedies]
 
+        # Expose both canonical lowercase keys (used by report_generator) and uppercase aliases
+        merged_dimensions = symptom_profile.to_dict()
+        merged_dimensions.update(profile_dict)
+
         return PatientReport(
             patient_id=pid,
             transcript=transcript,
-            dimensions=profile_dict,
+            dimensions=merged_dimensions,
             matched_rubrics=matched_rubrics,
             ranked_remedies=top_ranked,
             search_queries=search_queries,
@@ -288,13 +306,14 @@ class HybridPipelineOrchestrator:
         top_remedies: int = 20,
     ) -> PatientReport:
         """Repertorize a typed ClinicalCase using dense vector retrieval and classical ranker."""
-        orchestrator = PipelineOrchestrator(
-            ner=None,
-            vector_store=self.vector_store,
-            ranker=self.ranker,
-            mock_mode=self.mock_mode,
-        )
-        return orchestrator.repertorize_case(
+        if self._case_orchestrator is None:
+            self._case_orchestrator = PipelineOrchestrator(
+                ner=None,
+                vector_store=self.vector_store,
+                ranker=self.ranker,
+                mock_mode=self.mock_mode,
+            )
+        return self._case_orchestrator.repertorize_case(
             case,
             top_rubrics_per_query=top_rubrics_per_query,
             top_remedies=top_remedies,

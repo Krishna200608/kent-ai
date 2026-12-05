@@ -371,5 +371,6 @@ def get_rubric_page_label(
 
         _RUBRIC_PAGE_CACHE[cache_key] = label
         return label
-    except Exception:
+    except Exception as err:
+        logger.debug("Failed to resolve rubric page label for %s: %s", rubric_id, err)
         return ""

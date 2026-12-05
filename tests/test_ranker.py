@@ -63,3 +63,15 @@ def test_repertorize_symptoms_report(ranker):
     assert report["total_rubrics_analyzed"] == 1
     assert len(report["ranked_remedies"]) <= 3
     assert report["top_remedy"] is not None
+
+
+def test_rank_deduplicates_duplicate_rubric_ids(ranker):
+    matches = [
+        {"rubric_id": 4, "similarity": 0.60, "path": "MIND > ABSENT-MINDED"},
+        {"rubric_id": 4, "similarity": 0.90, "path": "MIND > ABSENT-MINDED"},
+    ]
+    results = ranker.rank(matches, top_n=5)
+    assert len(results) > 0
+    assert results[0]["rubric_count"] == 1
+    assert results[0]["coverage_ratio"] == 1.0
+    assert results[0]["rubrics_covered"][0]["similarity"] == 0.9

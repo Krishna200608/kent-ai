@@ -278,8 +278,9 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                                     for item in cases_to_import:
                                         try:
                                             c_instance = ClinicalCase.from_dict(item)
-                                            save_case(c_instance)
-                                            imported_count += 1
+                                            if not c_instance.is_blank:
+                                                save_case(c_instance)
+                                                imported_count += 1
                                         except Exception as err:
                                             logger.warning("Skipping malformed imported case record: %s", err)
                                     st.toast(f"Successfully imported {imported_count} cases.")
@@ -322,7 +323,7 @@ def render_settings_view(is_tab_open: bool = True) -> None:
                 <div class="settings-about-list">
                     <div><strong>Application Version:</strong> <code>v{APP_VERSION}</code></div>
                     <div><strong>Git Commit Short SHA:</strong> <code>{GIT_SHA}</code></div>
-                    <div><strong>Data Storage:</strong> Local SQLite (<code>data/cases/cases.sqlite</code>)</div>
+                    <div><strong>Data Storage:</strong> Local SQLite (<code>data/cases.sqlite</code>)</div>
                     <div><strong>Repertory Database:</strong> 74,513 rubrics (<code>data/raw/repertory.sqlite</code>)</div>
                     <div><strong>Privacy Guarantee:</strong> 100% On-Device Processing &middot; Zero Network Egress</div>
                 </div>

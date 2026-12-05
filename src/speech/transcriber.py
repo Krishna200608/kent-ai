@@ -273,9 +273,10 @@ def run_speech_extraction(
             v_low = str(val).strip().lower()
             if not v_low:
                 continue
-            ner_c = ner_lookup.get(v_low, 0.90)
+            ner_c = ner_lookup.get(v_low)
             asr_c = SpeechTranscriber.get_span_asr_confidence(transcription, v_low)
-            fused = round(max(0.0, min(1.0, asr_c * ner_c)), 4)
+            fused_raw = asr_c * ner_c if ner_c is not None else asr_c
+            fused = round(max(0.0, min(1.0, fused_raw)), 4)
             span_confidences[v_low] = fused
             dim_confs.append(fused)
         if dim_confs:

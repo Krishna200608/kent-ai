@@ -7,7 +7,7 @@ import logging
 import re
 import urllib.error
 import urllib.request
-from typing import Callable, Generator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Generator, Iterable, List, Optional, Union
 
 logger = logging.getLogger("ollama_client")
 
@@ -39,7 +39,7 @@ def call_ollama_chat_stream(
     api_base: str = "http://127.0.0.1:11434",
     model_name: str = "llama3:8b",
     system_prompt: str = "",
-    history: List[dict] = None,
+    history: Optional[List[Dict[str, Any]]] = None,
     temperature: float = 0.5,
 ) -> Generator[str, None, None]:
     """Call Ollama /api/chat with streaming enabled, yielding text pieces."""
@@ -131,7 +131,58 @@ def call_ollama_chat(
         return fallback_fn() if fallback_fn else ""
 
 
-def visible_only(chunks, sink: list) -> Generator[str, None, None]:
+def call_ollama_generate(
+    prompt: str,
+    api_base: str = "http://127.0.0.1:11434",
+    model_name: str = "llama3:8b",
+    system_prompt: str = "",
+    temperature: float = 0.7,
+    top_p: float = 0.9,
+    max_tokens: int = 512,
+    seed: Optional[int] = None,
+    timeout: float = 120.0,
+    response_format: Optional[str] = "json",
+) -> str:
+    """Call Ollama /api/generate synchronously with proxy-bypass loopback opener."""
+    url = f"{api_base.rstrip('/')}/api/generate"
+    options: Dict[str, Any] = {
+        "temperature": temperature,
+        "top_p": top_p,
+        "num_predict": max_tokens,
+    }
+    if seed is not None:
+        options["seed"] = int(seed)
+
+    payload: Dict[str, Any] = {
+        "model": model_name,
+        "prompt": prompt,
+        "stream": False,
+        "options": options,
+    }
+    if system_prompt:
+        payload["system"] = system_prompt
+    if response_format:
+        payload["format"] = response_format
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return str(data.get("response", ""))
+    except urllib.error.URLError as err:
+        raise ConnectionError(
+            f"Cannot connect to Ollama server at {api_base}. "
+            f"Ensure Ollama is running (`ollama serve`). Details: {err}"
+        ) from err
+
+
+def visible_only(chunks: Iterable[str], sink: List[str]) -> Generator[str, None, None]:
     """Yield visible text chunks while collecting the complete raw stream in sink.
 
     Stops yielding visible text as soon as control tags like QUICK_REPLIES,

@@ -20,11 +20,12 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-# Redirect HuggingFace caches to /DATA only when running on cluster node
-if Path("/DATA/narya").exists():
-    os.environ["HF_HOME"] = os.environ.get("HF_HOME", "/DATA/narya/cache/huggingface")
-    os.environ["TRANSFORMERS_CACHE"] = os.environ.get("TRANSFORMERS_CACHE", "/DATA/narya/cache/huggingface")
-    os.environ["TMPDIR"] = os.environ.get("TMPDIR", "/DATA/narya/tmp")
+# Redirect HuggingFace caches when running on cluster node
+_cluster_cache = os.environ.get("KENT_CLUSTER_CACHE_DIR") or ("/DATA/narya" if Path("/DATA/narya").exists() else "")
+if _cluster_cache and Path(_cluster_cache).exists():
+    os.environ["HF_HOME"] = os.environ.get("HF_HOME", f"{_cluster_cache}/cache/huggingface")
+    os.environ["TRANSFORMERS_CACHE"] = os.environ.get("TRANSFORMERS_CACHE", f"{_cluster_cache}/cache/huggingface")
+    os.environ["TMPDIR"] = os.environ.get("TMPDIR", f"{_cluster_cache}/tmp")
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -43,7 +44,7 @@ from src.models.llm_dataset import (
     load_instruction_dataset,
 )
 from src.models.resolver import SymptomProfile
-from src.models.text_rules import clean_repertory_ocr_text
+from src.models.text_rules import clean_repertory_ocr_text, compute_jaccard_set_overlap
 from src.search.vector_store import RubricVectorStore
 
 logging.basicConfig(
@@ -113,30 +114,7 @@ def calculate_set_overlap(pred_set: Set[str], gold_set: Set[str]) -> Tuple[int, 
 
     Uses token-level Jaccard matching (threshold 0.5) to accommodate minor boundary shifts.
     """
-    tp = 0
-    matched_gold = set()
-
-    for p in pred_set:
-        p_toks = set(p.lower().split())
-        best_match = None
-        best_jaccard = 0.0
-        for g in gold_set:
-            if g in matched_gold:
-                continue
-            g_toks = set(g.lower().split())
-            intersection = len(p_toks & g_toks)
-            union = len(p_toks | g_toks)
-            jaccard = intersection / union if union > 0 else 0.0
-            if jaccard > best_jaccard and jaccard >= 0.5:
-                best_jaccard = jaccard
-                best_match = g
-        if best_match:
-            tp += 1
-            matched_gold.add(best_match)
-
-    fp = len(pred_set) - tp
-    fn = len(gold_set) - len(matched_gold)
-    return tp, fp, fn
+    return compute_jaccard_set_overlap(pred_set, gold_set, threshold=0.5)
 
 
 def main():

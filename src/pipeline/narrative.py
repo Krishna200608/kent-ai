@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, List
 
-from src.dashboard.dimensions import KENT_DIMENSIONS_ORDERED
+from src.data.dimensions import KENT_DIMENSIONS_ORDERED
 
 if TYPE_CHECKING:
     from src.models.case import ClinicalCase
@@ -65,7 +65,7 @@ def derive_chief_complaint(text: str, profile_chief_complaint: str = "") -> str:
 def missing_recommended_dimensions(case: ClinicalCase) -> List[str]:
     """Identify recommended symptom dimensions in Kent's totality that remain uncaptured.
 
-    Uses `src.dashboard.dimensions.KENT_DIMENSIONS_ORDERED` as the single canonical
+    Uses `src.data.dimensions.KENT_DIMENSIONS_ORDERED` as the single canonical
     source of truth.
 
     Args:

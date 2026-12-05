@@ -104,14 +104,20 @@ def test_hybrid_pipeline_arbitration():
 
 def test_hybrid_pipeline_process_transcript():
     orchestrator = HybridPipelineOrchestrator(mock_mode=True)
-    transcript = "Patient has severe despair of recovery and restlessness in evening."
+    assert orchestrator.vector_store.in_memory is True
+    assert orchestrator.vector_store.embedder.mock_mode is True
+    transcript = "Patient has severe despair of recovery and restlessness in evening, no fever."
     report = orchestrator.process_transcript(transcript, patient_id="TEST-HYBRID-01")
 
     assert isinstance(report, PatientReport)
     assert report.patient_id == "TEST-HYBRID-01"
     assert report.transcript == transcript
     assert "MENT" in report.dimensions
+    assert "mental" in report.dimensions
+    assert "negated" in report.dimensions
     assert len(report.search_queries) > 0
+    sims = [float(r.get("similarity", 0.0)) for r in report.matched_rubrics]
+    assert sims == sorted(sims, reverse=True)
 
 
 class TestEnsembleHealthAndSoftVoting:

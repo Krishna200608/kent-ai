@@ -136,7 +136,7 @@ def totality_ring(
 
     return (
         f'<svg width="{size}" height="{size}" viewBox="0 0 36 36"{cls_attr} '
-        f'role="img" aria-label="{title_all}" style="vertical-align: middle; flex-shrink: 0;">'
+        f'role="img" aria-label="{title_all}">'
         f"<title>{title_all}</title>"
         f'{"".join(segments_svg)}'
         f"{center_text}"

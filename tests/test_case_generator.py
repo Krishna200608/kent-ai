@@ -56,3 +56,24 @@ def test_generate_batch_mock(mock_generator):
     assert len(cases) == 6
     assert len(generated_cases) == 6
     assert {c.rubric_id for c in cases} == {1, 2, 4}
+
+
+def test_case_generator_uses_injected_llm_transport():
+    import json
+
+    seen_calls = []
+
+    def fake_llm(prompt, seed):
+        seen_calls.append((prompt, seed))
+        return json.dumps(
+            {
+                "narrative": "I feel absent-minded every morning.",
+                "entities": [{"text": "absent-minded", "label": "MENT", "start": 7, "end": 20}],
+            }
+        )
+
+    gen = CaseGenerator(mock_mode=False, llm_generate_fn=fake_llm)
+    case = gen.generate_case_for_rubric(rubric_id=4, case_idx=2)
+    assert len(seen_calls) == 1
+    assert case.rubric_id == 4
+    assert any(e["text"] == "absent-minded" for e in case.entities)

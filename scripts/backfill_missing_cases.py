@@ -13,15 +13,17 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Optional
 
 # Add project root to path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.generate_cases import VARIATION_STYLES
+from src.chatbot.ollama_client import call_ollama_generate
 from src.config import get_project_root, load_generation_config
 from src.data.case_generator import CaseGenerator
+from src.data.case_prompts import CASE_GENERATION_SYSTEM_PROMPT
 from src.data.kent_db import KentDB
 from src.data.splitter import split_and_save_jsonl
 
@@ -46,7 +48,19 @@ def run_backfill(
         return 1
 
     kent_db = KentDB()
-    generator = CaseGenerator()
+    gen_cfg = load_generation_config().get("generation", {})
+    generator = CaseGenerator(
+        llm_generate_fn=lambda prompt, seed: call_ollama_generate(
+            prompt=prompt,
+            api_base=gen_cfg.get("api_base", "http://127.0.0.1:11434"),
+            model_name=gen_cfg.get("model", "llama3:8b"),
+            system_prompt=CASE_GENERATION_SYSTEM_PROMPT,
+            temperature=float(gen_cfg.get("temperature", 0.7)),
+            top_p=float(gen_cfg.get("top_p", 0.9)),
+            max_tokens=int(gen_cfg.get("max_tokens", 512)),
+            seed=seed,
+        )
+    )
 
     # 1. Scan existing cases to find generated variations per rubric
     logger.info("Scanning %s for completed case variations...", output_path)

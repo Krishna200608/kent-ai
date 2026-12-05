@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Dict, List, Optional, Union
+import zlib
 import numpy as np
 
 from src.config import get_chromadb_config
@@ -78,9 +79,9 @@ class RubricEmbedder:
         """Generate deterministic normalized unit vectors for testing without weights."""
         vectors = np.zeros((len(texts), self.EMBEDDING_DIM), dtype=np.float32)
         for i, text in enumerate(texts):
-            # Deterministic hash-based pseudo random seed
-            h = abs(hash(text))
-            rng = np.random.RandomState(h % (2**31 - 1))
+            # Cross-process deterministic CRC32 seed
+            h = zlib.crc32(text.encode("utf-8")) & 0x7FFFFFFF
+            rng = np.random.RandomState(h)
             v = rng.randn(self.EMBEDDING_DIM).astype(np.float32)
             if self.normalize_embeddings:
                 norm = np.linalg.norm(v)

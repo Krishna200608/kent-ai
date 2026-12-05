@@ -253,6 +253,7 @@ def render_case_snapshot(
                 mime="text/markdown",
                 width="stretch",
                 key="snapshot_export_md_btn",
+                on_click="ignore",
             )
         st.markdown("---")
         st.html(

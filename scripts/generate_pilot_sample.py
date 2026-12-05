@@ -23,8 +23,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.chatbot.ollama_client import call_ollama_generate
 from src.config import get_generation_config, get_project_root
 from src.data.case_generator import CaseGenerator, SyntheticCase
+from src.data.case_prompts import CASE_GENERATION_SYSTEM_PROMPT
 from src.data.kent_db import KentDB, get_remedies, get_rubric_path
 
 LOGS_DIR = PROJECT_ROOT / "logs"
@@ -113,7 +115,22 @@ class PilotRunner:
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         self.checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
-        self.generator = CaseGenerator(config=self.config, mock_mode=self.mock_mode)
+        gen_cfg = self.config.get("generation", {})
+        llm_fn = (
+            None
+            if self.mock_mode
+            else lambda prompt, seed: call_ollama_generate(
+                prompt=prompt,
+                api_base=gen_cfg.get("api_base", "http://127.0.0.1:11434"),
+                model_name=gen_cfg.get("model", "llama3:8b"),
+                system_prompt=CASE_GENERATION_SYSTEM_PROMPT,
+                temperature=float(gen_cfg.get("temperature", 0.7)),
+                top_p=float(gen_cfg.get("top_p", 0.9)),
+                max_tokens=int(gen_cfg.get("max_tokens", 512)),
+                seed=seed,
+            )
+        )
+        self.generator = CaseGenerator(config=self.config, mock_mode=self.mock_mode, llm_generate_fn=llm_fn)
         self.kent_db = KentDB()
 
         self.completed_rubric_ids: Set[int] = set()

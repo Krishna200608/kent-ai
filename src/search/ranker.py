@@ -98,34 +98,36 @@ class RemedyRanker:
         if not rubric_matches:
             return []
 
-        # Standardize input to list of dicts with rubric_id, similarity, path
-        standardized_rubrics: List[Dict[str, Any]] = []
+        # Standardize input and deduplicate by rubric_id (keeping max similarity)
+        rubric_meta: Dict[int, Dict[str, Any]] = {}
         for item in rubric_matches:
             if isinstance(item, int):
-                standardized_rubrics.append(
-                    {
-                        "rubric_id": item,
-                        "similarity": 1.0,
-                        "path": f"Rubric #{item}",
-                    }
-                )
+                entry = {
+                    "rubric_id": item,
+                    "similarity": 1.0,
+                    "path": f"Rubric #{item}",
+                }
             elif isinstance(item, dict):
                 r_id = item.get("rubric_id") or item.get("id")
-                if r_id is not None:
-                    standardized_rubrics.append(
-                        {
-                            "rubric_id": int(r_id),
-                            "similarity": float(item.get("similarity", 1.0)),
-                            "path": str(item.get("path") or f"Rubric #{r_id}"),
-                        }
-                    )
+                if r_id is None:
+                    continue
+                entry = {
+                    "rubric_id": int(r_id),
+                    "similarity": float(item.get("similarity", 1.0)),
+                    "path": str(item.get("path") or f"Rubric #{r_id}"),
+                }
+            else:
+                continue
 
-        total_rubrics_count = len(standardized_rubrics)
+            rid = entry["rubric_id"]
+            if rid not in rubric_meta or entry["similarity"] > rubric_meta[rid]["similarity"]:
+                rubric_meta[rid] = entry
+
+        total_rubrics_count = len(rubric_meta)
         if total_rubrics_count == 0:
             return []
 
-        rubric_ids = [r["rubric_id"] for r in standardized_rubrics]
-        rubric_meta = {r["rubric_id"]: r for r in standardized_rubrics}
+        rubric_ids = list(rubric_meta.keys())
 
         # Fetch remedies
         rubrics_remedies = self._fetch_rubrics_remedies_batch(rubric_ids)
@@ -146,10 +148,12 @@ class RemedyRanker:
             if self.apply_specificity and remedy_count_in_rubric > 0:
                 w_spec = 1.0 / math.sqrt(max(1.0, float(remedy_count_in_rubric) / 5.0))
 
+            seen_abbr_in_rubric: Set[str] = set()
             for rem in remedies:
                 abbr = rem["abbreviation"]
-                if not abbr:
+                if not abbr or abbr in seen_abbr_in_rubric:
                     continue
+                seen_abbr_in_rubric.add(abbr)
 
                 grade = rem["grade"]
                 grade_wt = self.grade_weights.get(grade, 1.0)

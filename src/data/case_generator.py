@@ -9,8 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import random
-import urllib.error
-import urllib.request
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -67,6 +65,7 @@ class CaseGenerator:
         config: Optional[Dict[str, Any]] = None,
         config_path: Optional[str | Path] = None,
         mock_mode: bool = False,
+        llm_generate_fn: Optional[Callable[[str, Optional[int]], str]] = None,
     ) -> None:
         """Initialize generator with configuration parameters.
 
@@ -74,6 +73,7 @@ class CaseGenerator:
             config: Optional pre-loaded configuration dict.
             config_path: Optional path to YAML config file.
             mock_mode: If True, uses rule-based generator for offline testing/demo.
+            llm_generate_fn: Optional callable `(prompt, seed) -> raw_json_text` for live generation.
         """
         if config is None:
             config = load_generation_config(config_path)
@@ -86,57 +86,20 @@ class CaseGenerator:
         self.top_p = float(gen_cfg.get("top_p", 0.9))
         self.max_tokens = int(gen_cfg.get("max_tokens", 512))
         self.seed = int(gen_cfg.get("seed", 42))
+        self.llm_generate_fn = llm_generate_fn
 
         self.tagger = BIOTagger()
         self.kent_db = KentDB()
 
     def _call_ollama_generate(self, prompt: str, seed: Optional[int] = None) -> str:
-        """Call Ollama REST API /api/generate with JSON mode.
-
-        Args:
-            prompt: User prompt containing rubric and instructions.
-            seed: Optional dynamic random seed for variation entropy.
-
-        Returns:
-            Raw response text from LLM.
-
-        Raises:
-            ConnectionError: If Ollama daemon is unreachable.
-            RuntimeError: If Ollama returns non-200 or unparseable response.
-        """
+        """Delegate live generation to the injected LLM transport callable."""
+        if self.llm_generate_fn is None:
+            raise RuntimeError(
+                "CaseGenerator requires an injected `llm_generate_fn` when backend != 'mock'. "
+                "Provide a callable wrapping `src.chatbot.ollama_client.call_ollama_generate` or enable `mock_mode=True`."
+            )
         actual_seed = seed if seed is not None else self.seed
-        url = f"{self.api_base}/api/generate"
-        payload = {
-            "model": self.model,
-            "system": CASE_GENERATION_SYSTEM_PROMPT,
-            "prompt": prompt,
-            "format": "json",
-            "stream": False,
-            "options": {
-                "temperature": self.temperature,
-                "top_p": self.top_p,
-                "num_predict": self.max_tokens,
-                "seed": actual_seed,
-            },
-        }
-
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        try:
-            with opener.open(req, timeout=120) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                return data.get("response", "")
-        except urllib.error.URLError as err:
-            raise ConnectionError(
-                f"Cannot connect to Ollama server at {self.api_base}. "
-                f"Ensure Ollama is running (`ollama serve`). Details: {err}"
-            ) from err
+        return self.llm_generate_fn(prompt, actual_seed)
 
     def _generate_mock_case(self, rubric_id: int, rubric_path: str, top_remedies: List[str]) -> Dict[str, Any]:
         """Generate a deterministic synthetic vignette for testing without live LLM.
